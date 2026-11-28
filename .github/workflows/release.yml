@@ -1,0 +1,159 @@
+# Publishes a release when a version tag is pushed: builds the Apple silicon app and the
+# two Windows installers, then creates the GitHub release for the tag and attaches them.
+#
+#   git tag v1.2.0 && git push origin v1.2.0
+#
+# The tag has to be `v` and the version in src-tauri/tauri.conf.json, on a commit that is
+# on main. Anything else stops the run before a build starts.
+
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+*'
+
+permissions:
+  contents: read
+
+# Two pushes of the same tag would otherwise race to create one release.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check the tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # The whole history: the notes are the commits since the last tag.
+          fetch-depth: 0
+
+      - name: The tag is on main
+        run: |
+          git fetch --quiet origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::$GITHUB_REF_NAME points at $GITHUB_SHA, which is not on main. Releases are made from main."
+            exit 1
+          fi
+
+      - name: The tag matches the app's version
+        id: version
+        run: |
+          version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::The tag is $GITHUB_REF_NAME but src-tauri/tauri.conf.json says $version. Set the version first (see Releasing in the README), or tag v$version."
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # The website reads the notes as the change log, one change per line. An annotated
+      # tag's own message is used as written; otherwise each commit since the last
+      # version tag is a line.
+      - name: Write the release notes
+        run: |
+          # actions/checkout turns an annotated tag into a plain one; fetch it as it is.
+          git fetch --quiet --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          if [ "$(git cat-file -t "refs/tags/$GITHUB_REF_NAME")" = "tag" ]; then
+            git for-each-ref --format='%(contents)' "refs/tags/$GITHUB_REF_NAME" | sed '/^-----BEGIN PGP SIGNATURE-----$/,$d' > notes.md
+          fi
+          if ! grep -q '[^[:space:]]' notes.md 2>/dev/null; then
+            previous="$(git describe --tags --abbrev=0 --match 'v[0-9]*' "$GITHUB_SHA^" 2>/dev/null || true)"
+            git log --no-merges --format='- %s' ${previous:+"$previous.."}"$GITHUB_SHA" > notes.md
+          fi
+          cat notes.md
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: notes
+          path: notes.md
+          if-no-files-found: error
+
+  build:
+    name: ${{ matrix.name }}
+    needs: check
+    strategy:
+      # A release with a download missing is worse than no release: stop them all.
+      fail-fast: true
+      matrix:
+        include:
+          # macos-latest is Apple silicon, so the app is built for arm64.
+          - name: macOS Apple silicon app
+            id: macos-arm64
+            runner: macos-latest
+            # The zip, which is what the website and the update check offer.
+            file: release/Proxyboy-${{ needs.check.outputs.version }}-arm64.zip
+          # Only the installers of the Windows builds are attached, not their zips: the
+          # website offers the first zip named arm64 or x64 to Macs, and would take a
+          # Windows zip for one.
+          - name: Windows ARM64 installer
+            id: windows-arm64
+            runner: windows-11-arm
+            file: release/Proxyboy-${{ needs.check.outputs.version }}-windows-arm64-setup.exe
+          - name: Windows x64 installer
+            id: windows-x64
+            runner: windows-latest
+            file: release/Proxyboy-${{ needs.check.outputs.version }}-windows-x64-setup.exe
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build
+        run: pnpm build:app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.id }}
+          path: ${{ matrix.file }}
+          if-no-files-found: error
+
+  publish:
+    name: Publish the release
+    needs: [check, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      # To create the release and attach the files.
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Create the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          mkdir files
+          for build in macos-arm64 windows-arm64 windows-x64; do
+            mv artifacts/"$build"/* files/
+          done
+          ls -l files
+          # A release made by hand for this tag keeps its notes and gets the files.
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" files/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" files/* --verify-tag --title "$GITHUB_REF_NAME" --notes-file artifacts/notes/notes.md
+          fi
