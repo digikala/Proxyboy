@@ -6,7 +6,7 @@
 
 The gate your app's traffic runs through.
 
-A macOS HTTP(S) debugging proxy: capture your app's API calls, answer them from local files, send them to other servers, change them with JavaScript scripts, and expose remote servers on local ports.
+An HTTP(S) debugging proxy for macOS and Windows: capture your app's API calls, answer them from local files, send them to other servers, change them with JavaScript scripts, and expose remote servers on local ports.
 
 Website: <https://hexboy.github.io/Proxyboy-website/>, with the change log and the user guide.
 
@@ -14,13 +14,26 @@ Built with Tauri (Rust engine, React UI).
 
 ## Download
 
-**[Download the latest Proxyboy](https://github.com/hexboy/Proxyboy/releases/latest)** for Apple silicon Macs (macOS 13 or later): on the release page, download `Proxyboy-<version>-arm64.zip` under Assets.
+**[Download the latest Proxyboy](https://github.com/hexboy/Proxyboy/releases/latest)**: on the release page, pick the file for your machine under Assets.
 
-Unzip it, drag **Proxyboy.app** to Applications and open it. The app is not notarized, so if macOS says it "is damaged and can't be opened", run this in Terminal and open it again:
+| Machine | File |
+| --- | --- |
+| Apple silicon Mac, macOS 13 or later | `Proxyboy-<version>-arm64.zip` |
+| Windows, x64-based processor | `Proxyboy-<version>-windows-x64-setup.exe` |
+
+### macOS
+
+Unzip the file, drag **Proxyboy.app** to Applications and open it. The app is not notarized, so if macOS says it "is damaged and can't be opened", run this in Terminal and open it again:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Proxyboy.app
 ```
+
+### Windows
+
+Run the installer. It is not signed, so Windows may show "Windows protected your PC": choose **More info**, then **Run anyway**. It installs for your user only and needs no administrator rights.
+
+The Windows version is new and experimental. Releases carry the x64 build only; to check which processor you have, open Settings → System → About and read "System type". For Windows on ARM, build it yourself (see [Windows](#windows-experimental) under Run).
 
 Once installed, the app tells you about newer versions and downloads them itself (see [Updates](#updates)).
 
