@@ -96,17 +96,19 @@ A URL typed without a scheme is stored with a leading `*://`, so it matches both
 
 ### Keys
 
-| Key | Does |
-| --- | --- |
-| ⌘K | open or close the command bar |
-| ⌘F | find: the find row on capture, the text filter on Trace, or a code view's own find box |
-| ⌘⌫ | clear flows and trace lines |
-| ⌘, | Connect, at Settings |
-| ⌘N, ⌘S | new rule, save (on Mocks, Redirects, Scripting and Exposed ports; ⌘S also saves the settings on Connect) |
-| Esc | back one step: out of a field, then back to capture |
-| ⌥S, ⌥R, ⌥W, ⌥D | `mock`, `redirect`, `script`, `diff` for the focused flow, on capture and Trace, when no text field has focus |
-| Space | pause or resume, while the flow table has focus |
-| Delete | remove the selected flows, while the flow table has focus |
+On Windows, Ctrl stands in for ⌘ and Alt for ⌥, here and wherever this page names a key.
+
+| macOS | Windows | Does |
+| --- | --- | --- |
+| ⌘K | Ctrl+K | open or close the command bar |
+| ⌘F | Ctrl+F | find: the find row on capture, the text filter on Trace, or a code view's own find box |
+| ⌘⌫ | Ctrl+Backspace | clear flows and trace lines |
+| ⌘, | Ctrl+, | Connect, at Settings |
+| ⌘N, ⌘S | Ctrl+N, Ctrl+S | new rule, save (on Mocks, Redirects, Scripting and Exposed ports; save also saves the settings on Connect) |
+| Esc | Esc | back one step: out of a field, then back to capture |
+| ⌥S, ⌥R, ⌥W, ⌥D | Alt+S, Alt+R, Alt+W, Alt+D | `mock`, `redirect`, `script`, `diff` for the focused flow, on capture and Trace, when no text field has focus |
+| Space | Space | pause or resume, while the flow table has focus |
+| Delete | Delete | remove the selected flows, while the flow table has focus |
 
 Rule screens work on a draft: a rule's switch applies at once, everything else on Save. Leaving a rule with unsaved edits asks whether to save, discard or stay.
 
