@@ -127,25 +127,34 @@ pnpm build:app
 
 ### Windows (experimental)
 
-The Windows port is new and has not been run on a Windows machine yet: the Windows-only code is type-checked, nothing more. The screens still say "this Mac", and the iOS simulator card stays empty.
+The Windows port is new. It builds for both kinds of 64-bit Windows, which Settings → System → About names under "System type":
 
-Prerequisites: Rust (stable), Node 20+, pnpm, and Visual Studio Build Tools with "Desktop development with C++". For Windows on ARM (`64-bit operating system, ARM-based processor`), also install the "MSVC ARM64 build tools" component, LLVM (clang) and CMake, which the TLS library needs to build for ARM64.
+| System type | Build | Installer |
+| --- | --- | --- |
+| 64-bit operating system, ARM-based processor | `arm64` | `Proxyboy-<version>-windows-arm64-setup.exe` |
+| 64-bit operating system, x64-based processor | `x64` | `Proxyboy-<version>-windows-x64-setup.exe` |
 
-On an ARM64 machine with an ARM64 Rust toolchain:
+The ARM64 build has been installed and run on Windows on ARM. The x64 build has not been run yet.
+
+Prerequisites: Rust (stable), Node 20+, pnpm, and Visual Studio Build Tools with "Desktop development with C++". To build for ARM64, also install the "MSVC ARM64 build tools" component and LLVM (clang).
+
+Build for the machine you are on:
 
 ```bash
 pnpm install
 pnpm build:app
 ```
 
-From an x64 Windows machine, name the target:
+To build for the other architecture, name the target (`aarch64-pc-windows-msvc` for ARM64, `x86_64-pc-windows-msvc` for x64):
 
 ```bash
 rustup target add aarch64-pc-windows-msvc
 pnpm build:app --target aarch64-pc-windows-msvc
 ```
 
-Either way `release/` gets `Proxyboy-<version>-windows-arm64-setup.exe` and a zip of it. The app is a native ARM64 program; the installer itself runs under x86 emulation.
+`release/` gets the installer and a zip of it, which is what the update check downloads. On ARM64 the app is a native ARM64 program; the installer itself runs under x86 emulation.
+
+The Windows workflow (Actions → Windows) builds both installers on every pull request that touches the app and keeps them as artifacts named `Proxyboy-windows-arm64` and `Proxyboy-windows-x64`.
 
 What differs from macOS:
 
