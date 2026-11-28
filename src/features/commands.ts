@@ -3,6 +3,7 @@
 // CONTRACT: `runCommand` is called by the command bar with what `parseCommand` returned.
 
 import { getBackend, isTauri } from '../lib/backend';
+import { endsLikeFolder, expandHomePath, IS_WINDOWS } from '../lib/platform';
 import { storedPattern, type Command } from '../lib/command';
 import { matchesUrl } from '../lib/filters';
 import { toHttpMessage } from '../lib/format';
@@ -194,10 +195,9 @@ async function mockFromCapture(url: string, method: string | undefined): Promise
  * replaced with the home folder here, where it is known (not in the browser mock).
  */
 async function expandHome(path: string): Promise<string> {
-  if (!isTauri || !(path === '~' || path.startsWith('~/'))) return path;
+  if (!isTauri || expandHomePath(path, '', IS_WINDOWS) === path) return path;
   const { homeDir } = await import('@tauri-apps/api/path');
-  const home = (await homeDir()).replace(/\/+$/, '');
-  return home + path.slice(1);
+  return expandHomePath(path, await homeDir(), IS_WINDOWS);
 }
 
 /**
@@ -207,7 +207,7 @@ async function expandHome(path: string): Promise<string> {
  * folder. A path that does not exist yet is a file when its last part has an extension.
  */
 async function mockTarget(path: string): Promise<MockTarget> {
-  if (path.endsWith('/')) return { kind: 'directory', path: path.length > 1 ? path.replace(/\/+$/, '') : path };
+  if (endsLikeFolder(path, IS_WINDOWS)) return { kind: 'directory', path: path.length > 1 ? path.replace(IS_WINDOWS ? /[\\/]+$/ : /\/+$/, '') : path };
   try {
     await (await getBackend()).readTextFile(path);
     return { kind: 'file', path, managed: false };

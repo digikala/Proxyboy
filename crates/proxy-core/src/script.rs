@@ -339,9 +339,23 @@ fn value_to_pairs(fields: &Map<String, Value>) -> String {
 }
 
 /// Expands a leading `~/` so scripts can write `response.bodyFilePath = "~/mock.json"`.
+///
+/// The home folder is asked of the system, not read from `HOME`: Windows does not set
+/// that variable and names the folder in `USERPROFILE` instead.
 pub fn expand_home(path: &str) -> std::path::PathBuf {
-    match (path.strip_prefix("~/"), std::env::var_os("HOME")) {
-        (Some(rest), Some(home)) => std::path::PathBuf::from(home).join(rest),
+    expand_home_in(path, std::env::home_dir().as_deref())
+}
+
+/// `path` with a leading `~` replaced by `home`. On Windows `~\` counts too, since paths
+/// are written with either slash there. Anything else, such as `~name/`, is left alone.
+fn expand_home_in(path: &str, home: Option<&std::path::Path>) -> std::path::PathBuf {
+    let rest = if path == "~" {
+        Some("")
+    } else {
+        path.strip_prefix("~/").or_else(|| if cfg!(windows) { path.strip_prefix("~\\") } else { None })
+    };
+    match (rest, home) {
+        (Some(rest), Some(home)) => home.join(rest),
         _ => std::path::PathBuf::from(path),
     }
 }
@@ -414,6 +428,35 @@ pub fn input(phase: Phase, context: Value, url: &str, request: Value, response: 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_leading_tilde_is_the_home_folder() {
+        let home = std::path::Path::new("/Users/me");
+        assert_eq!(expand_home_in("~/mocks/a.json", Some(home)), home.join("mocks/a.json"));
+        assert_eq!(expand_home_in("~", Some(home)), home.join(""));
+        // Not the home folder: another user's, a tilde further in, a plain path.
+        for path in ["~other/a.json", "/tmp/~/a.json", "a.json", ""] {
+            assert_eq!(expand_home_in(path, Some(home)), std::path::PathBuf::from(path));
+        }
+        // Without a home folder the path is used as written.
+        assert_eq!(expand_home_in("~/a.json", None), std::path::PathBuf::from("~/a.json"));
+    }
+
+    /// Windows writes paths with either slash.
+    #[cfg(windows)]
+    #[test]
+    fn a_tilde_and_a_backslash_is_the_home_folder_on_windows() {
+        let home = std::path::Path::new(r"C:\Users\me");
+        assert_eq!(expand_home_in(r"~\mocks\a.json", Some(home)), home.join(r"mocks\a.json"));
+        assert_eq!(expand_home_in("~/mocks/a.json", Some(home)), home.join("mocks/a.json"));
+    }
+
+    /// The system knows the home folder even where `HOME` is not set, as on Windows.
+    #[test]
+    fn the_home_folder_comes_from_the_system() {
+        let home = std::env::home_dir().expect("the test machine has a home folder");
+        assert_eq!(expand_home("~/a.json"), home.join("a.json"));
+    }
 
     fn request() -> Value {
         json!({

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isWindowsAgent, keysFor } from './platform';
+import { endsLikeFolder, expandHomePath, isWindowsAgent, keysFor } from './platform';
 
 describe('isWindowsAgent', () => {
   it('tells WebView2 on Windows from WebKit on a Mac', () => {
@@ -27,5 +27,33 @@ describe('keysFor', () => {
     expect(keysFor('⌘S save · ⌘F find', true)).toBe('Ctrl+S save · Ctrl+F find');
     expect(keysFor('Hide the sources column (⌥⌘S)', true)).toBe('Hide the sources column (Ctrl+Alt+S)');
     expect(keysFor('Space', true)).toBe('Space');
+  });
+});
+
+describe('expandHomePath', () => {
+  it('puts the home folder in place of a leading tilde', () => {
+    expect(expandHomePath('~/mocks/a.json', '/Users/me', false)).toBe('/Users/me/mocks/a.json');
+    expect(expandHomePath('~/mocks/', '/Users/me/', false)).toBe('/Users/me/mocks/');
+    expect(expandHomePath('~', '/Users/me', false)).toBe('/Users/me');
+  });
+
+  it('leaves other paths as written', () => {
+    for (const path of ['/tmp/a.json', '~other/a.json', 'a/~/b', '']) expect(expandHomePath(path, '/Users/me', false)).toBe(path);
+    // A backslash after the tilde is part of a file name on a Mac.
+    expect(expandHomePath('~\\a.json', '/Users/me', false)).toBe('~\\a.json');
+  });
+
+  it('takes either slash on Windows', () => {
+    expect(expandHomePath('~\\mocks\\a.json', 'C:\\Users\\me', true)).toBe('C:\\Users\\me\\mocks\\a.json');
+    expect(expandHomePath('~/mocks/a.json', 'C:\\Users\\me\\', true)).toBe('C:\\Users\\me/mocks/a.json');
+  });
+});
+
+describe('endsLikeFolder', () => {
+  it('is a trailing slash, and a trailing backslash on Windows only', () => {
+    expect(endsLikeFolder('~/mocks/', false)).toBe(true);
+    expect(endsLikeFolder('~/mocks', false)).toBe(false);
+    expect(endsLikeFolder('C:\\mocks\\', true)).toBe(true);
+    expect(endsLikeFolder('mocks\\', false)).toBe(false);
   });
 });

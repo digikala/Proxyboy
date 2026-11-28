@@ -37,3 +37,18 @@ export function keysFor(hint: string, windows: boolean): string {
 export function keys(hint: string): string {
   return keysFor(hint, IS_WINDOWS);
 }
+
+/**
+ * `path` with a leading `~` replaced by the home folder. On Windows `~\\` counts as well
+ * as `~/`, since paths are written with either slash there, and the home folder may end
+ * in either.
+ */
+export function expandHomePath(path: string, home: string, windows: boolean): string {
+  if (path !== '~' && !path.startsWith('~/') && !(windows && path.startsWith('~\\'))) return path;
+  return home.replace(/[\\/]+$/, '') + path.slice(1);
+}
+
+/** True when the path is written as a folder: it ends in a slash, of either kind on Windows. */
+export function endsLikeFolder(path: string, windows: boolean): boolean {
+  return path.endsWith('/') || (windows && path.endsWith('\\'));
+}
