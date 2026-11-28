@@ -1,0 +1,9 @@
+node_modules
+dist
+target
+release
+.DS_Store
+*.local
+src-tauri/gen
+docs/redesign/*
+.impeccable

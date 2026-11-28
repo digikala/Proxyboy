@@ -1,0 +1,48 @@
+[package]
+name = "proxyboy"
+version = "1.0.0"
+edition = "2021"
+description = "Proxyboy desktop app"
+license = "MIT"
+
+# The executable carries the product name: macOS shows the process name in the Dock
+# when the app runs unbundled (`tauri dev`). Keep in sync with mainBinaryName in tauri.conf.json.
+[[bin]]
+name = "Proxyboy"
+path = "src/main.rs"
+
+[lib]
+name = "proxyboy_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+proxy-core = { path = "../crates/proxy-core", features = ["schema"] }
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["process", "time", "sync", "fs", "macros", "io-util", "net", "rt"] }
+# Update check and download. TLS is rustls with aws-lc-rs and the operating system's
+# certificate verifier, the same stack as the proxy engine; no system proxy support.
+reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
+semver = "1"
+sha2 = "0.10"
+# The MCP endpoint for AI agents: the official SDK's Streamable HTTP service, served by
+# the hyper stack the proxy engine already brings in.
+rmcp = { version = "3.11", features = ["transport-streamable-http-server"] }
+schemars = "1"
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio", "server-auto", "http1", "http2"] }
+http-body-util = "0.1"
+bytes = "1"
+tower-service = "0.3"
+tokio-util = "0.7"
+
+[dev-dependencies]
+tempfile = "3"
+tokio = { version = "1", features = ["full"] }
+tokio-rustls = "0.26"
+rcgen = "0.14"

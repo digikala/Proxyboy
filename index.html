@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Proxyboy</title>
+    <!-- Pick the theme before anything is painted, so the window never flashes the wrong one.
+         A saved theme first; anything else, "system" included, is what the system prefers.
+         The ids are those of THEMES in src/lib/theme.ts. -->
+    <script>
+      (function () {
+        var theme = null;
+        try {
+          // The key src/lib/storage.ts writes.
+          theme = localStorage.getItem('proxyboy.theme');
+        } catch (e) {}
+        if (['dark', 'light', 'dim', 'contrast', 'paper', 'tide'].indexOf(theme) < 0) {
+          theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark';
+        }
+        document.documentElement.dataset.theme = theme;
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,429 @@
+@import "tailwindcss";
+
+/* Colour tokens. The values here are the dark theme; the light theme overrides them
+   below. Components use only these names (bg-panel, text-muted, ...), never raw hex
+   values, so a theme is one block of variables.
+
+   The signal rule: lime (the signal-* names) means Proxyboy is acting: it is listening, a
+   rule is live, a switch is on, a verb is active, an answer came back 2xx. Nothing else
+   is lime. Focus rings, links, selection and syntax use wire. The one place that tells
+   the kinds of rule apart is the flow table: a flow a rule changed is marked in the
+   colour of that rule's kind (mock signal, redirect wire, script its own). An exposed
+   port changes nothing in the flow, so it is not marked. */
+@theme {
+  /* surfaces, back to front */
+  --color-bg: #0a0c0f;
+  --color-panel: #101317;
+  --color-sidebar: #101317;
+  --color-raised: #171b21;
+  --color-raised-hover: #1e242b;
+  --color-raised-active: #262d36;
+  --color-field: #0a0c0f;
+  --color-menu: #101317;
+  --color-select: #1b2129;
+  /* translucent layers that sit on any surface */
+  --color-stripe: #ffffff05;
+  --color-hover: #ffffff0a;
+  --color-tint: #ffffff12;
+  --color-inset: #00000040;
+  /* lines */
+  --color-line: #222831;
+  --color-strong: #2e3640;
+  /* text */
+  --color-fg: #e8ecef;
+  --color-muted: #a3adb8;
+  --color-faint: #7c8793;
+  /* signal: fills, the text on them, and the tinted and outlined forms */
+  --color-signal: #c6f135;
+  --color-on-signal: #0a0c0f;
+  --color-signal-fg: #c6f135;
+  --color-signal-dot: #c6f135;
+  --color-signal-bg: #c6f13517;
+  --color-signal-line: #c6f13573;
+  /* wire: focus, links, "changed" in a diff, numbers and keywords */
+  --color-wire: #8ab8ff;
+  --color-wire-bg: #8ab8ff1f;
+  /* the flow table's mark for a flow changed by a script */
+  --color-script: #b9a3ff;
+  /* meaning */
+  --color-warn: #ffb454;
+  --color-err: #ff6b6b;
+  --color-err-bg: #ff6b6b24;
+  --color-switch-off: #5a6675;
+  /* a find match, and the text on the match the reader is on */
+  --color-mark: #f5d76e;
+  --color-mark-dim: #f5d76e59;
+  --color-on-mark: #000000;
+  --color-scroll: #ffffff26;
+  --color-scroll-hover: #ffffff40;
+  /* what dims the page behind the command bar and the one dialog, and their shadow */
+  --color-scrim: #0000008c;
+  --shadow-drop: 0 24px 80px #000000b3;
+
+  --font-sans: "IBM Plex Sans", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+/* data-theme is set on <html> before first paint (index.html) and by the theme setting. */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --color-bg: #f3f4f0;
+  --color-panel: #ffffff;
+  --color-sidebar: #ffffff;
+  --color-raised: #f3f4f0;
+  --color-raised-hover: #e6e9e0;
+  --color-raised-active: #daddd5;
+  --color-field: #ffffff;
+  --color-menu: #ffffff;
+  --color-select: #e6e9e0;
+  --color-stripe: #00000005;
+  --color-hover: #0000000a;
+  --color-tint: #00000010;
+  --color-inset: #0000000f;
+  --color-line: #daddd5;
+  --color-strong: #c3c8be;
+  --color-fg: #14171a;
+  --color-muted: #465059;
+  --color-faint: #5c666f;
+  --color-on-signal: #14171a;
+  --color-signal-fg: #466300;
+  --color-signal-dot: #5e8400;
+  --color-signal-bg: #eef9c9;
+  --color-signal-line: #a9cf2a;
+  --color-wire: #1f5fbf;
+  --color-wire-bg: #1f5fbf14;
+  --color-script: #5c33b3;
+  --color-warn: #8a5200;
+  --color-err: #b3261e;
+  --color-err-bg: #b3261e14;
+  --color-switch-off: #8a939c;
+  --color-scroll: #00000033;
+  --color-scroll-hover: #00000055;
+  --color-scrim: #14171a59;
+  --shadow-drop: 0 24px 80px #14171a40;
+}
+
+/* The themes past dark and light. Each block sets every token, the signal and the mark
+   included, so none of them leans on what the base happens to hold; lib/theme.ts names
+   each one's base (dark or light), which is what the native window and the editor hear. */
+
+/* Dim: slate instead of near-black, for long sessions. Body text gives up some of dark's
+   glare (about 9:1 rather than 12:1); muted and faint text keep dark's ratios or better. */
+:root[data-theme="dim"] {
+  color-scheme: dark;
+  --color-bg: #1a1e24;
+  --color-panel: #20252c;
+  --color-sidebar: #20252c;
+  --color-raised: #272d35;
+  --color-raised-hover: #2e353e;
+  --color-raised-active: #363e48;
+  --color-field: #181b21;
+  --color-menu: #252a32;
+  --color-select: #323a45;
+  --color-stripe: #ffffff05;
+  --color-hover: #ffffff0b;
+  --color-tint: #ffffff12;
+  --color-inset: #0000002e;
+  --color-line: #313841;
+  --color-strong: #414a55;
+  --color-fg: #e3e7eb;
+  --color-muted: #bcc4cc;
+  --color-faint: #98a2ad;
+  --color-signal: #bde346;
+  --color-on-signal: #1a1e24;
+  --color-signal-fg: #c3e75a;
+  --color-signal-dot: #bde346;
+  --color-signal-bg: #bde3461a;
+  --color-signal-line: #bde34673;
+  --color-wire: #94bbf2;
+  --color-wire-bg: #94bbf224;
+  --color-script: #c4b2ff;
+  --color-warn: #f2b766;
+  --color-err: #ff9494;
+  --color-err-bg: #ff949424;
+  --color-switch-off: #67727f;
+  --color-mark: #ecd27a;
+  --color-mark-dim: #ecd27a52;
+  --color-on-mark: #000000;
+  --color-scroll: #ffffff26;
+  --color-scroll-hover: #ffffff40;
+  --color-scrim: #0b0d1080;
+  --shadow-drop: 0 24px 80px #00000080;
+}
+
+/* Contrast: black surfaces, white text and lines that hold up at a glance. Muted and faint
+   text both clear 7:1 (AAA) on every surface, which is what separates it from dark. */
+:root[data-theme="contrast"] {
+  color-scheme: dark;
+  --color-bg: #000000;
+  --color-panel: #000000;
+  --color-sidebar: #000000;
+  --color-raised: #121212;
+  --color-raised-hover: #1d1d1d;
+  --color-raised-active: #292929;
+  --color-field: #000000;
+  --color-menu: #0c0c0c;
+  --color-select: #1c2a3d;
+  --color-stripe: #ffffff0a;
+  --color-hover: #ffffff17;
+  --color-tint: #ffffff24;
+  --color-inset: #ffffff0d;
+  --color-line: #4a4f55;
+  --color-strong: #7a828b;
+  --color-fg: #ffffff;
+  --color-muted: #dde2e7;
+  --color-faint: #bcc4cc;
+  --color-signal: #d2ff3c;
+  --color-on-signal: #000000;
+  --color-signal-fg: #d2ff3c;
+  --color-signal-dot: #d2ff3c;
+  --color-signal-bg: #d2ff3c1f;
+  --color-signal-line: #d2ff3c;
+  --color-wire: #a8ccff;
+  --color-wire-bg: #a8ccff33;
+  --color-script: #d0c2ff;
+  --color-warn: #ffc670;
+  --color-err: #ffa3a3;
+  --color-err-bg: #ffa3a32e;
+  --color-switch-off: #8a939d;
+  --color-mark: #ffe066;
+  --color-mark-dim: #ffe06673;
+  --color-on-mark: #000000;
+  --color-scroll: #ffffff59;
+  --color-scroll-hover: #ffffff80;
+  --color-scrim: #000000b3;
+  --shadow-drop: 0 0 0 1px #7a828b, 0 24px 80px #000000;
+}
+
+/* Paper: light on warm off-white, with greys that lean brown rather than blue. The lime
+   fill stays; its text and lines darken to olive as in light. */
+:root[data-theme="paper"] {
+  color-scheme: light;
+  --color-bg: #efebe3;
+  --color-panel: #fbf9f4;
+  --color-sidebar: #f7f4ed;
+  --color-raised: #efebe3;
+  --color-raised-hover: #e5e0d5;
+  --color-raised-active: #d9d3c6;
+  --color-field: #fffdf9;
+  --color-menu: #fbf9f4;
+  --color-select: #e2dacb;
+  --color-stripe: #3a2a1005;
+  --color-hover: #3a2a100b;
+  --color-tint: #3a2a1012;
+  --color-inset: #3a2a100f;
+  --color-line: #dfd8ca;
+  --color-strong: #c6bdab;
+  --color-fg: #24201b;
+  --color-muted: #4f4840;
+  --color-faint: #645c52;
+  --color-signal: #c3ec3a;
+  --color-on-signal: #24201b;
+  --color-signal-fg: #435d00;
+  --color-signal-dot: #5a7f00;
+  --color-signal-bg: #edf5c6;
+  --color-signal-line: #a3c62c;
+  --color-wire: #1e5aa8;
+  --color-wire-bg: #1e5aa814;
+  --color-script: #59309f;
+  --color-warn: #834c00;
+  --color-err: #a8271b;
+  --color-err-bg: #a8271b14;
+  --color-switch-off: #938a7d;
+  --color-mark: #f2d266;
+  --color-mark-dim: #f2d26659;
+  --color-on-mark: #000000;
+  --color-scroll: #3a2a1033;
+  --color-scroll-hover: #3a2a1055;
+  --color-scrim: #24201b59;
+  --shadow-drop: 0 24px 80px #3a2a1040;
+}
+
+/* Tide: deep blue-green. Wire moves toward a clearer sky blue so it still parts from the
+   blue of the surfaces, and lime reads all the stronger against them. */
+:root[data-theme="tide"] {
+  color-scheme: dark;
+  --color-bg: #061219;
+  --color-panel: #0a1921;
+  --color-sidebar: #0a1921;
+  --color-raised: #10222c;
+  --color-raised-hover: #162b37;
+  --color-raised-active: #1d3542;
+  --color-field: #051017;
+  --color-menu: #0c1d26;
+  --color-select: #183644;
+  --color-stripe: #c8f0ff05;
+  --color-hover: #c8f0ff0b;
+  --color-tint: #c8f0ff14;
+  --color-inset: #00000040;
+  --color-line: #183039;
+  --color-strong: #24414d;
+  --color-fg: #e0eef2;
+  --color-muted: #9fb8c2;
+  --color-faint: #7d99a5;
+  --color-signal: #c6f135;
+  --color-on-signal: #061219;
+  --color-signal-fg: #c6f135;
+  --color-signal-dot: #c6f135;
+  --color-signal-bg: #c6f13517;
+  --color-signal-line: #c6f13573;
+  --color-wire: #7fc0ff;
+  --color-wire-bg: #7fc0ff21;
+  --color-script: #bfaaff;
+  --color-warn: #ffb866;
+  --color-err: #ff7b85;
+  --color-err-bg: #ff7b8524;
+  --color-switch-off: #557280;
+  --color-mark: #f5d76e;
+  --color-mark-dim: #f5d76e59;
+  --color-on-mark: #000000;
+  --color-scroll: #c8f0ff26;
+  --color-scroll-hover: #c8f0ff40;
+  --color-scrim: #01060a99;
+  --shadow-drop: 0 24px 80px #000000b3;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-bg);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.35;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+  cursor: default;
+}
+
+/* Text the user is likely to copy stays selectable. */
+.selectable,
+.cm-editor,
+input,
+textarea {
+  user-select: text;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-scroll);
+  border-radius: 5px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-scroll-hover);
+  background-clip: content-box;
+}
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Element defaults go in the base layer. Outside a layer they would beat every Tailwind
+   utility on the same element (text-black, font-mono, focus:outline-none, ...). */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-wire);
+    outline-offset: -1px;
+  }
+}
+
+/* A flow a rule changed (see FlowTable): the row sets --rule to the colour of the rule's
+   kind. The bar is an inset shadow so no column shifts. A selected row keeps the bar but
+   not the tint: selection has to read the same on every row. In the components layer, so
+   the row's own utilities (bg-select) still win. */
+@layer components {
+  .flow-ruled {
+    box-shadow: inset 2px 0 0 var(--rule);
+  }
+  .flow-ruled:not([aria-selected="true"]) {
+    background: color-mix(in srgb, var(--rule) 8%, transparent);
+  }
+  .flow-ruled:not([aria-selected="true"]):hover {
+    background: color-mix(in srgb, var(--rule) 13%, transparent);
+  }
+  /* Outside a marked row (a flow that only came through an exposed port) the chip is plain. */
+  .flow-rule-chip {
+    color: var(--rule, var(--color-muted));
+    background: color-mix(in srgb, var(--rule, var(--color-muted)) 14%, transparent);
+  }
+}
+
+/* The editor's colours live in lib/codeTheme.ts; this is its box and its type. */
+.cm-editor {
+  height: 100%;
+  font-size: 12px;
+}
+.cm-editor .cm-scroller {
+  font-family: var(--font-mono);
+  line-height: 21px;
+}
+.cm-editor.cm-focused {
+  outline: none;
+}
+
+/* Matches of the pane's find box (see CodeView). */
+.cm-editor .cm-find-match {
+  background: var(--color-mark-dim);
+  border-radius: 2px;
+}
+.cm-editor .cm-find-current {
+  background: var(--color-mark);
+  color: var(--color-on-mark);
+}
+.cm-editor .cm-find-current span {
+  color: var(--color-on-mark) !important;
+}
+
+/* Differences marked in the Diff screen's text areas, coloured as in its list. */
+.cm-editor .cm-diff-added {
+  background: color-mix(in srgb, var(--color-fg) 16%, transparent);
+  border-radius: 2px;
+}
+.cm-editor .cm-diff-removed {
+  background: var(--color-err-bg);
+  border-radius: 2px;
+  text-decoration: line-through;
+  text-decoration-color: var(--color-err);
+}
+.cm-editor .cm-diff-changed {
+  background: color-mix(in srgb, var(--color-wire) 28%, transparent);
+  border-radius: 2px;
+}
+
+@keyframes pulse-dot {
+  50% {
+    opacity: 0.35;
+  }
+}
+
+/* The status bar's update notice: its dot sends out a ring a few times when a new
+   version is found, then stays still. */
+@keyframes update-ping {
+  75%,
+  100% {
+    transform: scale(2.4);
+    opacity: 0;
+  }
+}
+.update-ping {
+  animation: update-ping 1.6s cubic-bezier(0, 0, 0.2, 1) 4;
+}
+@media (prefers-reduced-motion: reduce) {
+  .update-ping {
+    animation: none;
+  }
+}

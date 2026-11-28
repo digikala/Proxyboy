@@ -1,0 +1,41 @@
+[package]
+name = "proxy-core"
+version = "1.0.0"
+edition = "2021"
+description = "Proxyboy engine: forward proxy with HTTPS interception, exposed ports, capture store and rules"
+license = "MIT"
+
+[dependencies]
+hudsucker = { version = "0.25", features = ["http2"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "time", "sync", "fs", "process", "io-util"] }
+hyper = { version = "1", features = ["client", "server", "http1", "http2"] }
+hyper-util = { version = "0.1", features = ["client-legacy", "server-auto", "http1", "http2", "tokio"] }
+hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "tls12", "aws-lc-rs"] }
+rustls-platform-verifier = "0.6"
+http-body-util = "0.1"
+bytes = "1"
+futures = "0.3"
+serde = { version = "1", features = ["derive"] }
+regex = "1"
+rquickjs = "0.14"
+form_urlencoded = "1"
+serde_json = { version = "1", features = ["preserve_order"] }
+base64 = "0.22"
+flate2 = "1"
+brotli = "8"
+zstd = "0.13"
+sha2 = "0.10"
+time = { version = "0.3", features = ["formatting"] }
+thiserror = "2"
+tracing = "0.1"
+# JSON Schema for the rule types, for callers that describe them to other programs.
+schemars = { version = "1", optional = true }
+
+[features]
+schema = ["dep:schemars"]
+
+[dev-dependencies]
+tokio = { version = "1", features = ["full"] }
+tokio-rustls = "0.26"
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider", "gzip", "json", "http2"] }
+tempfile = "3"
