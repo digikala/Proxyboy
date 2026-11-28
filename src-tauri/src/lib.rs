@@ -14,7 +14,7 @@ use state::{AppState, Core};
 use std::collections::HashMap;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
-use system::macos_proxy;
+use system::system_proxy;
 use tauri::{Emitter, Manager, RunEvent};
 
 /// Events telling the window about changes an agent made. The names and payloads mirror
@@ -33,10 +33,10 @@ pub fn run() {
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
 
-            // If the last run ended without cleanup, the Mac still points at a dead proxy.
+            // If the last run ended without cleanup, the machine still points at a dead proxy.
             let backup = state::system_proxy_backup(&data_dir);
-            if macos_proxy::is_enabled(&backup) {
-                if let Err(err) = macos_proxy::disable(&backup) {
+            if system_proxy::is_enabled(&backup) {
+                if let Err(err) = system_proxy::disable(&backup) {
                     eprintln!("could not restore the system proxy settings: {err}");
                 }
             }
@@ -120,9 +120,9 @@ pub fn run() {
 
     app.run(|app, event| {
         if let RunEvent::Exit = event {
-            // Leave the Mac's network settings the way we found them.
+            // Leave the machine's network settings the way we found them.
             if let Some(state) = app.try_state::<AppState>() {
-                if let Err(err) = macos_proxy::disable(&state.core.system_proxy_backup()) {
+                if let Err(err) = system_proxy::disable(&state.core.system_proxy_backup()) {
                     eprintln!("could not restore the system proxy settings: {err}");
                 }
             }

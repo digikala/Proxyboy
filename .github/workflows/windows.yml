@@ -1,0 +1,77 @@
+# Builds the Windows ARM64 installer on a Windows on ARM runner and keeps it as an
+# artifact of the run. The Windows port is experimental, so this runs only when asked
+# (Actions → Windows → Run workflow) and on pull requests that touch the code it builds.
+
+name: Windows
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'crates/**'
+      - 'src-tauri/**'
+      - 'src/**'
+      - 'scripts/build-app.mjs'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+      - 'Cargo.toml'
+      - 'Cargo.lock'
+      - '.github/workflows/windows.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  arm64:
+    name: Windows ARM64 installer
+    # GitHub's Windows on ARM runner, free for public repositories. The toolchain it
+    # installs is ARM64, so the build needs no --target.
+    runs-on: windows-11-arm
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Show the tools the build uses
+        shell: bash
+        run: |
+          rustc -vV
+          cargo -V
+          node -v
+          pnpm -v
+          clang --version || echo "clang is not on PATH"
+          cmake --version || echo "cmake is not on PATH"
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Build the installer
+        run: pnpm build:app
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Proxyboy-windows-arm64
+          path: release/
+          if-no-files-found: error
+
+      # After the installer is saved, so a failing test does not cost the artifact. The
+      # tests were written on macOS; until they have run here, a failure is reported
+      # without failing the run.
+      - name: Run the Rust tests
+        continue-on-error: true
+        run: cargo test --workspace

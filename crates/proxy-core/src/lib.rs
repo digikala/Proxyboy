@@ -25,6 +25,8 @@ pub mod rules;
 pub mod store;
 pub mod trace;
 mod upstream;
+#[cfg(windows)]
+mod windows;
 
 pub use devices::{Device, DeviceAccess, DeviceList};
 pub use engine::{Engine, EngineError, EngineStatus, ExposedListenerStatus, Settings};

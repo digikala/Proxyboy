@@ -13,12 +13,22 @@ pub struct IosSimulator {
     pub runtime: String,
 }
 
+/// iOS simulators exist only on a Mac, so elsewhere the list is empty.
+#[cfg(not(target_os = "macos"))]
+pub async fn list_booted() -> Result<Vec<IosSimulator>, String> {
+    Ok(Vec::new())
+}
+
+#[cfg(target_os = "macos")]
 pub async fn list_booted() -> Result<Vec<IosSimulator>, String> {
     let json = run("/usr/bin/xcrun", ["simctl", "list", "devices", "booted", "--json"], Duration::from_secs(20)).await?;
     parse_devices(&json)
 }
 
 pub async fn install_root_cert(udid: &str, cert: &Path) -> Result<(), String> {
+    if cfg!(not(target_os = "macos")) {
+        return Err("iOS simulators run only on a Mac".to_string());
+    }
     if !udid.chars().all(|c| c.is_ascii_hexdigit() || c == '-') {
         return Err("Invalid simulator id".to_string());
     }
@@ -26,6 +36,7 @@ pub async fn install_root_cert(udid: &str, cert: &Path) -> Result<(), String> {
     run("/usr/bin/xcrun", ["simctl", "keychain", udid, "add-root-cert", cert.as_ref()], Duration::from_secs(30)).await.map(|_| ())
 }
 
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 fn parse_devices(json: &str) -> Result<Vec<IosSimulator>, String> {
     let value: serde_json::Value = serde_json::from_str(json).map_err(|e| format!("Unexpected simctl output: {e}"))?;
     let mut simulators = Vec::new();
@@ -44,6 +55,7 @@ fn parse_devices(json: &str) -> Result<Vec<IosSimulator>, String> {
 }
 
 /// "com.apple.CoreSimulator.SimRuntime.iOS-18-5" → "iOS 18.5"
+#[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 fn runtime_name(identifier: &str) -> String {
     let short = identifier.rsplit('.').next().unwrap_or(identifier);
     match short.split_once('-') {
