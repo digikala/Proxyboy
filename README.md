@@ -154,7 +154,6 @@ src/                 React UI
   components/          the window: top bar, command bar, live rules, sources, flow table, inspector, status bar
   features/            each tool's screen in its own folder (mock, redirect, scripting, expose, diff, trace, connect), and what the commands do
   store/               app state
-.github/workflows/   website.yml tells the website to rebuild when a release changes
 ```
 
 ## Data
@@ -203,7 +202,7 @@ The address is a URL that answers a GET with the latest release as JSON. The web
 
 1. Set the version in `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `crates/proxy-core/Cargo.toml`, then run `pnpm build:app`. It writes `release/Proxyboy-<version>-<arch>.zip`.
 2. Publish a GitHub release tagged `v<version>`, with the notes one change per line, and attach the zip.
-3. The Website workflow (`.github/workflows/website.yml`) asks [hexboy/Proxyboy-website](https://github.com/hexboy/Proxyboy-website) to rebuild, so the download page, the change log and `/api/latest` show the new version, and installed apps offer it on their next check. It needs an Actions secret `WEBSITE_DISPATCH_TOKEN`: a fine-grained token for hexboy/Proxyboy-website with Contents: Read and write. Without it the site picks the release up on its daily build.
+3. Rebuild the website: `gh workflow run pages.yml -R hexboy/Proxyboy-website` (or Actions → Pages → Run workflow in [hexboy/Proxyboy-website](https://github.com/hexboy/Proxyboy-website)). The download page, the change log and `/api/latest` then show the new version, and installed apps offer it on their next check. Without this, the site picks the release up on its daily build.
 
 ## Trace
 
