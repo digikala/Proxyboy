@@ -125,6 +125,34 @@ Build the release app and export it to `release/` (`Proxyboy.app`, plus a zip of
 pnpm build:app
 ```
 
+### Windows (experimental)
+
+The Windows port is new and has not been run on a Windows machine yet: the Windows-only code is type-checked, nothing more. The screens still say "this Mac", and the iOS simulator card stays empty.
+
+Prerequisites: Rust (stable), Node 20+, pnpm, and Visual Studio Build Tools with "Desktop development with C++". For Windows on ARM (`64-bit operating system, ARM-based processor`), also install the "MSVC ARM64 build tools" component, LLVM (clang) and CMake, which the TLS library needs to build for ARM64.
+
+On an ARM64 machine with an ARM64 Rust toolchain:
+
+```bash
+pnpm install
+pnpm build:app
+```
+
+From an x64 Windows machine, name the target:
+
+```bash
+rustup target add aarch64-pc-windows-msvc
+pnpm build:app --target aarch64-pc-windows-msvc
+```
+
+Either way `release/` gets `Proxyboy-<version>-windows-arm64-setup.exe` and a zip of it. The app is a native ARM64 program; the installer itself runs under x86 emulation.
+
+What differs from macOS:
+
+- The system proxy is the user's own setting in the registry (Settings → Network → Proxy), so no administrator prompt appears.
+- The certificate goes into the user's Trusted Root Certification Authorities. Windows shows its own warning first.
+- The update check asks for a download named `windows-arm64` or `windows-x64` in the release's `downloads`, which is a zip holding the installer.
+
 The proxy listens on port 9090 by default. Type `connect` in the command bar to trust the certificate and connect devices.
 
 ## Develop

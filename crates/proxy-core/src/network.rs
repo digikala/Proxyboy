@@ -50,6 +50,9 @@ struct Found {
     ip: Ipv4Addr,
     interface: String,
     point_to_point: bool,
+    /// The kind, when the system says it outright (Windows does). Otherwise it is worked
+    /// out from the interface's name.
+    known: Option<NetworkKind>,
 }
 
 /// This Mac's addresses on every network it is on, best for a device first.
@@ -59,7 +62,7 @@ pub fn networks() -> Vec<Network> {
     // Without a way to list interfaces, the route's address is still worth showing.
     if found.is_empty() {
         if let Some(ip) = route {
-            found.push(Found { ip, interface: String::new(), point_to_point: false });
+            found.push(Found { ip, interface: String::new(), point_to_point: false, known: None });
         }
     }
     let ports = hardware_ports(&found);
@@ -71,7 +74,11 @@ fn rank(found: Vec<Found>, route: Option<Ipv4Addr>, ports: &HashMap<String, Stri
         .into_iter()
         .enumerate()
         .map(|(index, found)| {
-            let (kind, label) = classify(&found.interface, found.point_to_point, ports.get(&found.interface).map(String::as_str));
+            let (kind, label) = match found.known {
+                // The interface's name is already the one the system shows ("Wi-Fi", "Ethernet 2").
+                Some(kind) => (kind, found.interface.clone()),
+                None => classify(&found.interface, found.point_to_point, ports.get(&found.interface).map(String::as_str)),
+            };
             (index, found, kind, label)
         })
         .collect();
@@ -155,16 +162,51 @@ fn interfaces() -> Vec<Found> {
         };
         // SAFETY: `ifa_name` is a NUL-terminated string owned by the list.
         let interface = unsafe { CStr::from_ptr(entry.ifa_name) }.to_string_lossy().into_owned();
-        found.push(Found { ip, interface, point_to_point: flags & libc::IFF_POINTOPOINT != 0 });
+        found.push(Found { ip, interface, point_to_point: flags & libc::IFF_POINTOPOINT != 0, known: None });
     }
     // SAFETY: `list` came from getifaddrs and is freed once.
     unsafe { libc::freeifaddrs(list) };
     found
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
+fn interfaces() -> Vec<Found> {
+    crate::windows::adapters()
+        .into_iter()
+        .map(|adapter| {
+            let kind = windows_kind(adapter.if_type, &adapter.name);
+            Found { ip: adapter.ip, interface: adapter.name, point_to_point: kind == NetworkKind::Vpn, known: Some(kind) }
+        })
+        .collect()
+}
+
+#[cfg(not(any(unix, windows)))]
 fn interfaces() -> Vec<Found> {
     Vec::new()
+}
+
+/// The kind of a Windows adapter, from its interface type and the name Windows shows.
+/// VPN clients often install an adapter that calls itself Ethernet, so the name is
+/// checked too, as is Hyper-V's and WSL's virtual switch ("vEthernet (WSL)").
+#[cfg_attr(not(any(windows, test)), allow(dead_code))]
+fn windows_kind(if_type: u32, name: &str) -> NetworkKind {
+    const WIFI: u32 = 71;
+    const ETHERNET: u32 = 6;
+    const PPP: u32 = 23;
+    const TUNNEL: u32 = 131;
+    const VPN_NAMES: [&str; 8] = ["vpn", "wireguard", "tailscale", "openvpn", "zerotier", "tap-", "wintun", "anyconnect"];
+    let lower = name.to_ascii_lowercase();
+    if matches!(if_type, PPP | TUNNEL) || VPN_NAMES.iter().any(|vpn| lower.contains(vpn)) {
+        NetworkKind::Vpn
+    } else if lower.starts_with("vethernet") || lower.contains("bridge") {
+        NetworkKind::Bridge
+    } else if if_type == WIFI {
+        NetworkKind::Wifi
+    } else if if_type == ETHERNET {
+        NetworkKind::Ethernet
+    } else {
+        NetworkKind::Other
+    }
 }
 
 /// macOS's names for the interfaces ("Wi-Fi", "Thunderbolt Bridge"), which tell Wi-Fi
@@ -218,7 +260,7 @@ mod tests {
     use super::*;
 
     fn found(ip: &str, interface: &str) -> Found {
-        Found { ip: ip.parse().unwrap(), interface: interface.into(), point_to_point: interface.starts_with("utun") }
+        Found { ip: ip.parse().unwrap(), interface: interface.into(), point_to_point: interface.starts_with("utun"), known: None }
     }
 
     fn ports() -> HashMap<String, String> {
@@ -268,6 +310,24 @@ mod tests {
         assert_eq!(classify("eth0", false, None), (NetworkKind::Ethernet, "Ethernet".into()));
         assert_eq!(classify("vmnet8", false, None), (NetworkKind::Other, "vmnet8".into()));
         assert_eq!(classify("ppp0", true, None), (NetworkKind::Vpn, "VPN".into()));
+    }
+
+    #[test]
+    fn windows_adapters_are_sorted_by_type_and_name() {
+        assert_eq!(windows_kind(71, "Wi-Fi"), NetworkKind::Wifi);
+        assert_eq!(windows_kind(6, "Ethernet 2"), NetworkKind::Ethernet);
+        assert_eq!(windows_kind(6, "vEthernet (WSL)"), NetworkKind::Bridge);
+        assert_eq!(windows_kind(6, "OpenVPN TAP-Windows6"), NetworkKind::Vpn);
+        assert_eq!(windows_kind(53, "Tailscale"), NetworkKind::Vpn);
+        assert_eq!(windows_kind(131, "Teredo"), NetworkKind::Vpn);
+        assert_eq!(windows_kind(53, "Bluetooth Network Connection"), NetworkKind::Other);
+    }
+
+    #[test]
+    fn a_known_kind_keeps_the_systems_name() {
+        let wifi = Found { ip: "192.168.1.20".parse().unwrap(), interface: "Wi-Fi 2".into(), point_to_point: false, known: Some(NetworkKind::Wifi) };
+        let listed = rank(vec![wifi], None, &HashMap::new());
+        assert_eq!((listed[0].kind, listed[0].label.as_str()), (NetworkKind::Wifi, "Wi-Fi 2"));
     }
 
     #[test]

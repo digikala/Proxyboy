@@ -3,14 +3,13 @@
 use crate::mcp::{McpPrefs, McpStatus};
 use crate::state::{load_update_prefs, save_json, AppState, ProxyStatus};
 use crate::stream::Batcher;
-use crate::system::{adb, keychain, macos_proxy, run, simctl};
+use crate::system::{self, adb, simctl, system_proxy, trust};
 use crate::update::{self, UpdateCheck, UpdateDownload, UpdatePrefs};
 use proxy_core::flow::FlowEvent;
 use proxy_core::rules::redirect;
 use proxy_core::rules::RedirectRule;
 use proxy_core::{DeviceList, FlowDetail, Rules, SearchScope, Settings};
 use serde::Serialize;
-use std::ffi::OsStr;
 use std::path::Path;
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -42,7 +41,7 @@ async fn ca_info(state: &AppState) -> CaInfo {
         fingerprint: ca.fingerprint.clone(),
         not_after: ca.not_after.clone(),
         common_name: ca.common_name.clone(),
-        trusted_on_mac: keychain::is_trusted(&ca.cert_path).await,
+        trusted_on_mac: trust::is_trusted(&ca.cert_path).await,
     }
 }
 
@@ -239,8 +238,8 @@ pub async fn save_settings(state: State<'_, AppState>, settings: Settings) -> Co
 
     // Keep the system proxy pointing at us if the port moved.
     let backup = state.core.system_proxy_backup();
-    if status.running && macos_proxy::is_enabled(&backup) {
-        tauri::async_runtime::spawn_blocking(move || macos_proxy::enable(&backup, port)).await.map_err(|e| e.to_string())??;
+    if status.running && system_proxy::is_enabled(&backup) {
+        tauri::async_runtime::spawn_blocking(move || system_proxy::enable(&backup, port)).await.map_err(|e| e.to_string())??;
     }
     Ok(state.core.status_with(status))
 }
@@ -254,18 +253,13 @@ pub async fn get_ca_info(state: State<'_, AppState>) -> CommandResult<CaInfo> {
 
 #[tauri::command]
 pub async fn install_ca_on_mac(state: State<'_, AppState>) -> CommandResult<CaInfo> {
-    keychain::install_and_trust(&state.core.engine.ca().cert_path).await?;
+    trust::install_and_trust(&state.core.engine.ca().cert_path).await?;
     Ok(ca_info(&state).await)
-}
-
-/// Shows a file in Finder, selected.
-async fn reveal_in_finder(path: &Path) -> CommandResult<()> {
-    run("/usr/bin/open", [OsStr::new("-R"), path.as_os_str()], Duration::from_secs(10)).await.map(|_| ())
 }
 
 #[tauri::command]
 pub async fn reveal_ca(state: State<'_, AppState>) -> CommandResult<()> {
-    reveal_in_finder(&state.core.engine.ca().cert_path).await
+    system::reveal(&state.core.engine.ca().cert_path).await
 }
 
 #[tauri::command]
@@ -276,7 +270,7 @@ pub async fn set_system_proxy(state: State<'_, AppState>, enabled: bool) -> Comm
     }
     let backup = state.core.system_proxy_backup();
     let port = status.port;
-    tauri::async_runtime::spawn_blocking(move || if enabled { macos_proxy::enable(&backup, port) } else { macos_proxy::disable(&backup) })
+    tauri::async_runtime::spawn_blocking(move || if enabled { system_proxy::enable(&backup, port) } else { system_proxy::disable(&backup) })
         .await
         .map_err(|e| e.to_string())??;
     Ok(state.core.status_with(status))
@@ -358,7 +352,7 @@ pub async fn reveal_downloaded_update(path: String) -> CommandResult<()> {
     if !path.is_absolute() || !path.is_file() {
         return Err(format!("{} is no longer there", path.display()));
     }
-    reveal_in_finder(path).await
+    system::reveal(path).await
 }
 
 // ---------------------------------------------------------------- AI agents (MCP)

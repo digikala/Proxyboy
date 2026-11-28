@@ -121,9 +121,14 @@ pub struct UpdateDownload {
     pub sha256: Option<String>,
 }
 
-/// This machine's architecture the way release zips are named (Node's `process.arch`).
+/// This machine the way release zips are named: on a Mac the architecture alone (Node's
+/// `process.arch`), on Windows with the system in front, as in `windows-arm64`.
 pub fn machine_arch() -> &'static str {
-    release_arch(std::env::consts::ARCH)
+    match (cfg!(windows), release_arch(std::env::consts::ARCH)) {
+        (true, "arm64") => "windows-arm64",
+        (true, "x64") => "windows-x64",
+        (_, arch) => arch,
+    }
 }
 
 fn release_arch(arch: &str) -> &str {

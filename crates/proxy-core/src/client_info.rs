@@ -7,9 +7,11 @@ use crate::store::FlowStore;
 use std::collections::HashMap;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex};
+#[cfg(not(windows))]
 use std::time::Duration;
 
-const LOCAL_FALLBACK: &str = "This Mac";
+/// Shown for a local connection until, or unless, its process is found.
+const LOCAL_FALLBACK: &str = if cfg!(windows) { "This PC" } else { "This Mac" };
 const MAX_ENTRIES: usize = 4096;
 
 enum Entry {
@@ -75,7 +77,14 @@ impl ClientNames {
     }
 }
 
+/// Asks Windows which process owns the local TCP port.
+#[cfg(windows)]
+async fn lookup(port: u16) -> Option<String> {
+    tokio::task::spawn_blocking(move || crate::windows::process_on_port(port)).await.ok()?.map(friendly_name)
+}
+
 /// Asks `lsof` which process owns the local TCP port.
+#[cfg(not(windows))]
 async fn lookup(port: u16) -> Option<String> {
     let command = tokio::process::Command::new("/usr/sbin/lsof")
         .args(["-nP", "+c", "0", &format!("-iTCP:{port}"), "-sTCP:ESTABLISHED", "-Fcn"])
@@ -87,6 +96,7 @@ async fn lookup(port: u16) -> Option<String> {
 
 /// Finds the process whose *local* end is `port`. The proxy itself also shows up for
 /// the same connection, with `port` on the remote side of the arrow.
+#[cfg_attr(windows, allow(dead_code))]
 fn parse_lsof(output: &str, port: u16) -> Option<String> {
     let local_marker = format!(":{port}->");
     let mut command = None;

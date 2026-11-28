@@ -3,10 +3,8 @@
 //! of the command bar); the window in turn reports what the check marks and labels have
 //! to show through `set_menu_state`. The menu itself holds no state of the app.
 
-use crate::system::run;
 use serde::Deserialize;
 use std::sync::Mutex;
-use std::time::Duration;
 use tauri::menu::{AboutMetadata, CheckMenuItem, CheckMenuItemBuilder, Menu, MenuBuilder, MenuEvent, MenuItem, MenuItemBuilder, PredefinedMenuItem, Submenu, SubmenuBuilder};
 use tauri::{App, AppHandle, Emitter, Manager, State, Wry};
 
@@ -251,7 +249,7 @@ fn on_event(app: &AppHandle, event: MenuEvent) {
 
 fn open_link(url: &'static str) {
     tauri::async_runtime::spawn(async move {
-        if let Err(err) = run("/usr/bin/open", [url], Duration::from_secs(10)).await {
+        if let Err(err) = crate::system::open_url(url).await {
             eprintln!("could not open {url}: {err}");
         }
     });

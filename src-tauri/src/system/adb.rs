@@ -28,26 +28,57 @@ static ADB: OnceCell<Option<PathBuf>> = OnceCell::const_new();
 async fn adb_path() -> Result<&'static Path, String> {
     let found = ADB
         .get_or_init(|| async {
-            let home = std::env::var("HOME").unwrap_or_default();
             let mut candidates: Vec<PathBuf> = ["ANDROID_HOME", "ANDROID_SDK_ROOT"]
                 .iter()
-                .filter_map(|key| std::env::var(key).ok())
-                .map(|sdk| PathBuf::from(sdk).join("platform-tools/adb"))
+                .filter_map(std::env::var_os)
+                .map(|sdk| PathBuf::from(sdk).join("platform-tools").join(ADB_NAME))
                 .collect();
-            candidates.extend([
-                PathBuf::from(format!("{home}/Library/Android/sdk/platform-tools/adb")),
-                PathBuf::from("/opt/homebrew/bin/adb"),
-                PathBuf::from("/usr/local/bin/adb"),
-            ]);
+            candidates.extend(usual_places());
+            // On Windows a windowed app does see the user's PATH.
+            if let Some(path) = std::env::var_os("PATH") {
+                candidates.extend(std::env::split_paths(&path).map(|dir| dir.join(ADB_NAME)));
+            }
             if let Some(path) = candidates.into_iter().find(|p| p.is_file()) {
                 return Some(path);
             }
-            let from_shell = run("/bin/zsh", ["-lic", "command -v adb"], Duration::from_secs(10)).await.ok()?;
-            // An interactive shell may print a banner; the path is the last line.
-            from_shell.lines().rev().map(str::trim).find(|line| line.starts_with('/')).map(PathBuf::from).filter(|p| p.is_file())
+            from_login_shell().await
         })
         .await;
     found.as_deref().ok_or_else(|| "adb was not found. Install the Android SDK platform tools, or add adb to your PATH.".to_string())
+}
+
+#[cfg(windows)]
+const ADB_NAME: &str = "adb.exe";
+#[cfg(not(windows))]
+const ADB_NAME: &str = "adb";
+
+/// Where Android Studio and the package managers put adb.
+#[cfg(windows)]
+fn usual_places() -> Vec<PathBuf> {
+    std::env::var_os("LOCALAPPDATA").map(|local| PathBuf::from(local).join("Android").join("Sdk").join("platform-tools").join(ADB_NAME)).into_iter().collect()
+}
+
+#[cfg(not(windows))]
+fn usual_places() -> Vec<PathBuf> {
+    let home = std::env::var("HOME").unwrap_or_default();
+    vec![
+        PathBuf::from(format!("{home}/Library/Android/sdk/platform-tools/adb")),
+        PathBuf::from("/opt/homebrew/bin/adb"),
+        PathBuf::from("/usr/local/bin/adb"),
+    ]
+}
+
+#[cfg(windows)]
+async fn from_login_shell() -> Option<PathBuf> {
+    None
+}
+
+/// Asks the login shell, whose PATH has what the user set up in their profile.
+#[cfg(not(windows))]
+async fn from_login_shell() -> Option<PathBuf> {
+            let from_shell = run("/bin/zsh", ["-lic", "command -v adb"], Duration::from_secs(10)).await.ok()?;
+            // An interactive shell may print a banner; the path is the last line.
+            from_shell.lines().rev().map(str::trim).find(|line| line.starts_with('/')).map(PathBuf::from).filter(|p| p.is_file())
 }
 
 async fn adb(args: &[&str]) -> Result<String, String> {

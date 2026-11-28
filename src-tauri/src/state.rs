@@ -1,7 +1,7 @@
 //! Application state shared by the commands and the MCP server, and the files it is saved to.
 
 use crate::mcp::{McpPrefs, McpServer};
-use crate::system::macos_proxy;
+use crate::system::system_proxy;
 use crate::update::UpdatePrefs;
 use proxy_core::rules::MockTarget;
 use proxy_core::{DeviceList, Engine, EngineStatus, Rules, Settings};
@@ -96,7 +96,7 @@ impl Core {
     }
 
     pub fn status_with(&self, engine: EngineStatus) -> ProxyStatus {
-        ProxyStatus { engine, system_proxy_enabled: macos_proxy::is_enabled(&self.system_proxy_backup()) }
+        ProxyStatus { engine, system_proxy_enabled: system_proxy::is_enabled(&self.system_proxy_backup()) }
     }
 
     pub async fn status(&self) -> ProxyStatus {
