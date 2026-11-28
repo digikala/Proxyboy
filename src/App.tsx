@@ -210,6 +210,15 @@ export function App() {
   const load = useApp((s) => s.load);
   useGlobalShortcuts();
 
+  // This Mac's networks change while the app runs (Wi-Fi, a VPN): look again when the window comes back.
+  useEffect(() => {
+    const refresh = () => {
+      if (useApp.getState().status) void useApp.getState().refreshStatus();
+    };
+    window.addEventListener('focus', refresh);
+    return () => window.removeEventListener('focus', refresh);
+  }, []);
+
   useEffect(() => {
     // The page already has its theme (index.html); bring the native window in line.
     syncWindowTheme(useUi.getState().themeChoice);

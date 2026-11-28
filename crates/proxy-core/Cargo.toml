@@ -28,6 +28,7 @@ sha2 = "0.10"
 time = { version = "0.3", features = ["formatting"] }
 thiserror = "2"
 tracing = "0.1"
+libc = "0.2"
 # JSON Schema for the rule types, for callers that describe them to other programs.
 schemars = { version = "1", optional = true }
 

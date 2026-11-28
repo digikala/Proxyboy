@@ -247,12 +247,27 @@ export interface ExposedListenerStatus {
   warning: string | null;
 }
 
+/** What kind of network an address is on. A VPN address is reachable only from the same VPN. */
+export type NetworkKind = 'wifi' | 'ethernet' | 'bridge' | 'vpn' | 'other';
+
+/** One address of this Mac on one network. */
+export interface Network {
+  ip: string;
+  /** The interface's own name, such as `en0` or `utun6`. */
+  interface: string;
+  /** What macOS calls the interface, such as "Wi-Fi" or "Thunderbolt Bridge". */
+  label: string;
+  kind: NetworkKind;
+}
+
 export interface ProxyStatus {
   running: boolean;
   capturing: boolean;
   port: number;
-  /** Addresses a device can use to reach the proxy, best first. */
+  /** Addresses a device can use to reach the proxy, best first: those of `networks`, then 127.0.0.1. */
   addresses: string[];
+  /** The networks other devices can reach this Mac on, best first. Empty while they may not connect. */
+  networks: Network[];
   error: string | null;
   systemProxyEnabled: boolean;
   exposedListeners: ExposedListenerStatus[];

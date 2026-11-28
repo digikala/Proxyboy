@@ -49,7 +49,7 @@ Not included yet: breakpoints, request compose/repeat, WebSocket message inspect
 
 The window has one frame: the top bar, the view, and the status bar. Tools open as screens in that frame (Mocks, Redirects, Scripting, Exposed ports, Diff, Trace, Connect), not as dialogs. Esc goes back to capture.
 
-- **Top bar**: the command field in the middle. On capture it is followed by the listening chip (click the IP to copy it, the port to copy `ip:port`), pause/resume and clear. On any other screen the field shows the open verb and what it is working on, and a `capture` link leads back.
+- **Top bar**: the command field in the middle. On capture it is followed by the listening chip (click the IP to copy it, the port to copy `ip:port`), pause/resume and clear. The IP is the one a device on the same Wi-Fi or local network reaches; when the Mac is on more networks (a VPN beside the Wi-Fi), `+1` lists every address with its network, and a click copies one. On any other screen the field shows the open verb and what it is working on, and a `capture` link leads back.
 - **Live rules strip** (capture only): one chip per tool with rules switched on (`mock 3 on`, `expose :4000 :8888`); a click opens that tool's screen. An exposed port that failed to open, or opened with a warning, shows in the error or warning colour, with the reason as a tooltip. On the right, how many hosts are skipped, which opens the Skip setting.
 - **Sources** (left): All flows, Trace, then pinned hosts, apps on this Mac, devices and hosts. Right-click a host to pin it, copy it, skip it, or clear its flows.
 - **Flows** (middle): `#`, RULE (a tag for each tool that touched the flow), METHOD, CODE, HOST, PATH, TYPE, SIZE, TIME. Right-click for Copy URL, Copy as cURL, Copy response body, Mock this answer…, Redirect this host…, Change with a script…, and with two rows selected, Diff answers and Diff requests.
@@ -337,7 +337,7 @@ The app's trace lines go to `http://<mac-ip>:<port>/proxyboy.gate/trace`, the sa
 
 Tick **Only paired devices may use it** on a port (it comes on with any host) and the port answers 403 to every address except this Mac and the devices that have paired. The pair panel on the right of the Exposed ports screen (`pair`, or `pair <port>`) shows the QR code and the devices paired so far, where they can be removed. With no such port yet, it offers to make one.
 
-The code holds one address: `http://<mac-ip>:<port>/proxyboy.gate/pair?token=<token>`. The app scans it and sends a GET to that address, optionally with `&name=<what to call the device>`. The answer is JSON:
+The code holds one address: `http://<mac-ip>:<port>/proxyboy.gate/pair?token=<token>`. Only a device on the network of `<mac-ip>` can use it, so the choice under the code names this Mac's networks (Wi-Fi, Ethernet, VPN) with the likeliest one first and says who can scan it; a VPN address is reachable only from the same VPN. Choose Other address… to type one by hand. The app scans it and sends a GET to that address, optionally with `&name=<what to call the device>`. The answer is JSON:
 
 ```json
 { "ok": true, "endpoint": "http://192.168.1.10:8888", "device": "192.168.1.44", "name": "Pixel 8" }

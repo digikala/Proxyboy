@@ -427,7 +427,14 @@ export function createMockBackend(): Backend {
     running: true,
     capturing,
     port: settings.port,
-    addresses: ['192.168.1.20', '127.0.0.1'],
+    // Wi-Fi with a VPN up: the VPN carries the traffic, but a phone reaches the Wi-Fi address.
+    addresses: settings.allowLan ? ['192.168.1.20', '10.8.0.6', '127.0.0.1'] : ['127.0.0.1'],
+    networks: settings.allowLan
+      ? [
+          { ip: '192.168.1.20', interface: 'en0', label: 'Wi-Fi', kind: 'wifi' },
+          { ip: '10.8.0.6', interface: 'utun4', label: 'VPN', kind: 'vpn' },
+        ]
+      : [],
     error: null,
     systemProxyEnabled: systemProxy,
     exposedListeners: rules.exposedPortsEnabled

@@ -1,10 +1,13 @@
+import { useCallback, useState } from 'react';
 import { PanelLeft, Pause, Play, QrCode, Trash2 } from 'lucide-react';
 import mark from '../assets/mark.svg';
 import { ruleOf, ruleSummary } from '../features/tools';
 import { getBackend } from '../lib/backend';
+import { networkName } from '../lib/networks';
 import { useApp } from '../store/app';
 import { useCompare } from '../store/compare';
 import { useUi } from '../store/ui';
+import { ContextMenu, type MenuItem } from './ContextMenu';
 import { Kbd, Tag, cx } from './ui';
 
 const control = 'flex h-[30px] shrink-0 items-center rounded-[6px] border border-line font-mono text-[12px]';
@@ -42,20 +45,43 @@ function useSummary(): string {
   }
 }
 
-/** The proxy's address with its state. Two targets: the IP alone, or the whole address when the port is clicked. */
+/**
+ * The proxy's address with its state. Two targets: the IP alone, or the whole address when the port is clicked.
+ * The IP is the best one for a device; when this Mac is on more networks (a VPN beside the Wi-Fi), "+1" lists them all.
+ */
 function Address({ withState }: { withState: boolean }) {
   const status = useApp((s) => s.status);
   const isMock = useApp((s) => s.isMock);
   const showToast = useUi((s) => s.showToast);
+  const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
+  const closeMenu = useCallback(() => setMenuAt(null), []);
   const capturing = status?.capturing ?? false;
+  const networks = status?.networks ?? [];
   const ip = status?.addresses[0] ?? '127.0.0.1';
   const address = status ? `${ip}:${status.port}` : '';
+  const shown = networks.find((network) => network.ip === ip);
 
   const copy = (text: string) => {
     void navigator.clipboard.writeText(text).then(
       () => showToast(`Copied ${text}`),
       () => showToast('Could not copy to the clipboard'),
     );
+  };
+
+  const items: MenuItem[] = status
+    ? [
+        ...networks.map((network) => ({ label: `${network.ip}:${status.port}`, hint: networkName(network), onSelect: () => copy(`${network.ip}:${status.port}`) })),
+        'separator' as const,
+        { label: `127.0.0.1:${status.port}`, hint: 'this Mac', onSelect: () => copy(`127.0.0.1:${status.port}`) },
+      ]
+    : [];
+
+  const toggleMenu = (e: React.MouseEvent<HTMLButtonElement>) => {
+    if (menuAt) return setMenuAt(null);
+    // Networks come and go (a VPN switched on): look again before listing them.
+    void useApp.getState().refreshStatus();
+    const rect = e.currentTarget.getBoundingClientRect();
+    setMenuAt({ x: rect.left, y: rect.bottom + 4 });
   };
 
   const state = status?.running ? (capturing ? 'listening' : 'paused') : 'starting';
@@ -71,7 +97,13 @@ function Address({ withState }: { withState: boolean }) {
           {(withState || !status?.running) && <span className="text-faint">{state}</span>}
           {status?.running && (
             <span className="whitespace-nowrap">
-              <button type="button" className="rounded-[3px] hover:bg-tint" title={`Copy ${ip}`} aria-label={`Copy the IP address ${ip}`} onClick={() => copy(ip)}>
+              <button
+                type="button"
+                className="rounded-[3px] hover:bg-tint"
+                title={shown ? `Copy ${ip} (${networkName(shown)}, ${shown.interface})` : `Copy ${ip}`}
+                aria-label={`Copy the IP address ${ip}`}
+                onClick={() => copy(ip)}
+              >
                 {ip}
               </button>
               :
@@ -80,9 +112,25 @@ function Address({ withState }: { withState: boolean }) {
               </button>
             </span>
           )}
+          {status?.running && networks.length > 1 && (
+            <button
+              type="button"
+              className={cx('-ml-1 rounded-[3px] px-1 text-[11px] hover:bg-tint hover:text-fg', menuAt ? 'bg-tint text-fg' : 'text-faint')}
+              title="This Mac is on more networks: list every address"
+              aria-label={`Show all ${networks.length} addresses of this Mac`}
+              aria-haspopup="menu"
+              aria-expanded={menuAt !== null}
+              // The open menu closes on any mousedown outside it; this button toggles it instead.
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={toggleMenu}
+            >
+              +{networks.length - 1}
+            </button>
+          )}
         </>
       )}
       {isMock && <span className="shrink-0 rounded-[3px] border border-warn/45 px-1 text-[10px] text-warn">mock data</span>}
+      {menuAt && <ContextMenu menu={{ ...menuAt, items }} onClose={closeMenu} />}
     </div>
   );
 }

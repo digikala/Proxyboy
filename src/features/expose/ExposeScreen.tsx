@@ -33,6 +33,7 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 export function ExposeScreen() {
   const listeners = useApp((s) => s.status?.exposedListeners);
   const addresses = useApp((s) => s.status?.addresses);
+  const networks = useApp((s) => s.status?.networks);
   const proxyPort = useApp((s) => s.settings?.port);
   const deviceCount = useDevices((s) => s.list?.devices.length ?? 0);
 
@@ -156,7 +157,7 @@ export function ExposeScreen() {
     >
       {draft && reach && (
         <>
-          <ThePort rule={draft} reach={reach} onReach={setReach} onChange={editor.edit} addresses={addresses} />
+          <ThePort rule={draft} reach={reach} onReach={setReach} onChange={editor.edit} networks={networks} />
           {reach === 'several' && <MoreDomains rule={draft} onChange={editor.edit} />}
           {reach === 'any' && <HowTheAppCallsIt mac={addresses?.[0] ?? 'localhost'} port={draft.localPort} />}
           {reach !== 'any' && <Advanced key={draft.id} rule={draft} onChange={editor.edit} />}

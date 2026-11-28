@@ -3,13 +3,14 @@
 use crate::ca::{CaError, CertificateAuthority};
 use crate::devices::DeviceAccess;
 use crate::forward::{self, ForwardHandle};
+use crate::network::{self, Network};
 use crate::pipeline::Pipeline;
 use crate::expose::{self, ExposeHandle};
 use crate::rules::{ExposedPort, Rules};
 use crate::store::FlowStore;
 use crate::upstream;
 use serde::{Deserialize, Serialize};
-use std::net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
@@ -53,8 +54,10 @@ pub struct EngineStatus {
     pub running: bool,
     pub capturing: bool,
     pub port: u16,
-    /// Addresses a device can use to reach the proxy, best first.
+    /// Addresses a device can use to reach the proxy, best first: those of `networks`, then 127.0.0.1.
     pub addresses: Vec<String>,
+    /// The networks other devices can reach this Mac on, best first. Empty while they may not connect.
+    pub networks: Vec<Network>,
     pub error: Option<String>,
     pub exposed_listeners: Vec<ExposedListenerStatus>,
 }
@@ -271,18 +274,15 @@ impl Engine {
     }
 
     fn status_of(&self, inner: &Inner) -> EngineStatus {
-        let mut addresses = Vec::new();
-        if inner.settings.allow_lan {
-            if let Some(ip) = lan_address() {
-                addresses.push(ip.to_string());
-            }
-        }
+        let networks = if inner.settings.allow_lan { network::networks() } else { Vec::new() };
+        let mut addresses: Vec<String> = networks.iter().map(|network| network.ip.clone()).collect();
         addresses.push("127.0.0.1".to_string());
         EngineStatus {
             running: inner.forward.is_some(),
             capturing: self.store.capturing(),
             port: inner.settings.port,
             addresses,
+            networks,
             error: inner.forward_error.clone(),
             exposed_listeners: inner
                 .exposed
@@ -312,15 +312,6 @@ async fn host_warning(rule: &ExposedPort) -> Option<String> {
     });
     let missing: Vec<String> = futures::future::join_all(lookups).await.into_iter().flatten().collect();
     (!missing.is_empty()).then(|| format!("Host not found: {}", missing.join(", ")))
-}
-
-/// The address of the interface used for outbound traffic. Connecting a UDP socket
-/// selects a route without sending anything.
-fn lan_address() -> Option<IpAddr> {
-    let socket = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).ok()?;
-    socket.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).ok()?;
-    let ip = socket.local_addr().ok()?.ip();
-    (!ip.is_loopback() && !ip.is_unspecified()).then_some(ip)
 }
 
 #[cfg(test)]

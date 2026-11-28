@@ -1,4 +1,5 @@
-import { DEFAULT_TARGET_HEADER, type ExposedListenerStatus, type ExposedPort, type ExposedTarget } from '../../lib/types';
+import { networkName } from '../../lib/networks';
+import { DEFAULT_TARGET_HEADER, type ExposedListenerStatus, type ExposedPort, type ExposedTarget, type Network } from '../../lib/types';
 
 /** The header that picks one of a port's domains when the rule names none: `X-Proxyboy-Target`. */
 export const DEFAULT_SELECTOR_HEADER = DEFAULT_TARGET_HEADER;
@@ -90,15 +91,10 @@ export function rowLine(rule: ExposedPort): string {
   return rule.pairedOnly ? `${reachLine(rule)} · paired only` : reachLine(rule);
 }
 
-/** Every address a port answers on, this Mac first. */
-export function listenAddresses(addresses: string[] | undefined, port: number): string[] {
-  const lan = (addresses ?? []).filter((a) => a !== '127.0.0.1').map((a) => `${a}:${port}`);
-  return [`localhost:${port}`, ...lan];
-}
-
-/** The hint under the local port: where it listens. */
-export function listenHint(addresses: string[] | undefined, port: number): string {
-  const [local, ...lan] = listenAddresses(addresses, port || 0);
+/** The hint under the local port: where it listens, each address with its network. */
+export function listenHint(networks: Network[] | undefined, port: number): string {
+  const local = `localhost:${port || 0}`;
+  const lan = (networks ?? []).map((network) => `${network.ip}:${port || 0} (${networkName(network)})`);
   return lan.length ? `Reachable on this Mac at ${local} and from other devices at ${lan.join(', ')}.` : `Reachable on this Mac only, at ${local}. Allow phones and other devices in Settings.`;
 }
 

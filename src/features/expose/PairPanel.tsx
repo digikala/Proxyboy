@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { QRCodeSVG } from 'qrcode.react';
 import { Copy } from 'lucide-react';
-import { Button, Caption, Field, IconButton, Select, Tag, TextInput } from '../../components/ui';
+import { Button, Caption, Field, IconButton, Select, Tag, TextInput, cx } from '../../components/ui';
+import { networkName, recommendedNetwork, scanHint } from '../../lib/networks';
 import { endpointUrl, pairingUrl } from '../../lib/pairing';
 import type { ExposedPort } from '../../lib/types';
 import { useApp } from '../../store/app';
@@ -62,17 +63,29 @@ function useProblem(rule: ExposedPort, address: string): { text: string; setting
   return null;
 }
 
+/** The choice of network that stands for an address typed by hand. */
+const OTHER = 'other';
+
 /** The code, its address and what goes with it, for a port that only paired devices may use. */
 function PairCode({ rule, ports, onPick }: { rule: ExposedPort; ports: ExposedPort[]; onPick: (id: string) => void }) {
-  const addresses = useApp((s) => s.status?.addresses);
+  const networks = useApp((s) => s.status?.networks) ?? [];
   const list = useDevices((s) => s.list);
   const resetToken = useDevices((s) => s.resetToken);
   const openConnect = useUi((s) => s.openConnect);
-  // The first address is the one of the Mac's main network. On a VPN or with several
-  // networks that can be the wrong one for the phone, so it can be corrected here.
-  const [typed, setTyped] = useState<string | null>(null);
-  const address = typed ?? addresses?.find((a) => a !== '127.0.0.1') ?? '';
+  // The code holds one of this Mac's addresses, and only a device on that network can
+  // use it: with a VPN up a phone on the Wi-Fi cannot reach the VPN address. The engine
+  // lists the likeliest network first; another one, or an address typed by hand, can be picked.
+  const [picked, setPicked] = useState<string | null>(null);
+  const [typed, setTyped] = useState('');
+  const network = picked === OTHER ? null : (networks.find((n) => n.ip === picked) ?? networks[0] ?? null);
+  const address = network ? network.ip : typed;
+  const recommended = recommendedNetwork(networks);
   const problem = useProblem(rule, address);
+
+  // Networks come and go (a VPN switched on, another Wi-Fi): look again when the code is shown.
+  useEffect(() => {
+    void useApp.getState().refreshStatus();
+  }, []);
 
   const endpoint = endpointUrl(address.trim(), rule.localPort);
   const link = list ? pairingUrl(address.trim(), rule.localPort, list.token) : '';
@@ -98,6 +111,19 @@ function PairCode({ rule, ports, onPick }: { rule: ExposedPort; ports: ExposedPo
           <QRCodeSVG value={link} size={160} level="M" marginSize={2} bgColor="#ffffff" fgColor="#000000" title="Pairing code" />
         </div>
       )}
+      <div className="flex flex-col gap-1.5">
+        <Select aria-label="The network the device is on" value={network ? network.ip : OTHER} onChange={(e) => setPicked(e.target.value)} className="w-full">
+          {networks.map((n) => (
+            <option key={n.ip} value={n.ip}>
+              {networkName(n)} · {n.ip}
+              {n === recommended && networks.length > 1 ? ' (recommended)' : ''}
+            </option>
+          ))}
+          <option value={OTHER}>Other address…</option>
+        </Select>
+        {!network && <TextInput aria-label="This Mac's address" placeholder="192.168.1.10" value={typed} onChange={(e) => setTyped(e.target.value)} className="w-full" />}
+        <p className={cx('text-[11px] text-pretty', network?.kind === 'vpn' ? 'text-warn' : 'text-faint')}>{scanHint(network)}</p>
+      </div>
       <div className="text-center font-mono text-[11px] text-muted [overflow-wrap:anywhere]" title={problem ? undefined : 'Opening this address on a device pairs that device'}>
         {problem ? endpoint : shown}
       </div>
@@ -128,9 +154,6 @@ function PairCode({ rule, ports, onPick }: { rule: ExposedPort; ports: ExposedPo
             </Select>
           </Field>
         )}
-        <Field label="This Mac" hint="The address the device reaches this Mac at. Change it if the Mac is on a VPN or on several networks.">
-          <TextInput placeholder="192.168.1.10" value={address} onChange={(e) => setTyped(e.target.value)} className="w-full" />
-        </Field>
         <div className="flex min-w-0 flex-col gap-1.5">
           <span className="text-[11px] text-muted">Endpoint</span>
           <div className="flex min-w-0 items-center gap-1">

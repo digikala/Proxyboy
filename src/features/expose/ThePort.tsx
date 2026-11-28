@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { ChevronRight, Plus, X } from 'lucide-react';
-import type { ExposedPort, ExposedTarget } from '../../lib/types';
+import type { ExposedPort, ExposedTarget, Network } from '../../lib/types';
 import { Button, Caption, Checkbox, Field, IconButton, Segmented, TextInput, cx } from '../../components/ui';
 import { DEFAULT_SELECTOR_HEADER, listenHint, parseHost, portOf, type Reach } from './exposeParts';
 
@@ -19,12 +19,12 @@ interface ThePortProps {
   reach: Reach;
   onReach: (reach: Reach) => void;
   onChange: (patch: Partial<ExposedPort>) => void;
-  /** This Mac's addresses, for the hint on where the port listens. */
-  addresses: string[] | undefined;
+  /** This Mac's networks, for the hint on where the port listens. */
+  networks: Network[] | undefined;
 }
 
 /** "THE PORT": the local port, what it reaches, and who may use it. */
-export function ThePort({ rule, reach, onReach, onChange, addresses }: ThePortProps) {
+export function ThePort({ rule, reach, onReach, onChange, networks }: ThePortProps) {
   // A host pasted as a URL is taken apart when the field is left; ⌘S before that is handled by the save.
   const splitRemote = () => {
     const { host, port } = parseHost(rule.remoteHost, rule.remotePort);
@@ -46,7 +46,7 @@ export function ThePort({ rule, reach, onReach, onChange, addresses }: ThePortPr
             <Segmented label="Reaches" options={REACHES} value={reach} onChange={onReach} className="max-w-full" />
           </div>
         </div>
-        <p className="text-[11px] text-faint">{listenHint(addresses, rule.localPort)}</p>
+        <p className="text-[11px] text-faint">{listenHint(networks, rule.localPort)}</p>
       </div>
 
       {reach !== 'any' && (
