@@ -3,6 +3,7 @@ import { formatBytes } from '../lib/format';
 import { useUi } from '../store/ui';
 import { errorText, useUpdate } from '../store/update';
 import { Button, Caption, Dialog } from '../components/ui';
+import { FILE_MANAGER, THIS_MACHINE } from '../lib/platform';
 
 function formatDate(iso: string | null): string | null {
   if (!iso) return null;
@@ -72,7 +73,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
           )}
           {download.status === 'done' && (
             <Button variant="signal" onClick={() => reveal(download.path)}>
-              Show in Finder
+              Show in {FILE_MANAGER}
             </Button>
           )}
         </>
@@ -133,7 +134,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
             )}
           </div>
         ) : (
-          <div className="rounded-[5px] border border-line p-3 text-[13px] text-muted">This release has no download for this Mac ({archLabel(check.arch)}), so there is nothing to download here.</div>
+          <div className="rounded-[5px] border border-line p-3 text-[13px] text-muted">This release has no download for {THIS_MACHINE} ({archLabel(check.arch)}), so there is nothing to download here.</div>
         )}
       </div>
     </Dialog>

@@ -1,0 +1,39 @@
+// What the UI calls the machine it runs on, and how it writes its keys. The app runs on
+// macOS and on Windows; the wording was written for the Mac, and this file holds every
+// word that differs.
+
+/** WebView2 on Windows names the system in its user agent. Anything else reads as a Mac, which is also what tests see. */
+export function isWindowsAgent(userAgent: string): boolean {
+  return /\bWindows\b/.test(userAgent);
+}
+
+export const IS_WINDOWS = typeof navigator !== 'undefined' && isWindowsAgent(navigator.userAgent ?? '');
+
+/** The system's name: "macOS" or "Windows". */
+export const OS = IS_WINDOWS ? 'Windows' : 'macOS';
+/** The machine, mid-sentence: "this Mac" or "this PC". */
+export const THIS_MACHINE = IS_WINDOWS ? 'this PC' : 'this Mac';
+/** The machine, starting a sentence or as a title: "This Mac" or "This PC". */
+export const THIS_MACHINE_TITLE = IS_WINDOWS ? 'This PC' : 'This Mac';
+/** Where files are shown: "Finder" or "File Explorer". */
+export const FILE_MANAGER = IS_WINDOWS ? 'File Explorer' : 'Finder';
+
+/**
+ * A key hint written the Mac way ("⌘K", "⌥⌘S", "⌘⌫") as this system writes it. On
+ * Windows the same keys are Ctrl and Alt, spelled out and joined with "+".
+ */
+export function keysFor(hint: string, windows: boolean): string {
+  if (!windows) return hint;
+  return hint.replace(/[⌘⌥⌫][⌘⌥⌫A-Za-z0-9,]*/g, (keys) => {
+    const parts: string[] = [];
+    if (keys.includes('⌘')) parts.push('Ctrl');
+    if (keys.includes('⌥')) parts.push('Alt');
+    for (const key of keys.replace(/[⌘⌥]/g, '')) parts.push(key === '⌫' ? 'Backspace' : key);
+    return parts.join('+');
+  });
+}
+
+/** A key hint as this system writes it. Text around the keys is kept, so a whole sentence can be passed. */
+export function keys(hint: string): string {
+  return keysFor(hint, IS_WINDOWS);
+}

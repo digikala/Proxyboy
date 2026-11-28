@@ -1,6 +1,7 @@
 import { Caption } from '../../components/ui';
 import { endpointUrl } from '../../lib/pairing';
 import { TRACE_PATH } from './exposeParts';
+import { THIS_MACHINE } from '../../lib/platform';
 
 /** The artboard's examples: what the app wants, and the part of it that follows the port. */
 const CALLS: { wants: string; rest: string }[] = [
@@ -50,7 +51,7 @@ export function HowTheAppCallsIt({ mac, port }: { mac: string; port: number }) {
             {TRACE_PATH}
           </span>
         </li>
-        <li>The app needs permission for plain HTTP to this Mac. Exposed ports do not carry WebSockets.</li>
+        <li>The app needs permission for plain HTTP to {THIS_MACHINE}. Exposed ports do not carry WebSockets.</li>
       </ul>
     </>
   );

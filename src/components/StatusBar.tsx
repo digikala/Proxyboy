@@ -3,6 +3,7 @@ import { useApp } from '../store/app';
 import { useUi } from '../store/ui';
 import { useUpdate } from '../store/update';
 import { cx } from './ui';
+import { keys, OS } from '../lib/platform';
 
 /** A key and what it does. It is drawn as a button that does the same, for whoever has a hand on the mouse. */
 export interface HintSpec {
@@ -57,14 +58,14 @@ export function StatusBar({ children, hints, follow = false }: { children: React
         </button>
       )}
       {systemProxy && (
-        <span className="shrink-0 whitespace-nowrap text-signal-fg" title="macOS sends its HTTP and HTTPS traffic through this proxy">
+        <span className="shrink-0 whitespace-nowrap text-signal-fg" title={`${OS} sends its HTTP and HTTPS traffic through this proxy`}>
           system proxy on
         </span>
       )}
       <span className="ml-auto flex shrink-0 items-center gap-3.5">
         {hints.map((hint) => (
           <button key={hint.keys} type="button" onClick={hint.onClick} className="shrink-0 whitespace-nowrap hover:text-fg">
-            {hint.keys} {hint.does}
+            {keys(hint.keys)} {hint.does}
           </button>
         ))}
       </span>

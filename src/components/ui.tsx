@@ -1,6 +1,7 @@
 import { useEffect, useRef, type ButtonHTMLAttributes, type ComponentProps, type HTMLAttributes, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Check, X } from 'lucide-react';
 import type { TraceLevel } from '../lib/types';
+import { keys } from '../lib/platform';
 
 export function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(' ');
@@ -13,9 +14,9 @@ export function Caption({ className, ...props }: HTMLAttributes<HTMLDivElement>)
   return <div {...props} className={cx('font-mono text-[10px] tracking-[0.08em] text-faint uppercase', className)} />;
 }
 
-/** A key hint, as in "⌘K". */
+/** A key hint, as in "⌘K". Written the Mac way; on Windows it is shown as "Ctrl+K". */
 export function Kbd({ children, bare, className }: { children: ReactNode; bare?: boolean; className?: string }) {
-  return <kbd className={cx('font-mono text-[10px] text-faint', !bare && 'rounded-[3px] border border-strong px-[5px] py-px', className)}>{children}</kbd>;
+  return <kbd className={cx('font-mono text-[10px] text-faint', !bare && 'rounded-[3px] border border-strong px-[5px] py-px', className)}>{typeof children === 'string' ? keys(children) : children}</kbd>;
 }
 
 /** The mark of a flow that a rule touched, and of the verb that is active. The only solid lime in the app. */

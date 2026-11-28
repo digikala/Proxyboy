@@ -1,5 +1,6 @@
 import { networkName } from '../../lib/networks';
 import { DEFAULT_TARGET_HEADER, type ExposedListenerStatus, type ExposedPort, type ExposedTarget, type Network } from '../../lib/types';
+import { THIS_MACHINE } from '../../lib/platform';
 
 /** The header that picks one of a port's domains when the rule names none: `X-Proxyboy-Target`. */
 export const DEFAULT_SELECTOR_HEADER = DEFAULT_TARGET_HEADER;
@@ -95,7 +96,7 @@ export function rowLine(rule: ExposedPort): string {
 export function listenHint(networks: Network[] | undefined, port: number): string {
   const local = `localhost:${port || 0}`;
   const lan = (networks ?? []).map((network) => `${network.ip}:${port || 0} (${networkName(network)})`);
-  return lan.length ? `Reachable on this Mac at ${local} and from other devices at ${lan.join(', ')}.` : `Reachable on this Mac only, at ${local}. Allow phones and other devices in Settings.`;
+  return lan.length ? `Reachable on ${THIS_MACHINE} at ${local} and from other devices at ${lan.join(', ')}.` : `Reachable on ${THIS_MACHINE} only, at ${local}. Allow phones and other devices in Settings.`;
 }
 
 /** What a port's listener says, for the list and the chip beside the title. */

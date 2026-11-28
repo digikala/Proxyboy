@@ -11,6 +11,7 @@ import { useUi } from '../../store/ui';
 import { newExposedPort } from '../drafts';
 import type { RuleEditor } from '../rules/useRuleEditor';
 import { freePort, reachLine } from './exposeParts';
+import { THIS_MACHINE, THIS_MACHINE_TITLE } from '../../lib/platform';
 
 function copy(text: string, what: string) {
   const { showToast } = useUi.getState();
@@ -42,7 +43,7 @@ function Paired() {
           </div>
         ))
       ) : (
-        <p className="text-[12px] text-faint">No device has paired yet. This Mac never needs to.</p>
+        <p className="text-[12px] text-faint">No device has paired yet. {THIS_MACHINE_TITLE} never needs to.</p>
       )}
     </div>
   );
@@ -54,11 +55,11 @@ function useProblem(rule: ExposedPort, address: string): { text: string; setting
   const toolEnabled = useApp((s) => s.rules?.exposedPortsEnabled ?? false);
   const listener = useApp((s) => s.status?.exposedListeners.find((l) => l.ruleId === rule.id));
   const list = useDevices((s) => s.list);
-  if (!allowLan) return { text: 'Other devices cannot reach this Mac. Allow phones and other devices to connect in Settings.', settings: true };
+  if (!allowLan) return { text: `Other devices cannot reach ${THIS_MACHINE}. Allow phones and other devices to connect in Settings.`, settings: true };
   if (!toolEnabled) return { text: 'Exposed ports are switched off, so nothing listens on this port. Switch them on at the top of the list.' };
   if (!rule.enabled) return { text: 'This port is switched off, so nothing listens on it. Switch it on in the list.' };
   if (listener?.error) return { text: `The port is not open: ${listener.error}.` };
-  if (!address.trim()) return { text: 'Enter the address of this Mac on the network the device is on.' };
+  if (!address.trim()) return { text: `Enter the address of ${THIS_MACHINE} on the network the device is on.` };
   if (!list) return { text: 'Loading the pairing code…' };
   return null;
 }
@@ -121,7 +122,7 @@ function PairCode({ rule, ports, onPick }: { rule: ExposedPort; ports: ExposedPo
           ))}
           <option value={OTHER}>Other address…</option>
         </Select>
-        {!network && <TextInput aria-label="This Mac's address" placeholder="192.168.1.10" value={typed} onChange={(e) => setTyped(e.target.value)} className="w-full" />}
+        {!network && <TextInput aria-label={`${THIS_MACHINE_TITLE}'s address`} placeholder="192.168.1.10" value={typed} onChange={(e) => setTyped(e.target.value)} className="w-full" />}
         <p className={cx('text-[11px] text-pretty', network?.kind === 'vpn' ? 'text-warn' : 'text-faint')}>{scanHint(network)}</p>
       </div>
       <div className="text-center font-mono text-[11px] text-muted [overflow-wrap:anywhere]" title={problem ? undefined : 'Opening this address on a device pairs that device'}>

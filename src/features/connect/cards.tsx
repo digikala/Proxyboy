@@ -9,6 +9,7 @@ import { Button, Switch, TextInput, cx } from '../../components/ui';
 import { CardButton, CardNote, ConnectCard, ErrorLine, copyText } from './parts';
 import { useDone, type Listed } from './useDevices';
 import { DEFAULT_MCP_PORT, type SettingsDraft } from './useSettingsDraft';
+import { IS_WINDOWS, OS, THIS_MACHINE, THIS_MACHINE_TITLE } from '../../lib/platform';
 
 /**
  * The page the engine serves the root certificate on, for a phone whose traffic goes
@@ -73,7 +74,7 @@ export const MacCard = forwardRef<HTMLHeadingElement, { ca: CaInfo | null; caErr
   };
 
   return (
-    <ConnectCard ref={ref} title="This Mac">
+    <ConnectCard ref={ref} title={THIS_MACHINE_TITLE}>
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center gap-2.5">
           <span className={cx('h-2 w-2 shrink-0 rounded-full', !ca ? 'bg-faint' : ca.trustedOnMac ? 'bg-signal-dot' : 'bg-warn')} />
@@ -95,18 +96,18 @@ export const MacCard = forwardRef<HTMLHeadingElement, { ca: CaInfo | null; caErr
             <span className="break-all">SHA-256 {ca.fingerprint}</span>
           </div>
         )}
-        {ca && !ca.trustedOnMac && <div className="pl-[18px] text-[11px] text-faint">macOS asks for your password to change trust settings.</div>}
+        {ca && !ca.trustedOnMac && <div className="pl-[18px] text-[11px] text-faint">{IS_WINDOWS ? 'Windows asks you to confirm before it adds a root certificate.' : 'macOS asks for your password to change trust settings.'}</div>}
         {caError && <ErrorLine>{caError}</ErrorLine>}
       </div>
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-2.5">
-          <Switch checked={systemProxy} onChange={setSystemProxy} disabled={switching} label="Use Proxyboy as the macOS proxy" />
-          <span className="flex-1">macOS sends HTTP and HTTPS through Proxyboy</span>
+          <Switch checked={systemProxy} onChange={setSystemProxy} disabled={switching} label={`Use Proxyboy as the ${OS} proxy`} />
+          <span className="flex-1">{OS} sends HTTP and HTTPS through Proxyboy</span>
         </div>
         <div className="pl-[38px] text-[11px] text-faint">The proxy settings it had come back when you switch this off or quit.</div>
       </div>
       {error && <ErrorLine>{error}</ErrorLine>}
-      <CardNote>The certificate and its key are made on first launch and never leave this Mac.</CardNote>
+      <CardNote>The certificate and its key are made on first launch and never leave {THIS_MACHINE}.</CardNote>
     </ConnectCard>
   );
 });
@@ -249,6 +250,8 @@ export const IosCard = forwardRef<HTMLHeadingElement, { ios: Listed<{ udid: stri
     >
       {ios.error ? (
         <ErrorLine>{ios.error}</ErrorLine>
+      ) : IS_WINDOWS ? (
+        <p className="text-[12px] text-faint">iOS simulators run only on a Mac. A real iPhone or iPad connects the same way from here.</p>
       ) : ios.list === null ? (
         <p className="text-[12px] text-faint">Looking for booted simulators…</p>
       ) : ios.list.length === 0 ? (
@@ -272,7 +275,7 @@ export const IosCard = forwardRef<HTMLHeadingElement, { ios: Listed<{ udid: stri
       <div className="mt-auto flex flex-col gap-1.5 text-[12px] text-muted">
         <p>A real iPhone or iPad:</p>
         <ol className="flex list-decimal flex-col gap-1 pl-[18px] text-pretty marker:font-mono marker:text-[11px] marker:text-faint">
-          <li>Join the same Wi-Fi network as this Mac.</li>
+          <li>Join the same Wi-Fi network as {THIS_MACHINE}.</li>
           <li>
             Settings → Wi-Fi → (i) → Configure Proxy → Manual: server <Mono>{ip}</Mono>, port <Mono>{port}</Mono>.
           </li>
@@ -315,8 +318,8 @@ export const AgentsCard = forwardRef<HTMLHeadingElement, { draft: SettingsDraft 
   return (
     <ConnectCard ref={ref} title="AI agents" aside="delegate · MCP">
       <div className="flex items-center gap-2.5">
-        <Switch checked={mcp?.enabled ?? false} onChange={apply} disabled={busy || !mcp} label="Let AI agents on this Mac connect" />
-        <span className="min-w-0 flex-1">Let AI agents on this Mac connect</span>
+        <Switch checked={mcp?.enabled ?? false} onChange={apply} disabled={busy || !mcp} label={`Let AI agents on ${THIS_MACHINE} connect`} />
+        <span className="min-w-0 flex-1">Let AI agents on {THIS_MACHINE} connect</span>
       </div>
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
         <label className="flex items-center gap-2 text-[11px] text-muted">

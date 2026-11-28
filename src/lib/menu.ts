@@ -4,6 +4,7 @@
 
 import type { Command } from './command';
 import { THEMES, type ThemeChoice } from './theme';
+import { OS } from './platform';
 
 /** What the menu shows that can change. Mirrors `MenuState` in src-tauri/src/menu.rs. */
 export interface MenuState {
@@ -35,7 +36,7 @@ export const THEME_ITEM_PREFIX = 'theme:';
 
 /** The Theme submenu: every theme of theme.ts, then following macOS. */
 export function menuThemes(): MenuState['themes'] {
-  return [...THEMES.map((t) => ({ id: t.id, label: t.label })), { id: 'system', label: 'Match macOS' }];
+  return [...THEMES.map((t) => ({ id: t.id, label: t.label })), { id: 'system', label: `Match ${OS}` }];
 }
 
 const command = (c: Command): MenuAction => ({ kind: 'command', command: c });
