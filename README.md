@@ -255,8 +255,12 @@ The address is a URL that answers a GET with the latest release as JSON. The web
 
 ### Releasing
 
-1. Set the version in `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `crates/proxy-core/Cargo.toml`, then run `pnpm build:app`. It writes `release/Proxyboy-<version>-<arch>.zip`.
-2. Publish a GitHub release tagged `v<version>`, with the notes one change per line, and attach the zip.
+1. Set the version in `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `crates/proxy-core/Cargo.toml`, and get that commit onto `main`.
+2. Tag it `v<version>` and push the tag: `git tag v1.2.0 && git push origin v1.2.0`. The Release workflow builds the Apple silicon app and the two Windows installers, creates the GitHub release for the tag and attaches `Proxyboy-<version>-arm64.zip`, `Proxyboy-<version>-windows-arm64-setup.exe` and `Proxyboy-<version>-windows-x64-setup.exe`. It stops before building when the tag is not on `main` or does not match the version in `src-tauri/tauri.conf.json`.
+
+   The release notes are the change log, one change per line. They are the tag's own message when the tag has one (`git tag -a v1.2.0`, a change per line), and otherwise the subject of each commit since the last version tag. Edit them on the release afterwards if they need it.
+
+   To build a release by hand instead, run `pnpm build:app`, which writes `release/Proxyboy-<version>-<arch>.zip`, publish a GitHub release tagged `v<version>` and attach the zip.
 3. Rebuild the website: `gh workflow run pages.yml -R hexboy/Proxyboy-website` (or Actions → Pages → Run workflow in [hexboy/Proxyboy-website](https://github.com/hexboy/Proxyboy-website)). The download page, the change log and `/api/latest` then show the new version, and installed apps offer it on their next check. Without this, the site picks the release up on its daily build.
 
 ## Trace
