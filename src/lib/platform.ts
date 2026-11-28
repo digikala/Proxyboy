@@ -52,3 +52,28 @@ export function expandHomePath(path: string, home: string, windows: boolean): st
 export function endsLikeFolder(path: string, windows: boolean): boolean {
   return path.endsWith('/') || (windows && path.endsWith('\\'));
 }
+
+/**
+ * The architecture a release download is for, the way its system names it. Mac zips are
+ * named after Node's architecture names, which Apple calls Apple silicon and Intel;
+ * Windows ones carry the system in front (`windows-x64`), and Windows says ARM64 and x64.
+ */
+export function archLabel(arch: string): string {
+  switch (arch) {
+    case 'arm64':
+      return 'Apple silicon';
+    case 'x64':
+      return 'Intel';
+    case 'windows-arm64':
+      return 'ARM64';
+    case 'windows-x64':
+      return 'x64';
+    default:
+      return arch;
+  }
+}
+
+/** A path inside the home folder reads better from `~`: "~/Downloads/x.zip", or "~\\Downloads\\x.zip" on Windows. */
+export function homeRelative(path: string): string {
+  return path.replace(/^\/Users\/[^/]+\//, '~/').replace(/^[A-Za-z]:\\Users\\[^\\]+\\/, '~\\');
+}

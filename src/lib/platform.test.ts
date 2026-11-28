@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { endsLikeFolder, expandHomePath, isWindowsAgent, keysFor } from './platform';
+import { archLabel, endsLikeFolder, expandHomePath, homeRelative, isWindowsAgent, keysFor } from './platform';
 
 describe('isWindowsAgent', () => {
   it('tells WebView2 on Windows from WebKit on a Mac', () => {
@@ -55,5 +55,24 @@ describe('endsLikeFolder', () => {
     expect(endsLikeFolder('~/mocks', false)).toBe(false);
     expect(endsLikeFolder('C:\\mocks\\', true)).toBe(true);
     expect(endsLikeFolder('mocks\\', false)).toBe(false);
+  });
+});
+
+describe('archLabel', () => {
+  it('names a download the way its system does', () => {
+    expect(archLabel('arm64')).toBe('Apple silicon');
+    expect(archLabel('x64')).toBe('Intel');
+    expect(archLabel('windows-arm64')).toBe('ARM64');
+    expect(archLabel('windows-x64')).toBe('x64');
+    expect(archLabel('riscv64')).toBe('riscv64');
+  });
+});
+
+describe('homeRelative', () => {
+  it('shortens a path inside the home folder on either system', () => {
+    expect(homeRelative('/Users/me/Downloads/Proxyboy-1.2.0-arm64.zip')).toBe('~/Downloads/Proxyboy-1.2.0-arm64.zip');
+    expect(homeRelative('C:\\Users\\me\\Downloads\\Proxyboy-1.2.0-windows-x64.zip')).toBe('~\\Downloads\\Proxyboy-1.2.0-windows-x64.zip');
+    expect(homeRelative('/Volumes/Data/x.zip')).toBe('/Volumes/Data/x.zip');
+    expect(homeRelative('D:\\Downloads\\x.zip')).toBe('D:\\Downloads\\x.zip');
   });
 });

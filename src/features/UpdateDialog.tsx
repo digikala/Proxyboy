@@ -3,7 +3,7 @@ import { formatBytes } from '../lib/format';
 import { useUi } from '../store/ui';
 import { errorText, useUpdate } from '../store/update';
 import { Button, Caption, Dialog } from '../components/ui';
-import { FILE_MANAGER, THIS_MACHINE } from '../lib/platform';
+import { archLabel, FILE_MANAGER, homeRelative, IS_WINDOWS, THIS_MACHINE } from '../lib/platform';
 
 function formatDate(iso: string | null): string | null {
   if (!iso) return null;
@@ -13,16 +13,6 @@ function formatDate(iso: string | null): string | null {
   // before for anyone west of Greenwich.
   const dayOnly = /^\d{4}-\d{2}-\d{2}$/.test(iso.trim());
   return date.toLocaleDateString(undefined, { year: 'numeric', month: 'long', day: 'numeric', ...(dayOnly && { timeZone: 'UTC' }) });
-}
-
-/** Release zips are named after Node's architecture names; say it the way Apple does. */
-function archLabel(arch: string): string {
-  return arch === 'arm64' ? 'Apple silicon' : arch === 'x64' ? 'Intel' : arch;
-}
-
-/** "/Users/me/Downloads/x.zip" reads better as "~/Downloads/x.zip". */
-function homeRelative(path: string): string {
-  return path.replace(/^\/Users\/[^/]+\//, '~/');
 }
 
 /** What the latest check found, with the download of the new version. */
@@ -124,7 +114,7 @@ export function UpdateDialog({ onClose }: { onClose: () => void }) {
                 <div className="min-w-0">
                   <span className="text-signal-fg">Saved to</span> <span className="selectable font-mono text-[12px] break-all">{homeRelative(download.path)}</span>
                 </div>
-                <div className="mt-2 text-muted">To install, quit Proxyboy, unzip the file and replace Proxyboy.app in Applications with the new one.</div>
+                <div className="mt-2 text-muted">{IS_WINDOWS ? 'To install, quit Proxyboy, unzip the file and run the installer inside it.' : 'To install, quit Proxyboy, unzip the file and replace Proxyboy.app in Applications with the new one.'}</div>
               </div>
             )}
             {download.status === 'failed' && (
