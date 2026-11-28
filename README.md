@@ -1,12 +1,26 @@
 # Proxyboy
 
+[![Latest release](https://img.shields.io/github/v/release/hexboy/Proxyboy)](https://github.com/hexboy/Proxyboy/releases/latest)
+
 The gate your app's traffic runs through.
 
 A macOS HTTP(S) debugging proxy: capture your app's API calls, answer them from local files, send them to other servers, change them with JavaScript scripts, and expose remote servers on local ports.
 
-Website: <https://hexboy.github.io/Proxyboy-website/>, with the download, the change log and the user guide. The zips are also under [Releases](https://github.com/hexboy/Proxyboy/releases).
+Website: <https://hexboy.github.io/Proxyboy-website/>, with the change log and the user guide.
 
 Built with Tauri (Rust engine, React UI).
+
+## Download
+
+**[Download the latest Proxyboy](https://github.com/hexboy/Proxyboy/releases/latest)** for Apple silicon Macs (macOS 13 or later): on the release page, download `Proxyboy-<version>-arm64.zip` under Assets.
+
+Unzip it, drag **Proxyboy.app** to Applications and open it. The app is not notarized, so if macOS says it "is damaged and can't be opened", run this in Terminal and open it again:
+
+```bash
+xattr -dr com.apple.quarantine /Applications/Proxyboy.app
+```
+
+Once installed, the app tells you about newer versions and downloads them itself (see [Updates](#updates)).
 
 ## Features
 
