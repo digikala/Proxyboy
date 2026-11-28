@@ -191,6 +191,8 @@ describe('trace, connect, skip', () => {
   it('connect', () => {
     expect(cmd('connect')).toEqual({ kind: 'connect', card: null });
     for (const c of ['mac', 'android', 'ios', 'agents']) expect(cmd(`connect ${c}`)).toEqual({ kind: 'connect', card: c });
+    // On Windows the card of this machine is called "pc".
+    expect(cmd('connect pc')).toEqual({ kind: 'connect', card: 'mac' });
   });
   it('connect with a bad word names the choices', () => {
     const p = parseCommand('connect windows');

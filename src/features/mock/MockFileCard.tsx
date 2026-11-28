@@ -4,6 +4,7 @@ import { detectFormat, formatJsonBody } from '../../lib/httpMessageLanguage';
 import { useUi } from '../../store/ui';
 import { extensionFor } from '../drafts';
 import { jsonCheck, withHead, withoutHead } from './mockText';
+import { keys } from '../../lib/platform';
 
 interface MockFileCardProps {
   /** What the card is headed with: the file's name. */
@@ -89,7 +90,7 @@ export function MockFileCard({ name, content, onChange, saved, loadError, onCopy
             Format
           </button>
         )}
-        <span className="ml-auto">{editable ? '⌘S save · ⌘F find' : '⌘F find'}</span>
+        <span className="ml-auto">{keys(editable ? '⌘S save · ⌘F find' : '⌘F find')}</span>
       </div>
     </Card>
   );

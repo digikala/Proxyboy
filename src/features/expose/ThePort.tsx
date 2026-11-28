@@ -3,6 +3,7 @@ import { ChevronRight, Plus, X } from 'lucide-react';
 import type { ExposedPort, ExposedTarget, Network } from '../../lib/types';
 import { Button, Caption, Checkbox, Field, IconButton, Segmented, TextInput, cx } from '../../components/ui';
 import { DEFAULT_SELECTOR_HEADER, listenHint, parseHost, portOf, type Reach } from './exposeParts';
+import { THIS_MACHINE, THIS_MACHINE_TITLE } from '../../lib/platform';
 
 const REACHES: { id: Reach; label: string }[] = [
   { id: 'one', label: 'One host' },
@@ -66,7 +67,7 @@ export function ThePort({ rule, reach, onReach, onChange, networks }: ThePortPro
       )}
 
       <div className="flex flex-col gap-1">
-        <div title="This Mac is always allowed.">
+        <div title={`${THIS_MACHINE_TITLE} is always allowed.`}>
           <Checkbox
             checked={rule.pairedOnly}
             onChange={(pairedOnly) => onChange({ pairedOnly })}
@@ -77,7 +78,7 @@ export function ThePort({ rule, reach, onReach, onChange, networks }: ThePortPro
             }
           />
         </div>
-        {!rule.pairedOnly && reach === 'any' && <p className="pl-[22px] text-[12px] text-warn">Anyone on your network can reach any server through this port, including services running on this Mac.</p>}
+        {!rule.pairedOnly && reach === 'any' && <p className="pl-[22px] text-[12px] text-warn">Anyone on your network can reach any server through this port, including services running on {THIS_MACHINE}.</p>}
       </div>
     </fieldset>
   );

@@ -6,6 +6,7 @@
 // change a signature without changing its users.
 
 import { THEME_CHOICES, type ThemeChoice } from './theme';
+import { IS_WINDOWS, OS } from './platform';
 
 export type Verb =
   | 'capture'
@@ -46,11 +47,11 @@ export const VERBS: VerbInfo[] = [
   { verb: 'pair', syntax: 'pair [port]', does: 'Show the QR code for a phone' },
   { verb: 'diff', syntax: 'diff <#a> <#b>', does: 'Compare two JSON bodies' },
   { verb: 'trace', syntax: 'trace [text]', does: 'App log lines between calls' },
-  { verb: 'connect', syntax: 'connect mac | android | ios | agents', does: 'Certificate and device setup' },
+  { verb: 'connect', syntax: `connect ${IS_WINDOWS ? 'pc' : 'mac'} | android | ios | agents`, does: 'Certificate and device setup' },
   { verb: 'skip', syntax: 'skip <host>', does: 'Leave a host encrypted' },
   { verb: 'delegate', syntax: 'delegate on | off', does: 'Let AI agents connect' },
   { verb: 'settings', syntax: 'settings', does: 'Open the settings' },
-  { verb: 'theme', syntax: 'theme dark | light | system', does: 'Dark, light, or as macOS has it' },
+  { verb: 'theme', syntax: 'theme dark | light | system', does: `Dark, light, or as ${OS} has it` },
   { verb: 'layout', syntax: 'layout right | bottom | hidden', does: 'Where the inspector sits' },
   { verb: 'sources', syntax: 'sources', does: 'Show or hide the sources column' },
   { verb: 'follow', syntax: 'follow on | off', does: 'Keep the newest flow selected' },
@@ -296,7 +297,9 @@ function interpret(verb: Verb, values: string[], hasArrow: boolean, extra: boole
       return whole({ kind: 'trace', text: v0 });
     case 'connect': {
       if (!v0) return whole({ kind: 'connect', card: null });
-      const card = CARDS.find((c) => c === v0.toLowerCase());
+      // The first card is this machine: "mac" on a Mac, and "pc" is taken as the same card.
+      const word = v0.toLowerCase() === 'pc' ? 'mac' : v0.toLowerCase();
+      const card = CARDS.find((c) => c === word);
       return card ? whole({ kind: 'connect', card: card as 'mac' | 'android' | 'ios' | 'agents' }) : wrong(choiceProblem(verb, CARDS));
     }
     case 'skip':

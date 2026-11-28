@@ -9,6 +9,7 @@ import { useCompare } from '../store/compare';
 import { useUi } from '../store/ui';
 import { ContextMenu, type MenuItem } from './ContextMenu';
 import { Kbd, Tag, cx } from './ui';
+import { IS_WINDOWS, keys, THIS_MACHINE, THIS_MACHINE_TITLE } from '../lib/platform';
 
 const control = 'flex h-[30px] shrink-0 items-center rounded-[6px] border border-line font-mono text-[12px]';
 
@@ -37,7 +38,7 @@ function useSummary(): string {
       return ids.length > 0 ? ids.join(' ') : 'two JSON bodies';
     }
     case 'connect':
-      return 'mac · android · ios · agents';
+      return IS_WINDOWS ? 'pc · android · ios · agents' : 'mac · android · ios · agents';
     default: {
       const text = filter.text.trim();
       return [text && `"${text}"`, filter.tags.length ? filter.tags.join(' ') : 'all tags', filter.levels.length ? filter.levels.join(' ') : null, filter.showRequests ? 'lines and flows' : 'lines only'].filter(Boolean).join(' · ');
@@ -72,7 +73,7 @@ function Address({ withState }: { withState: boolean }) {
     ? [
         ...networks.map((network) => ({ label: `${network.ip}:${status.port}`, hint: networkName(network), onSelect: () => copy(`${network.ip}:${status.port}`) })),
         'separator' as const,
-        { label: `127.0.0.1:${status.port}`, hint: 'this Mac', onSelect: () => copy(`127.0.0.1:${status.port}`) },
+        { label: `127.0.0.1:${status.port}`, hint: THIS_MACHINE, onSelect: () => copy(`127.0.0.1:${status.port}`) },
       ]
     : [];
 
@@ -116,8 +117,8 @@ function Address({ withState }: { withState: boolean }) {
             <button
               type="button"
               className={cx('-ml-1 rounded-[3px] px-1 text-[11px] hover:bg-tint hover:text-fg', menuAt ? 'bg-tint text-fg' : 'text-faint')}
-              title="This Mac is on more networks: list every address"
-              aria-label={`Show all ${networks.length} addresses of this Mac`}
+              title={`${THIS_MACHINE_TITLE} is on more networks: list every address`}
+              aria-label={`Show all ${networks.length} addresses of ${THIS_MACHINE}`}
               aria-haspopup="menu"
               aria-expanded={menuAt !== null}
               // The open menu closes on any mousedown outside it; this button toggles it instead.
@@ -151,8 +152,9 @@ export function TopBar() {
 
   return (
     // The whole bar drags the window in Tauri; interactive children opt out. The first
-    // 84px stay empty for the traffic lights, which macOS draws over the bar.
-    <header data-tauri-drag-region className="flex h-[49px] shrink-0 items-center gap-3.5 border-b border-line bg-panel pr-3.5 pl-[84px]">
+    // On a Mac 84px stay empty for the traffic lights, which macOS draws over the bar.
+    // Windows draws its own title bar above the window, so the bar starts at the edge.
+    <header data-tauri-drag-region className={cx('flex h-[49px] shrink-0 items-center gap-3.5 border-b border-line bg-panel pr-3.5', IS_WINDOWS ? 'pl-3.5' : 'pl-[84px]')}>
       <div data-tauri-drag-region className="flex shrink-0 items-center gap-2">
         <img src={mark} alt="" width={22} height={22} draggable={false} className="pointer-events-none" />
         <span data-tauri-drag-region className="text-[14px] font-semibold tracking-[-0.01em]">
@@ -162,7 +164,7 @@ export function TopBar() {
         {view === 'capture' && (
           <button
             type="button"
-            title={`${sourcesVisible ? 'Hide' : 'Show'} the sources column (⌥⌘S)`}
+            title={keys(`${sourcesVisible ? 'Hide' : 'Show'} the sources column (⌥⌘S)`)}
             aria-label={`${sourcesVisible ? 'Hide' : 'Show'} the sources column`}
             aria-pressed={sourcesVisible}
             onClick={toggleSources}

@@ -5,6 +5,7 @@ import { errorText, useUpdate } from '../../store/update';
 import { Button, Checkbox, Field, Select, TextInput, cx } from '../../components/ui';
 import { THEMES, type ThemeChoice } from '../../lib/theme';
 import type { SettingsDraft } from './useSettingsDraft';
+import { OS, THIS_MACHINE } from '../../lib/platform';
 
 type CheckState = { status: 'idle' } | { status: 'checking' } | { status: 'done'; check: UpdateCheck } | { status: 'failed'; error: string };
 
@@ -117,7 +118,7 @@ export const SettingsGroups = forwardRef<SettingsGroupsHandle, { draft: Settings
               checked={form.allowLan}
               onChange={(allowLan) => edit({ allowLan })}
               label="Allow phones and other devices on the network"
-              title="When off, only this Mac can connect (emulators and simulators still can)"
+              title={`When off, only ${THIS_MACHINE} can connect (emulators and simulators still can)`}
             />
             <Option
               checked={form.ignoreUpstreamCertErrors}
@@ -193,7 +194,7 @@ export const SettingsGroups = forwardRef<SettingsGroupsHandle, { draft: Settings
                     {t.label}
                   </option>
                 ))}
-                <option value="system">Match macOS</option>
+                <option value="system">Match {OS}</option>
               </Select>
             </Field>
           </fieldset>

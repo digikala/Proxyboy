@@ -11,6 +11,7 @@ import { TOOL_OF_TAG } from '../tools';
 import { TRACE_SNIPPET, localTraceUrl } from './addresses';
 import { copyText, lineJson } from './copy';
 import { FlowCode, LineTag } from './TraceList';
+import { THIS_MACHINE } from '../../lib/platform';
 
 /** The newest flow that arrived before `id`; flows and lines share one id sequence. */
 function useFlowBefore(id: number): FlowSummary | null {
@@ -150,7 +151,7 @@ function SendALine() {
         </IconButton>
       </div>
       <p className="text-[12px] text-pretty text-muted">
-        Code on this Mac that does not use the proxy posts to <span className="selectable font-mono text-fg">{localTraceUrl(port)}</span> instead. Plain text works too.
+        Code on {THIS_MACHINE} that does not use the proxy posts to <span className="selectable font-mono text-fg">{localTraceUrl(port)}</span> instead. Plain text works too.
       </p>
     </section>
   );

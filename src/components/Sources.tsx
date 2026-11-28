@@ -10,6 +10,7 @@ import { useFlows } from '../store/flows';
 import { useUi } from '../store/ui';
 import { ContextMenu, type MenuState } from './ContextMenu';
 import { Caption, cx } from './ui';
+import { THIS_MACHINE } from '../lib/platform';
 
 const PINNED_SORT_LABELS: [PinnedSort, string][] = [
   ['name', 'Sort by name'],
@@ -331,7 +332,7 @@ export function Sources() {
         )}
 
         {apps.length > 0 && (
-          <Section title="Apps on this Mac" open={sectionOpen('apps')} onToggle={() => toggle('apps')}>
+          <Section title={`Apps on ${THIS_MACHINE}`} open={sectionOpen('apps')} onToggle={() => toggle('apps')}>
             {clientRows(apps)}
           </Section>
         )}

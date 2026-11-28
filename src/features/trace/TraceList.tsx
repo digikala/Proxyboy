@@ -12,6 +12,7 @@ import { useUi } from '../../store/ui';
 import { TOOL_OF_TAG } from '../tools';
 import { localTraceUrl } from './addresses';
 import { copyText, lineJson } from './copy';
+import { keys, THIS_MACHINE } from '../../lib/platform';
 
 const LINE_HEIGHT = 34;
 const FLOW_HEIGHT = 26;
@@ -203,7 +204,7 @@ export function TraceList({ rows }: { rows: TraceRow[] }) {
       setMenu({
         x: e.clientX,
         y: e.clientY,
-        items: [...own, 'separator', { label: ids.length > 1 ? `Delete ${ids.length} rows` : 'Delete', hint: '⌫', danger: true, onSelect: () => void removeSelected(ids) }],
+        items: [...own, 'separator', { label: ids.length > 1 ? `Delete ${ids.length} rows` : 'Delete', hint: keys('⌫'), danger: true, onSelect: () => void removeSelected(ids) }],
       });
     },
     [removeSelected, select],
@@ -250,7 +251,7 @@ export function TraceList({ rows }: { rows: TraceRow[] }) {
           <div className="flex h-full items-center justify-center p-6 text-center text-[13px] text-faint">
             {nothingCaptured ? (
               <div className="flex max-w-[460px] flex-col items-center gap-3">
-                <div>Nothing captured yet. Flows appear here as they are captured, with the lines your app sends between them. Try one from this Mac:</div>
+                <div>Nothing captured yet. Flows appear here as they are captured, with the lines your app sends between them. Try one from {THIS_MACHINE}:</div>
                 <code className="selectable rounded-[5px] border border-line bg-bg px-2.5 py-1.5 font-mono text-[12px] text-fg">curl -d 'checkout started' {localTraceUrl(port)}</code>
               </div>
             ) : (
