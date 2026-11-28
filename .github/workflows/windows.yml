@@ -1,5 +1,5 @@
-# Builds the Windows ARM64 installer on a Windows on ARM runner and keeps it as an
-# artifact of the run. The Windows port is experimental, so this runs only when asked
+# Builds the Windows installers, for ARM64 and for x64, each on a runner of its own
+# architecture, and keeps them as artifacts of the run. The Windows port is experimental, so this runs only when asked
 # (Actions → Windows → Run workflow) and on pull requests that touch the code it builds.
 
 name: Windows
@@ -26,11 +26,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  arm64:
-    name: Windows ARM64 installer
-    # GitHub's Windows on ARM runner, free for public repositories. The toolchain it
-    # installs is ARM64, so the build needs no --target.
-    runs-on: windows-11-arm
+  installer:
+    name: Windows ${{ matrix.arch }} installer
+    strategy:
+      # One architecture failing says nothing about the other.
+      fail-fast: false
+      matrix:
+        include:
+          # GitHub's Windows on ARM runner, free for public repositories.
+          - arch: arm64
+            runner: windows-11-arm
+          - arch: x64
+            runner: windows-latest
+    # Each runner installs the toolchain of its own architecture, so the build needs
+    # no --target.
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
@@ -63,10 +73,13 @@ jobs:
       - name: Build the installer
         run: pnpm build:app
 
+      # Only the installer. GitHub wraps every artifact in a zip of its own, so adding
+      # the release zip (which holds the same installer) would put a zip inside the zip
+      # and double the download.
       - uses: actions/upload-artifact@v4
         with:
-          name: Proxyboy-windows-arm64
-          path: release/
+          name: Proxyboy-windows-${{ matrix.arch }}
+          path: release/*-setup.exe
           if-no-files-found: error
 
       # After the installer is saved, so a failing test does not cost the artifact. The
