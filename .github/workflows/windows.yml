@@ -1,5 +1,4 @@
-# Builds the Windows installers, for ARM64 and for x64, each on a runner of its own
-# architecture, and keeps them as artifacts of the run. The Windows port is experimental, so this runs only when asked
+# Builds the Windows x64 installer and keeps it as an artifact of the run. The Windows port is experimental, so this runs only when asked
 # (Actions → Windows → Run workflow) and on pull requests that touch the code it builds.
 
 name: Windows
@@ -33,12 +32,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # GitHub's Windows on ARM runner, free for public repositories.
-          - arch: arm64
-            runner: windows-11-arm
           - arch: x64
             runner: windows-latest
-    # Each runner installs the toolchain of its own architecture, so the build needs
+          # Windows on ARM is switched off. GitHub's runner for it is free for public
+          # repositories; take the two lines out of the comment to build it again.
+          # - arch: arm64
+          #   runner: windows-11-arm
+    # The runner installs the toolchain of its own architecture, so the build needs
     # no --target.
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60

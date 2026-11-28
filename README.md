@@ -156,7 +156,7 @@ pnpm build:app --target aarch64-pc-windows-msvc
 
 `release/` gets the installer and a zip of it, which is what the update check downloads. On ARM64 the app is a native ARM64 program; the installer itself runs under x86 emulation.
 
-The Windows workflow (Actions → Windows) builds both installers on every pull request that touches the app and keeps them as artifacts named `Proxyboy-windows-arm64` and `Proxyboy-windows-x64`.
+The Windows workflow (Actions → Windows) builds the x64 installer on every pull request that touches the app and keeps it as an artifact named `Proxyboy-windows-x64`. Releases carry the x64 build only. The ARM64 build is switched off in both workflows (a commented entry in each turns it back on) and can still be built by hand as above.
 
 What differs from macOS:
 
@@ -256,7 +256,7 @@ The address is a URL that answers a GET with the latest release as JSON. The web
 ### Releasing
 
 1. Set the version in `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `crates/proxy-core/Cargo.toml`, and get that commit onto `main`.
-2. Tag it `v<version>` and push the tag: `git tag v1.2.0 && git push origin v1.2.0`. The Release workflow builds the Apple silicon app and the two Windows installers, creates the GitHub release for the tag and attaches `Proxyboy-<version>-arm64.zip`, `Proxyboy-<version>-windows-arm64-setup.exe` and `Proxyboy-<version>-windows-x64-setup.exe`. It stops before building when the tag is not on `main` or does not match the version in `src-tauri/tauri.conf.json`.
+2. Tag it `v<version>` and push the tag: `git tag v1.2.0 && git push origin v1.2.0`. The Release workflow builds the Apple silicon app and the Windows x64 installer, creates the GitHub release for the tag and attaches `Proxyboy-<version>-arm64.zip`, `Proxyboy-<version>-windows-x64-setup.exe` and `Proxyboy-<version>-windows-x64.zip` (the installer zipped, which the update check on Windows downloads). It stops before building when the tag is not on `main` or does not match the version in `src-tauri/tauri.conf.json`.
 
    The release notes are the change log, one change per line. They are the tag's own message when the tag has one (`git tag -a v1.2.0`, a change per line), and otherwise the subject of each commit since the last version tag. Edit them on the release afterwards if they need it.
 

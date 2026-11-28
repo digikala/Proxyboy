@@ -1,5 +1,5 @@
 # Publishes a release when a version tag is pushed: builds the Apple silicon app and the
-# two Windows installers, then creates the GitHub release for the tag and attaches them.
+# Windows x64 installer, then creates the GitHub release for the tag and attaches them.
 #
 #   git tag v1.2.0 && git push origin v1.2.0
 #
@@ -87,18 +87,23 @@ jobs:
             id: macos-arm64
             runner: macos-latest
             # The zip, which is what the website and the update check offer.
-            file: release/Proxyboy-${{ needs.check.outputs.version }}-arm64.zip
-          # Only the installers of the Windows builds are attached, not their zips: the
-          # website offers the first zip named arm64 or x64 to Macs, and would take a
-          # Windows zip for one.
-          - name: Windows ARM64 installer
-            id: windows-arm64
-            runner: windows-11-arm
-            file: release/Proxyboy-${{ needs.check.outputs.version }}-windows-arm64-setup.exe
+            files: release/Proxyboy-${{ needs.check.outputs.version }}-arm64.zip
+          # The installer, for the release page, and the zip of it, which is what the
+          # update check in the Windows app downloads. The website has to tell a Windows
+          # zip from a Mac one (hexboy/Proxyboy-website#1): before that it offers this
+          # zip to Intel Macs as their x64 download.
           - name: Windows x64 installer
             id: windows-x64
             runner: windows-latest
-            file: release/Proxyboy-${{ needs.check.outputs.version }}-windows-x64-setup.exe
+            files: |
+              release/Proxyboy-${{ needs.check.outputs.version }}-windows-x64-setup.exe
+              release/Proxyboy-${{ needs.check.outputs.version }}-windows-x64.zip
+          # Windows on ARM is not built for releases. To build it again, add:
+          #   - name: Windows ARM64 installer
+          #     id: windows-arm64
+          #     runner: windows-11-arm
+          #     files: the two windows-arm64 files, as for x64
+          # and add windows-arm64 to the list in the publish job.
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
@@ -125,7 +130,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.id }}
-          path: ${{ matrix.file }}
+          path: ${{ matrix.files }}
           if-no-files-found: error
 
   publish:
@@ -147,7 +152,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           mkdir files
-          for build in macos-arm64 windows-arm64 windows-x64; do
+          for build in macos-arm64 windows-x64; do
             mv artifacts/"$build"/* files/
           done
           ls -l files
