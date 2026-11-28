@@ -2,6 +2,7 @@
 
 [![Latest release](https://img.shields.io/github/v/release/hexboy/Proxyboy)](https://github.com/hexboy/Proxyboy/releases/latest)
 [![License](https://img.shields.io/github/license/hexboy/Proxyboy)](LICENSE)
+[![Website](https://img.shields.io/website?url=https%3A%2F%2Fhexboy.github.io%2FProxyboy-website%2F&label=website)](https://hexboy.github.io/Proxyboy-website/)
 
 The gate your app's traffic runs through.
 
