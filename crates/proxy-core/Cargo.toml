@@ -1,6 +1,6 @@
 [package]
 name = "proxy-core"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2021"
 description = "Proxyboy engine: forward proxy with HTTPS interception, exposed ports, capture store and rules"
 license = "MIT"
