@@ -22,12 +22,12 @@ use gpui_component::scroll::Scrollbar;
 use serde_json::Value;
 
 use crate::assets;
-use crate::logic::format::pretty_json;
-use crate::logic::json_diff::scalar_json;
 use crate::theme::{ActiveTokens as _, Tokens};
 use crate::widgets::empty_state::empty_state;
 use crate::widgets::reveal::stop;
 use crate::widgets::{focus_ring, icon};
+use proxyboy_logic::format::pretty_json;
+use proxyboy_logic::json_diff::scalar_json;
 
 /// Large arrays render in pages so a 10k-item response does not freeze the view.
 const PAGE: usize = 100;

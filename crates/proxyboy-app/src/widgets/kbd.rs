@@ -5,8 +5,8 @@ use gpui::{div, prelude::*, px, App, SharedString, StyleRefinement, Window};
 use gpui_component::StyledExt as _;
 
 use crate::assets;
-use crate::logic::platform::keys;
 use crate::theme::ActiveTokens as _;
+use proxyboy_logic::platform::keys;
 
 #[derive(IntoElement)]
 pub struct Kbd {

@@ -28,12 +28,6 @@ use crate::actions::Back;
 use crate::assets;
 use crate::bridge::Host;
 use crate::commands::{self, run_flow_verb, FlowVerb, Stores};
-use crate::logic::command::{
-    complete_word, matching_verbs, next_step, parse_command, stored_pattern, with_slot_value,
-    Command, Parsed, SlotKind, Verb, VerbInfo, VERBS,
-};
-use crate::logic::suggest::{count_matching, suggest_urls, UrlSuggestion, DEFAULT_LIMIT};
-use crate::logic::tools::live_rules;
 use crate::model::app::AppModel;
 use crate::model::devices::Devices;
 use crate::model::flows::Flows;
@@ -43,6 +37,12 @@ use crate::widgets::caption::tracked;
 use crate::widgets::drop_shadow;
 use crate::widgets::kbd::kbd;
 use crate::widgets::tag::{tag, TagSize};
+use proxyboy_logic::command::{
+    complete_word, matching_verbs, next_step, parse_command, stored_pattern, with_slot_value,
+    Command, Parsed, SlotKind, Verb, VerbInfo, VERBS,
+};
+use proxyboy_logic::suggest::{count_matching, suggest_urls, UrlSuggestion, DEFAULT_LIMIT};
+use proxyboy_logic::tools::live_rules;
 
 /// The key context of the bar: the ⌥ verbs do not apply in it.
 pub const CONTEXT: &str = "CommandBar";

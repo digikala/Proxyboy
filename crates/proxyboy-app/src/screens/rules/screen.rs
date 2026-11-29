@@ -23,7 +23,6 @@ use super::unsaved_bar::unsaved_bar;
 use super::{RuleBase, Run};
 use crate::actions::{Back, NewRule, Save};
 use crate::assets;
-use crate::logic::tools::has_name;
 use crate::model::ui::View;
 use crate::theme::{ActiveTokens as _, Tokens};
 use crate::views::frame::refocus_when_gone;
@@ -37,6 +36,7 @@ use crate::widgets::reveal::stop;
 use crate::widgets::rule_list::{rule_list, rule_row};
 use crate::widgets::text_input::{input_state, text_input};
 use crate::widgets::tooltip::tooltip;
+use proxyboy_logic::tools::has_name;
 
 /// A rule's two lines in the list: what it matches, and what it does with it. `state`
 /// replaces the count at the right of a rule that is on, where a number says too little

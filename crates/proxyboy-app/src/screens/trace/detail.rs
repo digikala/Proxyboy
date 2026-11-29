@@ -16,10 +16,6 @@ use proxyboy_core::{FlowSummary, TraceLine};
 use super::list::{copy_text, flow_code, line_tag};
 use super::rows::{flow_before, line_data, sender, tool_name};
 use crate::assets;
-use crate::logic::format::{format_clock_local, format_duration};
-use crate::logic::platform::THIS_MACHINE;
-use crate::logic::trace_addresses::{local_trace_url, TRACE_SNIPPET};
-use crate::logic::trace_copy::line_json;
 use crate::model::app::AppModel;
 use crate::model::devices::Devices;
 use crate::model::flows::Flows;
@@ -37,6 +33,10 @@ use crate::widgets::reveal::stop;
 use crate::widgets::status_color::status_color;
 use crate::widgets::tag::tag;
 use crate::widgets::tooltip::tooltip;
+use proxyboy_logic::format::{format_clock_local, format_duration};
+use proxyboy_logic::platform::THIS_MACHINE;
+use proxyboy_logic::trace_addresses::{local_trace_url, TRACE_SNIPPET};
+use proxyboy_logic::trace_copy::line_json;
 
 /// `break-all`: a line may break between any two characters. gpui wraps where Unicode
 /// allows a break, so a zero-width space goes between every two characters.

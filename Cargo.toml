@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/proxyboy-core", "crates/proxyboy-host", "crates/proxyboy-app", "xtask"]
+members = ["crates/proxyboy-core", "crates/proxyboy-host", "crates/proxyboy-logic", "crates/proxyboy-app", "xtask"]
 resolver = "2"
 
 # What every crate of the app shares. The version is the app's version: the bundle
@@ -16,6 +16,7 @@ license = "MIT"
 # The members themselves.
 proxyboy-core = { path = "crates/proxyboy-core" }
 proxyboy-host = { path = "crates/proxyboy-host" }
+proxyboy-logic = { path = "crates/proxyboy-logic" }
 
 # gpui-component 0.11 is built on gpui-pre (weekly snapshots of Zed's gpui on crates.io),
 # not on gpui 0.2; the gpui-pre crates and the gpui-component crates move together and

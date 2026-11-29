@@ -19,12 +19,12 @@ use proxyboy_core::script::ScriptLogEntry;
 use super::parts::{origin, origin_title};
 use crate::assets;
 use crate::bridge;
-use crate::logic::format::format_clock_local;
 use crate::theme::{ActiveTokens as _, Tokens};
 use crate::widgets::button::{button, ButtonSize, ButtonVariant};
 use crate::widgets::caption::caption;
 use crate::widgets::card::card;
 use crate::widgets::tooltip::tooltip;
+use proxyboy_logic::format::format_clock_local;
 
 /// How often the console asks the engine for new lines while the screen is open.
 const CONSOLE_POLL_MS: u64 = 700;

@@ -245,6 +245,7 @@ The proxy listens on port 9090 by default. Type `connect` in the command bar to 
 | `cargo run -p proxyboy-app -- --mock` | The app against generated traffic, with a made-up update server that reports a newer version |
 | `cargo run -p proxyboy-app --example gallery` | The widget gallery: every widget in every state, in all six themes, without the engine |
 | `cargo test -p proxyboy-app` | App unit tests: the command parser, filters, the screens' logic and the keys |
+| `cargo test -p proxyboy-logic` | The pure logic: the command grammar, filters, formatting, JSON diff, mock traffic |
 | `cargo test -p proxyboy-host` | Tests of the shell logic: the agent endpoint and the update check |
 | `cargo test -p proxyboy-core` | Engine unit tests and end-to-end tests on loopback |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Lint: clippy's default set with no warnings left, as `[workspace.lints]` in the root `Cargo.toml` states |
@@ -296,6 +297,10 @@ crates/proxyboy-host/    Shell logic with no UI
   src/mcp/                MCP endpoint for AI agents: server, tools, tests
   src/update.rs           update check and download
   src/system/             macOS proxy and keychain, adb, simctl, and the Windows proxy and certificate store
+crates/proxyboy-logic/   Pure logic shared by the window and the terminal UI
+  src/command.rs          the command grammar and its suggestions
+  src/filters.rs          flow filters; src/format.rs, json_diff.rs, http_message.rs, the rule parts and drafts
+  src/mock_traffic.rs     generated traffic for `--mock`
 crates/proxyboy-app/     The app
   src/main.rs             startup: engine, saved look, window, menus, keys
   src/bridge.rs           the engine's async work and flow events, brought to the UI
@@ -303,10 +308,8 @@ crates/proxyboy-app/     The app
   src/menu.rs             the menu bar
   src/commands.rs         what the commands do
   src/prefs.rs            ui-prefs.json
-  src/mock_traffic.rs     generated traffic for --mock
   src/model/              app state: status and rules, flows, the window's state, devices, updates
-  src/logic/              code with no UI: the command bar's grammar, filters, formatting, JSON diff, drafts
-  src/theme/              the six themes
+  src/theme/              the six themes painted (their names and choices are in proxyboy-logic)
   src/widgets/            buttons, fields, switches, dialogs and the other small parts
   src/views/              the window: top bar, command bar, live rules, find row, sources, flow table, inspector, status bar
   src/screens/            each tool's screen in its own folder (mock, redirect, script, expose, diff, trace, connect), rules/ for what the rule screens share, and the update dialog
@@ -321,7 +324,7 @@ rust-toolchain.toml     The pinned Rust toolchain
 
 </details>
 
-Three crates and a build task: `proxyboy-core` is the engine and has no UI dependency, `proxyboy-host` is the shell logic with no UI (shared by the window and the MCP endpoint), `proxyboy-app` is the app, and `xtask` holds `cargo xtask bundle`.
+Four crates and a build task: `proxyboy-core` is the engine and has no UI dependency, `proxyboy-host` is the shell logic with no UI (shared by the window and the MCP endpoint), `proxyboy-logic` is the pure logic (command grammar, filters, formatting, JSON diff, mock traffic) with no gpui dependency, `proxyboy-app` is the app, and `xtask` holds `cargo xtask bundle`.
 
 ## Data
 

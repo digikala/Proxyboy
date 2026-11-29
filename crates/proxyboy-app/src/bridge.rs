@@ -34,10 +34,10 @@ use proxyboy_host::system::{adb, simctl, system_proxy};
 use proxyboy_host::update::{self, UpdateCheck, UpdateDownload, UpdatePrefs};
 use proxyboy_host::{CaInfo, Core, ProxyStatus};
 
-use crate::mock_traffic::{self, Mock};
 use crate::model::app::AppModel;
 use crate::model::devices::Devices;
 use crate::model::flows::Flows;
+use proxyboy_logic::mock_traffic::Mock;
 
 /// The bundle identifier, which the Tauri app had too: the data folder's name, so the
 /// files an earlier version saved are read and written where they are.
@@ -288,7 +288,7 @@ pub fn start_flow_stream(flows: Entity<Flows>, cx: &mut App) {
         let rx = mock.events();
         {
             let _inside_runtime = runtime().enter();
-            mock.start_live();
+            mock.start_live(runtime());
         }
         cx.spawn(async move |cx| {
             while let Ok(mut events) = rx.recv().await {
@@ -670,7 +670,7 @@ impl Host {
     /// Info.plist and the release tag are checked against it too.
     pub fn get_app_version(&self) -> &'static str {
         if self.mock.is_some() {
-            return mock_traffic::MOCK_VERSION;
+            return proxyboy_logic::mock_traffic::MOCK_VERSION;
         }
         env!("CARGO_PKG_VERSION")
     }

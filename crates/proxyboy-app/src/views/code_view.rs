@@ -37,10 +37,10 @@ use gpui_component::Sizable as _;
 
 use crate::actions::Back;
 use crate::assets;
-use crate::logic::format::BodyLanguage;
-use crate::logic::http_message::{tokenize, Token, Tone};
 use crate::theme::{ActiveTokens as _, AppTheme, Tokens};
 use crate::widgets::reveal::reveal;
+use proxyboy_logic::format::BodyLanguage;
+use proxyboy_logic::http_message::{tokenize, Token, Tone};
 
 actions!(
     code_view,
@@ -926,7 +926,7 @@ impl Render for CodeView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::logic::http_message::TokenKind;
+    use proxyboy_logic::http_message::TokenKind;
 
     fn colors() -> HttpColors {
         let c = |h: f32| gpui::hsla(h, 0.5, 0.5, 1.);

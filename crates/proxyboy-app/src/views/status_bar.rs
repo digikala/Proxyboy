@@ -15,7 +15,6 @@ use gpui::{
 };
 
 use crate::assets;
-use crate::logic::platform::{keys, OS};
 use crate::model::app::AppModel;
 use crate::model::ui::{Dialog, Ui};
 use crate::model::update::UpdateModel;
@@ -23,6 +22,7 @@ use crate::theme::ActiveTokens as _;
 use crate::widgets::focus_ring;
 use crate::widgets::reveal::stop;
 use crate::widgets::tooltip::tooltip;
+use proxyboy_logic::platform::{keys, OS};
 
 type OnHint = Rc<dyn Fn(&mut Window, &mut App)>;
 

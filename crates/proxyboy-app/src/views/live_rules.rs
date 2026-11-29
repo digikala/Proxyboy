@@ -5,7 +5,6 @@
 use gpui::{div, prelude::*, px, App, Entity, MouseButton, Role, SharedString, Window};
 
 use crate::assets;
-use crate::logic::tools::{live_rules, LivePort};
 use crate::model::app::AppModel;
 use crate::model::ui::{ConnectPart, RuleToolView, ToolTarget, Ui};
 use crate::theme::ActiveTokens as _;
@@ -14,6 +13,7 @@ use crate::widgets::focus_ring;
 use crate::widgets::live_chip::{live_chip, Tone};
 use crate::widgets::reveal::stop;
 use crate::widgets::tooltip::tooltip;
+use proxyboy_logic::tools::{live_rules, LivePort};
 
 #[derive(IntoElement)]
 pub struct LiveRules {

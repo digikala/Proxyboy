@@ -18,20 +18,20 @@ use proxyboy_core::{FlowSummary, Rules};
 use proxyboy_host::mcp::McpPrefs;
 
 use crate::bridge;
-use crate::logic::command::{stored_pattern, CaptureAction, Card, Command, LayoutChoice};
-use crate::logic::drafts::{
-    extension_for, new_exposed_port, new_mock_rule, new_redirect_rule, new_script_rule,
-    split_host_url,
-};
-use crate::logic::filters::{matches_url, TextField, TextOp};
-use crate::logic::format::{new_id, to_http_message};
-use crate::logic::platform::{ends_like_folder, expand_home_path, IS_WINDOWS};
-use crate::logic::tools::RuleTool;
 use crate::model::app::AppModel;
 use crate::model::flows::Flows;
 use crate::model::ui::{
     self, ConnectPart, DetailLayout, PairRequest, RuleToolView, ToolDraft, ToolTarget, Ui, View,
 };
+use proxyboy_logic::command::{stored_pattern, CaptureAction, Card, Command, LayoutChoice};
+use proxyboy_logic::drafts::{
+    extension_for, new_exposed_port, new_mock_rule, new_redirect_rule, new_script_rule,
+    split_host_url,
+};
+use proxyboy_logic::filters::{matches_url, TextField, TextOp};
+use proxyboy_logic::format::{new_id, to_http_message};
+use proxyboy_logic::platform::{ends_like_folder, expand_home_path, IS_WINDOWS};
+use proxyboy_logic::tools::RuleTool;
 
 pub use crate::screens::diff::model::{diff_flows, diff_with};
 

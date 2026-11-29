@@ -13,8 +13,6 @@
 
 #[path = "../src/assets.rs"]
 mod assets;
-#[path = "../src/logic/mod.rs"]
-mod logic;
 #[path = "../src/prefs.rs"]
 mod prefs;
 #[path = "../src/theme/mod.rs"]

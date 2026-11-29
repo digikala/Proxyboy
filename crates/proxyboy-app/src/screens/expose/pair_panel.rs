@@ -22,12 +22,6 @@ use proxyboy_core::{Device, DeviceList, Network, NetworkKind};
 use super::qr::{qr_code, Qr};
 use super::{copy, line, paragraph, proxy_port, saved_ports, Span};
 use crate::assets;
-use crate::logic::drafts::new_exposed_port;
-use crate::logic::expose_parts::{free_port, reach_line, FIRST_PORT};
-use crate::logic::format::new_id;
-use crate::logic::networks::{network_name, recommended_network, scan_hint};
-use crate::logic::pairing::{endpoint_url, pairing_url};
-use crate::logic::platform::{THIS_MACHINE, THIS_MACHINE_TITLE};
 use crate::model::app::AppModel;
 use crate::model::devices::Devices;
 use crate::model::ui::{ConnectPart, Ui};
@@ -41,6 +35,12 @@ use crate::widgets::select::{select, select_state, Options, SelectOption};
 use crate::widgets::tag::tag;
 use crate::widgets::text_input::{input_state, text_input};
 use crate::widgets::tooltip::tooltip;
+use proxyboy_logic::drafts::new_exposed_port;
+use proxyboy_logic::expose_parts::{free_port, reach_line, FIRST_PORT};
+use proxyboy_logic::format::new_id;
+use proxyboy_logic::networks::{network_name, recommended_network, scan_hint};
+use proxyboy_logic::pairing::{endpoint_url, pairing_url};
+use proxyboy_logic::platform::{THIS_MACHINE, THIS_MACHINE_TITLE};
 
 /// The choice of network that stands for an address typed by hand.
 const OTHER: &str = "other";

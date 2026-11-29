@@ -5,11 +5,11 @@ use gpui::{div, prelude::*, px, AnyElement, Div};
 
 use super::{line, paragraph, Span};
 use crate::assets;
-use crate::logic::expose_parts::TRACE_PATH;
-use crate::logic::pairing::endpoint_url;
-use crate::logic::platform::THIS_MACHINE;
 use crate::theme::Tokens;
 use crate::widgets::caption::caption;
+use proxyboy_logic::expose_parts::TRACE_PATH;
+use proxyboy_logic::pairing::endpoint_url;
+use proxyboy_logic::platform::THIS_MACHINE;
 
 /// The artboard's examples: what the app wants, and the part of it that follows the port.
 const CALLS: [(&str, &str); 3] = [

@@ -17,7 +17,6 @@ use proxyboy_core::rules::matcher::{MatchMode, Matcher};
 use super::editor::RuleEditor;
 use super::RuleBase;
 use crate::assets;
-use crate::logic::filters::matches_url;
 use crate::theme::ActiveTokens as _;
 use crate::widgets::caption::caption;
 use crate::widgets::checkbox::checkbox;
@@ -25,6 +24,7 @@ use crate::widgets::field::field;
 use crate::widgets::select::{select, select_state, Options, SelectOption};
 use crate::widgets::text_input::{input_state, text_input};
 use crate::widgets::tooltip::tooltip;
+use proxyboy_logic::filters::matches_url;
 
 const METHODS: [&str; 8] = [
     "ANY", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS",

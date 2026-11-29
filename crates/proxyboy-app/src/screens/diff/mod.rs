@@ -24,12 +24,6 @@ use gpui_component::select::{SelectEvent, SelectState};
 use crate::actions::Back;
 use crate::assets;
 use crate::bridge::{self, Host};
-use crate::logic::diff_parts::{
-    change_of, count_kinds, display_path, flow_option, flow_source, has_json_body, parse_side,
-    side_caption, side_name, status_text, text_marks, ComparePart, Parsed, Side, SideOrigin,
-};
-use crate::logic::format::{format_bytes, pretty_json};
-use crate::logic::json_diff::{diff_json, js_pretty, DiffOptions, DifferenceKind, JsonDiff};
 use crate::model::app::AppModel;
 use crate::model::flows::Flows;
 use crate::model::ui::{Ui, View};
@@ -46,6 +40,12 @@ use crate::widgets::select::{select, select_state, Options, SelectOption};
 use crate::widgets::tooltip::tooltip;
 use list::{DiffList, DiffListEvent, GLYPH_WIDTH, HEADER_HEIGHT, NUMBER_WIDTH, ROW_HEIGHT};
 use model::{Compare, CompareSide};
+use proxyboy_logic::diff_parts::{
+    change_of, count_kinds, display_path, flow_option, flow_source, has_json_body, parse_side,
+    side_caption, side_name, status_text, text_marks, ComparePart, Parsed, Side, SideOrigin,
+};
+use proxyboy_logic::format::{format_bytes, pretty_json};
+use proxyboy_logic::json_diff::{diff_json, js_pretty, DiffOptions, DifferenceKind, JsonDiff};
 
 /// Typing pauses this long before both sides are parsed and compared again.
 const COMPARE_DELAY: Duration = Duration::from_millis(200);

@@ -5,8 +5,8 @@
 //! Offsets and lengths are bytes, not UTF-16 units; nothing outside this file relies on
 //! them. `Parsed::current` is an `Option<usize>` where the TypeScript used `-1`.
 
-use crate::theme::choice::{parse_theme_choice, theme_choices};
 use crate::theme::ThemeChoice;
+use crate::theme::{parse_theme_choice, theme_choices};
 
 /// The words the `theme` verb accepts: the ids of `THEME_CHOICES` in src/lib/theme.ts,
 /// in its order.
@@ -15,6 +15,7 @@ fn theme_words() -> Vec<&'static str> {
 }
 
 /// `OS` of src/lib/platform.ts.
+#[allow(dead_code)]
 const OS: &str = if cfg!(windows) { "Windows" } else { "macOS" };
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

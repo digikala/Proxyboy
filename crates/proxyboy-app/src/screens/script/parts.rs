@@ -93,7 +93,7 @@ pub fn origin_title(entry: &ScriptLogEntry) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::logic::drafts::new_script_rule;
+    use proxyboy_logic::drafts::new_script_rule;
 
     fn rule(request: bool, response: bool, no_server: bool) -> ScriptRule {
         ScriptRule {

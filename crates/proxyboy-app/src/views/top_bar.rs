@@ -20,9 +20,6 @@ use proxyboy_core::TraceLevel;
 
 use crate::assets;
 use crate::bridge;
-use crate::logic::networks::network_name;
-use crate::logic::platform::{keys, IS_WINDOWS, THIS_MACHINE, THIS_MACHINE_TITLE};
-use crate::logic::tools::{rule_of, rule_summary, RuleTool};
 use crate::model::app::AppModel;
 use crate::model::ui::{PairRequest, RuleToolView, ToolTarget, Ui, View};
 use crate::screens::diff::model::{summary as diff_summary, Compare};
@@ -33,6 +30,9 @@ use crate::widgets::reveal::stop;
 use crate::widgets::tag::{tag, TagSize};
 use crate::widgets::tooltip::tooltip;
 use crate::widgets::{focus_ring, icon};
+use proxyboy_logic::networks::network_name;
+use proxyboy_logic::platform::{keys, IS_WINDOWS, THIS_MACHINE, THIS_MACHINE_TITLE};
+use proxyboy_logic::tools::{rule_of, rule_summary, RuleTool};
 
 /// TopBar.tsx: `h-[49px]`.
 pub const TOP_BAR_HEIGHT: Pixels = px(49.);

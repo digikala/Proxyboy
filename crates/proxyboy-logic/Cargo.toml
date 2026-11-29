@@ -1,0 +1,30 @@
+[package]
+name = "proxyboy-logic"
+version.workspace = true
+edition.workspace = true
+description = "Proxyboy logic shared by the window and the terminal UI: command grammar, suggestions, filters, formatting, JSON diff, HTTP messages, rule parts, drafts, mock traffic"
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
+
+[dependencies]
+# The flow type the suggestions read.
+proxyboy-core = { workspace = true }
+
+# The mock backend's update and device types.
+proxyboy-host = { workspace = true }
+
+# JSON values for the Diff screen; preserve_order as proxyboy-core, so member order is the document's.
+serde_json = { workspace = true, features = ["preserve_order"] }
+
+regex = { workspace = true }
+url = "2"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+# The mock backend's flow event stream.
+async-channel = "2"
+
+# Only the live mock traffic: it spawns on the caller's runtime handle.
+tokio = { workspace = true, features = ["rt", "time"] }

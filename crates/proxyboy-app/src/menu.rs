@@ -20,14 +20,14 @@ use crate::actions::{
     OpenDocs, OpenSettings, OpenWebsite, Quit, Save, ShowAll, ToggleCommandBar, Zoom,
 };
 use crate::commands::{self, Stores};
-use crate::logic::command::LayoutChoice;
-use crate::logic::menu::{
-    capturing_item, is_checked, menu_themes, MenuAction, MenuContext, MenuState, MENU_ITEMS,
-    THEME_ITEM_PREFIX,
-};
 use crate::model::app::AppModel;
 use crate::model::ui::{DetailLayout, Ui};
 use crate::theme::AppTheme;
+use proxyboy_logic::command::LayoutChoice;
+use proxyboy_logic::menu::{
+    capturing_item, is_checked, menu_themes, MenuAction, MenuContext, MenuState, MENU_ITEMS,
+    THEME_ITEM_PREFIX,
+};
 
 /// The app's name in the menus (Tauri's `package_info().name`).
 const NAME: &str = "Proxyboy";
@@ -206,7 +206,7 @@ pub fn choose(id: &str, stores: &Stores, cx: &mut App) {
         return;
     }
     let now = MenuContext::from(&menu_state(ui.read(cx), app.read(cx), cx));
-    match crate::logic::menu::menu_action(id, &now) {
+    match proxyboy_logic::menu::menu_action(id, &now) {
         None => {}
         // The items of keys are their keys' actions (`menus`); an id given anyway goes
         // the same way.

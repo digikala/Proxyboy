@@ -31,9 +31,6 @@ use proxyboy_core::FlowSummary;
 use crate::assets;
 use crate::bridge;
 use crate::commands::{diff_flows, run_flow_verb, FlowVerb};
-use crate::logic::diff_parts::ComparePart;
-use crate::logic::filters::short_type;
-use crate::logic::format::{format_bytes, format_clock_local, format_duration, to_curl};
 use crate::model::app::AppModel;
 use crate::model::derived::VisibleFlows;
 use crate::model::flows::Flows;
@@ -46,6 +43,9 @@ use crate::widgets::focus_ring;
 use crate::widgets::icon;
 use crate::widgets::reveal::{reveal, stop};
 use crate::widgets::tooltip::tooltip;
+use proxyboy_logic::diff_parts::ComparePart;
+use proxyboy_logic::filters::short_type;
+use proxyboy_logic::format::{format_bytes, format_clock_local, format_duration, to_curl};
 
 actions!(
     flow_table,

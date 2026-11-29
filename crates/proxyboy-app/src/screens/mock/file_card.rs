@@ -5,11 +5,6 @@ use gpui::{div, prelude::*, px, AnyElement, App, Entity, MouseButton, Role, Shar
 
 use crate::actions::Save;
 use crate::assets;
-use crate::logic::drafts::extension_for;
-use crate::logic::format::BodyLanguage;
-use crate::logic::http_message::{detect_format, MessageFormat};
-use crate::logic::mock_text::{json_check, JsonCheck};
-use crate::logic::platform::keys;
 use crate::theme::ActiveTokens as _;
 use crate::views::code_view::CodeView;
 use crate::widgets::button::{button, ButtonSize, ButtonVariant};
@@ -18,6 +13,11 @@ use crate::widgets::focus_ring;
 use crate::widgets::reveal::stop;
 use crate::widgets::segmented::{segmented, SegmentedOption};
 use crate::widgets::tooltip::tooltip;
+use proxyboy_logic::drafts::extension_for;
+use proxyboy_logic::format::BodyLanguage;
+use proxyboy_logic::http_message::{detect_format, MessageFormat};
+use proxyboy_logic::mock_text::{json_check, JsonCheck};
+use proxyboy_logic::platform::keys;
 
 /// What the file holds, as the "File holds" choice says it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -134,8 +134,12 @@ pub fn file_card(props: FileCard, window: &Window, cx: &App) -> AnyElement {
                             }
                             on_change(
                                 match next {
-                                    Holds::Message => crate::logic::mock_text::with_head(&content),
-                                    Holds::Body => crate::logic::mock_text::without_head(&content),
+                                    Holds::Message => {
+                                        proxyboy_logic::mock_text::with_head(&content)
+                                    }
+                                    Holds::Body => {
+                                        proxyboy_logic::mock_text::without_head(&content)
+                                    }
                                 },
                                 window,
                                 cx,
@@ -268,7 +272,7 @@ pub fn file_card(props: FileCard, window: &Window, cx: &App) -> AnyElement {
                     .tooltip(tooltip("Pretty-print the JSON body"))
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                     .on_click(move |_, window, cx| {
-                        match crate::logic::http_message::format_json_body(&content) {
+                        match proxyboy_logic::http_message::format_json_body(&content) {
                             None => {
                                 on_toast("The body is not valid JSON, so it was left as it is", window, cx)
                             }

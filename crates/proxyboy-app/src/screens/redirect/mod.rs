@@ -14,12 +14,12 @@ use gpui::{prelude::*, App, Context, Entity, SharedString, Subscription, Task, W
 use proxyboy_core::rules::RedirectRule;
 
 use crate::commands::Stores;
-use crate::logic::redirect_parts::{normalize_redirect, redirect_problem};
-use crate::logic::tools::redirect_target;
 use crate::screens::rules::{
     last_flows, matcher_fields, plural, rule_screen, specs, RowLines, RuleBase as _, RuleEditor,
     RuleScreenProps, Run,
 };
+use proxyboy_logic::redirect_parts::{normalize_redirect, redirect_problem};
+use proxyboy_logic::tools::redirect_target;
 
 use send_it_to::SendItTo;
 use try_it::TryIt;

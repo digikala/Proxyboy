@@ -19,97 +19,18 @@ use gpui_component::{Theme, ThemeColor, ThemeMode};
 
 use crate::assets;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub enum ThemeId {
-    Dark,
-    Light,
-    Dim,
-    Contrast,
-    Paper,
-    Tide,
-}
+pub use proxyboy_logic::theme::*;
 
-/// Dark or light: all the native window and the editor can be told.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ThemeBase {
-    Dark,
-    Light,
-}
-
-/// What the user chose: a theme, or plain dark or light as macOS has it at the moment.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum ThemeChoice {
-    Theme(ThemeId),
-    System,
-}
-
-pub struct ThemeInfo {
-    pub id: ThemeId,
-    /// The id of `THEMES` in theme.ts, also the value saved under `theme`.
-    // Read by the palette test now; prefs (WP4) reads and writes it.
-    #[cfg_attr(not(test), allow(dead_code))]
-    pub key: &'static str,
-    pub label: &'static str,
-    pub base: ThemeBase,
-    pub palette: &'static Palette,
-}
-
-/// Every theme, in the order the picker and the command bar offer them.
-pub const THEMES: [ThemeInfo; 6] = [
-    ThemeInfo {
-        id: ThemeId::Dark,
-        key: "dark",
-        label: "Dark",
-        base: ThemeBase::Dark,
-        palette: &palettes::DARK,
-    },
-    ThemeInfo {
-        id: ThemeId::Light,
-        key: "light",
-        label: "Light",
-        base: ThemeBase::Light,
-        palette: &palettes::LIGHT,
-    },
-    ThemeInfo {
-        id: ThemeId::Dim,
-        key: "dim",
-        label: "Dim",
-        base: ThemeBase::Dark,
-        palette: &palettes::DIM,
-    },
-    ThemeInfo {
-        id: ThemeId::Contrast,
-        key: "contrast",
-        label: "High contrast",
-        base: ThemeBase::Dark,
-        palette: &palettes::CONTRAST,
-    },
-    ThemeInfo {
-        id: ThemeId::Paper,
-        key: "paper",
-        label: "Paper",
-        base: ThemeBase::Light,
-        palette: &palettes::PAPER,
-    },
-    ThemeInfo {
-        id: ThemeId::Tide,
-        key: "tide",
-        label: "Tide",
-        base: ThemeBase::Dark,
-        palette: &palettes::TIDE,
-    },
-];
-
-impl ThemeId {
-    pub fn info(self) -> &'static ThemeInfo {
-        THEMES
-            .iter()
-            .find(|t| t.id == self)
-            .expect("every theme is listed")
-    }
-
-    pub fn base(self) -> ThemeBase {
-        self.info().base
+/// The colours of a theme. The identity (`ThemeId`, `THEMES`, the choices) is
+/// `proxyboy_logic::theme`; the palettes are painting and stay here.
+pub fn palette(id: ThemeId) -> &'static Palette {
+    match id {
+        ThemeId::Dark => &palettes::DARK,
+        ThemeId::Light => &palettes::LIGHT,
+        ThemeId::Dim => &palettes::DIM,
+        ThemeId::Contrast => &palettes::CONTRAST,
+        ThemeId::Paper => &palettes::PAPER,
+        ThemeId::Tide => &palettes::TIDE,
     }
 }
 
@@ -174,7 +95,7 @@ pub fn system_appearance_changed(appearance: WindowAppearance, cx: &mut App) {
 }
 
 fn paint(choice: ThemeChoice, id: ThemeId, cx: &mut App) {
-    let tokens = Tokens::from(id.info().palette);
+    let tokens = Tokens::from(palette(id));
     sync_component_theme(&tokens, id.base(), cx);
     // The code editors' syntax colours and gutter (codeTheme.ts).
     let highlight = code::highlight_theme(id);
@@ -391,7 +312,7 @@ mod tests {
     #[test]
     fn component_colors_keep_lime_for_proxyboy_acting() {
         for info in &THEMES {
-            let t = Tokens::from(info.palette);
+            let t = Tokens::from(palette(info.id));
             let mut c = ThemeColor::default();
             map_colors(&mut c, &t);
             for (name, color) in [

@@ -15,15 +15,15 @@ use std::time::Duration;
 
 use gpui::{App, BorrowAppContext as _, Context, EventEmitter, SharedString, Task};
 
-use crate::logic::filters::{
-    FilterState, ProtocolFilter, Scope, StatusFilter, TextField, TextFilter, TextOp, TypeFilter,
-    EMPTY_SCOPE,
-};
-use crate::logic::pins::PinnedSort;
 use crate::prefs::{read_stored, write_stored};
 use crate::theme::{self, choice, AppTheme, ThemeBase, ThemeChoice, ThemeId};
 use proxyboy_core::rules::{MockRule, RedirectRule, ScriptRule};
 use proxyboy_core::TraceLevel;
+use proxyboy_logic::filters::{
+    FilterState, ProtocolFilter, Scope, StatusFilter, TextField, TextFilter, TextOp, TypeFilter,
+    EMPTY_SCOPE,
+};
+use proxyboy_logic::pins::PinnedSort;
 
 /// The one modal left: every tool is a view.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

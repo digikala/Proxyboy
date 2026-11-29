@@ -5,10 +5,10 @@
 use proxyboy_core::rules::{ExposedPort, MockRule, RedirectRule, ScriptRule};
 
 use super::RuleToolSpec;
-use crate::logic::drafts::{new_exposed_port, new_mock_rule, new_redirect_rule, new_script_rule};
-use crate::logic::expose_parts::free_port;
-use crate::logic::format::new_id;
 use crate::model::ui::{RuleToolView, ToolDraft};
+use proxyboy_logic::drafts::{new_exposed_port, new_mock_rule, new_redirect_rule, new_script_rule};
+use proxyboy_logic::expose_parts::free_port;
+use proxyboy_logic::format::new_id;
 
 pub const MOCK: RuleToolSpec<MockRule> = RuleToolSpec {
     tool: RuleToolView::Mock,

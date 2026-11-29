@@ -21,11 +21,11 @@ use super::stats::RuleStats;
 use super::unsaved_bar::Choice;
 use super::{RuleBase, RuleToolSpec};
 use crate::commands::Stores;
-use crate::logic::format::new_id;
-use crate::logic::tools::has_name;
 use crate::model::app::AppModel;
 use crate::model::ui::{ToolDraft, ToolRequest, Ui};
 use proxyboy_core::Rules;
+use proxyboy_logic::format::new_id;
+use proxyboy_logic::tools::has_name;
 
 /// What a tool's screen hears from its editor.
 // The tools of WP14–17 read the fields; the stand-ins do not.
@@ -742,7 +742,7 @@ pub(crate) mod tests {
     use proxyboy_core::Rules;
 
     pub(crate) fn redirect(id: &str, url: &str) -> RedirectRule {
-        let mut rule = crate::logic::drafts::new_redirect_rule(id.into());
+        let mut rule = proxyboy_logic::drafts::new_redirect_rule(id.into());
         rule.matcher.url = url.into();
         rule.to_host = "localhost".into();
         rule

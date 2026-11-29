@@ -43,6 +43,9 @@ gpui-kit-assets = { workspace = true }
 # styled `Dialog` paints its own shadow over ours and ignores presses near the top.
 gpui-base = { workspace = true }
 
+# The pure logic the views call: command grammar, filters, format, mock traffic.
+proxyboy-logic = { workspace = true }
+
 # The flow type the suggestions read.
 proxyboy-core = { workspace = true }
 
@@ -51,9 +54,6 @@ serde_json = { workspace = true, features = ["preserve_order"] }
 
 # WP4 logic (filters, format, prefs)
 proxyboy-host = { workspace = true }
-
-# WP4 logic (filters, format, prefs)
-regex = { workspace = true }
 
 # WP4 logic (filters, format, prefs)
 url = "2"

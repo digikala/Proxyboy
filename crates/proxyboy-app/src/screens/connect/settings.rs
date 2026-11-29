@@ -10,7 +10,6 @@ use proxyboy_host::update::UpdateCheck;
 use super::parts::{bounds_probe, error_line, rich, BoundsCell};
 use super::{columns, ConnectScreen};
 use crate::assets;
-use crate::logic::platform::THIS_MACHINE;
 use crate::model::ui::Dialog;
 use crate::theme::Tokens;
 use crate::widgets::button::{button, ButtonVariant};
@@ -22,6 +21,7 @@ use crate::widgets::reveal::reveal;
 use crate::widgets::select::select;
 use crate::widgets::text_input::text_input;
 use crate::widgets::tooltip::tooltip;
+use proxyboy_logic::platform::THIS_MACHINE;
 
 /// The answer of "Check now".
 #[derive(Clone, Debug, Default)]
