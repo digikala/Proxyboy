@@ -293,7 +293,7 @@ async fn a_mock_is_saved_applied_and_cleaned_up() {
     let MockTarget::File { path, managed: true } = &applied.mocks[0].target else { panic!("{:?}", applied.mocks[0].target) };
     assert!(path.ends_with(&format!("{id}.json")));
     assert_eq!(std::fs::read_to_string(path).unwrap(), "{\"users\":[]}");
-    assert_eq!(crate::state::load_rules(&harness.core.data_dir), applied);
+    assert_eq!(crate::files::load_rules(&harness.core.data_dir), applied);
     assert_eq!(harness.rule_changes(), 1);
 
     // Replacing it with an HTTP message moves the file to the matching extension.
@@ -360,7 +360,7 @@ async fn the_other_rule_kinds_are_created_switched_and_deleted() {
     harness.ok("delete_rule", json!({ "kind": "script", "id": script_id })).await;
     assert!(harness.fails("delete_rule", json!({ "kind": "script", "id": script_id })).await.contains(&script_id));
     assert!(harness.core.engine.rules().await.scripts.is_empty());
-    assert_eq!(crate::state::load_rules(&harness.core.data_dir), harness.core.engine.rules().await);
+    assert_eq!(crate::files::load_rules(&harness.core.data_dir), harness.core.engine.rules().await);
 }
 
 #[tokio::test]

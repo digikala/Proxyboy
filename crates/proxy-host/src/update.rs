@@ -459,5 +459,14 @@ async fn claim_free_name(dir: &Path, file_name: &str) -> Result<PathBuf, String>
     Err(format!("{} already holds too many copies of {file_name}", dir.display()))
 }
 
+/// Shows a downloaded zip in Finder.
+pub async fn reveal_downloaded_update(path: &str) -> Result<(), String> {
+    let path = Path::new(path);
+    if !path.is_absolute() || !path.is_file() {
+        return Err(format!("{} is no longer there", path.display()));
+    }
+    crate::system::reveal(path).await
+}
+
 #[cfg(test)]
 mod tests;

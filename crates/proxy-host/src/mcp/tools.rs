@@ -5,7 +5,7 @@
 
 use super::view::{self, FlowFilter, TraceLineFilter, RuleKind};
 use super::{Change, Notify};
-use crate::state::Core;
+use crate::core::Core;
 use proxy_core::flow::{FlowEvent, FlowState, FlowSummary};
 use proxy_core::rules::matcher::{CompiledMatcher, Matcher};
 use proxy_core::rules::{MockRule, MockTarget, RedirectRule, ExposedPort, ScriptRule};
@@ -339,7 +339,7 @@ impl ProxyboyTools {
     }
 
     /// Saves the edited rules and tells the window.
-    async fn commit(&self, edit: crate::state::RulesEdit<'_>) -> Result<crate::state::ProxyStatus, String> {
+    async fn commit(&self, edit: crate::core::RulesEdit<'_>) -> Result<crate::core::ProxyStatus, String> {
         let (rules, status) = edit.commit().await?;
         (self.notify)(Change::Rules { rules, status: status.clone() });
         Ok(status)
