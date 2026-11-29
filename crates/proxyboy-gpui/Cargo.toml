@@ -1,0 +1,24 @@
+[package]
+name = "proxyboy-gpui"
+version = "1.1.1"
+edition = "2021"
+description = "Proxyboy as a native GPUI app"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "proxyboy-gpui"
+path = "src/main.rs"
+
+# Versions: see .claude/gpui-port/ARCHITECTURE.md, "Versions". gpui-component 0.11 is
+# built on gpui-pre (weekly snapshots of Zed's gpui on crates.io), not on gpui 0.2; the
+# three gpui-pre crates and gpui-component move together and are pinned exactly.
+[dependencies]
+gpui = { package = "gpui-pre", version = "=0.3.14" }
+# runtime_shaders: the Metal shaders compile when the app starts, so building needs no
+# full Xcode (`xcrun metal`), only the Command Line Tools.
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14", features = ["font-kit", "runtime_shaders"] }
+gpui-component = "=0.11.0"
+# gpui-component's icons (IconName), served through assets::Assets. gpui-component
+# depends on it but does not re-export the asset source.
+gpui-kit-assets = "=0.11.0"
