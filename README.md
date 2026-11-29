@@ -17,8 +17,6 @@ It is one native window, built in Rust and drawn with [GPUI](https://www.gpui.rs
 
 The change log and the user guide are on the website: <https://hexboy.github.io/Proxyboy-website/>.
 
-> This is the native rewrite of Proxyboy. If you used the earlier app, a few things changed: see [The native rewrite](#the-native-rewrite).
-
 ## Contents
 
 - [What it does](#what-it-does)
@@ -545,17 +543,9 @@ What to know:
 - The ⌥ keys (⌥S, ⌥R, ⌥W, ⌥D) go by the letter the keyboard layout gives a key, not by the key's place on the keyboard. On Dvorak or AZERTY, press the key that types the letter.
 - Dates in tooltips and in the change log are written in English, whatever the system's language.
 
-### The native rewrite
-
-Proxyboy used to be a Tauri shell around a React UI. It is now one native Rust program with a GPUI window, on the same proxy engine. For people who used the old app, three things changed:
-
-- Windows builds are paused (see [Windows](#windows)). [1.1.1](https://github.com/digikala/Proxyboy/releases/tag/v1.1.1) is the last release with a Windows installer.
-- What versions before the native app remembered about the window (the theme, pinned hosts, column and pane sizes) is not carried over.
-- Rules, settings, the certificate and paired devices are in the same data folder as before and stay.
-
 ## Windows
 
-Windows is paused. Since the move to the native UI the app has not been built or tested on Windows. The last release with a Windows installer is [1.1.1](https://github.com/digikala/Proxyboy/releases/tag/v1.1.1) (`Proxyboy-1.1.1-windows-x64-setup.exe`); it stays on the release page and is not updated.
+Windows is paused. The current app has not been built or tested on Windows. The last release with a Windows installer is [1.1.1](https://github.com/digikala/Proxyboy/releases/tag/v1.1.1) (`Proxyboy-1.1.1-windows-x64-setup.exe`); it stays on the release page and is not updated.
 
 What is missing:
 
