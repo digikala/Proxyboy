@@ -249,7 +249,7 @@ fn on_event(app: &AppHandle, event: MenuEvent) {
 
 fn open_link(url: &'static str) {
     tauri::async_runtime::spawn(async move {
-        if let Err(err) = crate::system::open_url(url).await {
+        if let Err(err) = proxy_host::system::open_url(url).await {
             eprintln!("could not open {url}: {err}");
         }
     });

@@ -10,7 +10,7 @@ mod view;
 #[cfg(test)]
 mod tests;
 
-use crate::state::{Core, ProxyStatus};
+use crate::core::{Core, ProxyStatus};
 use bytes::Bytes;
 use http_body_util::combinators::BoxBody;
 use http_body_util::{BodyExt, Full};
@@ -76,6 +76,8 @@ pub struct McpStatus {
 }
 
 /// Something an agent changed that the window has to pick up.
+// Sent once per change made by an agent, so the size of the rules variant does not matter.
+#[allow(clippy::large_enum_variant)]
 #[derive(Clone, Debug)]
 pub enum Change {
     Rules { rules: Rules, status: ProxyStatus },

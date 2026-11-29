@@ -209,12 +209,16 @@ crates/proxy-core/   Engine: no UI dependency
   src/devices.rs       pairing code and paired devices
   src/ca.rs            root certificate
   tests/engine.rs      end-to-end tests
-src-tauri/           Desktop shell
-  src/commands.rs      commands called by the UI
-  src/state.rs         the engine and its saved files, shared by the UI and the MCP endpoint
+crates/proxy-host/   Shell logic with no UI, shared by the desktop shells
+  src/core.rs          the engine and what the UI asks of it, shared by the UI and the MCP endpoint
+  src/files.rs         the saved files in the data folder
+  src/stream.rs        flow events batched for the UI
   src/mcp/             MCP endpoint for AI agents: server, tools, tests
   src/update.rs        update check and download
   src/system/          macOS proxy and keychain, adb, simctl
+src-tauri/           Desktop shell
+  src/commands.rs      commands called by the UI
+  src/state.rs         what the shell keeps between commands
 src/                 React UI
   lib/backend.ts       host interface (Tauri implementation + browser mock)
   lib/types.ts         data contract shared with the Rust side

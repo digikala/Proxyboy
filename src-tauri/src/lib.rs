@@ -1,20 +1,18 @@
 //! The Proxyboy desktop shell: hosts the proxy engine and exposes it to the web UI.
 
 mod commands;
-mod mcp;
 mod menu;
 mod state;
-mod stream;
-mod system;
-mod update;
 
-use mcp::{Change, McpServer, Notify};
 use proxy_core::Engine;
-use state::{AppState, Core};
+use proxy_host::files;
+use proxy_host::mcp::{Change, McpServer, Notify};
+use proxy_host::system::system_proxy;
+use proxy_host::Core;
+use state::AppState;
 use std::collections::HashMap;
 use std::sync::atomic::AtomicU64;
 use std::sync::{Arc, Mutex};
-use system::system_proxy;
 use tauri::{Emitter, Manager, RunEvent};
 
 /// Events telling the window about changes an agent made. The names and payloads mirror
@@ -34,27 +32,32 @@ pub fn run() {
             std::fs::create_dir_all(&data_dir)?;
 
             // If the last run ended without cleanup, the machine still points at a dead proxy.
-            let backup = state::system_proxy_backup(&data_dir);
+            let backup = files::system_proxy_backup(&data_dir);
             if system_proxy::is_enabled(&backup) {
                 if let Err(err) = system_proxy::disable(&backup) {
                     eprintln!("could not restore the system proxy settings: {err}");
                 }
             }
 
-            let engine = Engine::new(&data_dir, state::load_settings(&data_dir), state::load_rules(&data_dir))?;
+            let engine = Engine::new(&data_dir, files::load_settings(&data_dir), files::load_rules(&data_dir))?;
             // Before any port opens, so a paired device is never turned away at startup.
-            engine.devices().restore(state::load_devices(&data_dir));
+            engine.devices().restore(files::load_devices(&data_dir));
             // Listeners are tasks on the async runtime, so start from inside it. A busy
             // port is not fatal: the window opens and shows the error.
             tauri::async_runtime::block_on(engine.start());
 
             let core = Core::new(engine, data_dir);
             let window = app.handle().clone();
-            core.keep_devices_saved(move |devices| {
-                if let Err(err) = window.emit(DEVICES_CHANGED, devices) {
-                    eprintln!("could not tell the window about a paired device: {err}");
-                }
-            });
+            // proxy_host spawns its tasks with tokio, so the watch starts inside Tauri's runtime.
+            let runtime = tauri::async_runtime::handle();
+            {
+                let _inside_runtime = runtime.inner().enter();
+                core.keep_devices_saved(move |devices| {
+                    if let Err(err) = window.emit(DEVICES_CHANGED, devices) {
+                        eprintln!("could not tell the window about a paired device: {err}");
+                    }
+                });
+            }
             // The window only learns about its own changes from the commands it calls;
             // what an agent changes has to be pushed to it.
             let window = app.handle().clone();
@@ -69,7 +72,7 @@ pub fn run() {
             });
             let mcp = Arc::new(McpServer::new(core.clone(), notify));
             // Like the proxy's port, a busy one is shown in Settings instead of being fatal.
-            tauri::async_runtime::block_on(mcp.apply(state::load_mcp_prefs(&core.data_dir)));
+            tauri::async_runtime::block_on(mcp.apply(files::load_mcp_prefs(&core.data_dir)));
 
             app.manage(AppState { core, mcp, subscriptions: Mutex::new(HashMap::new()), next_subscription: AtomicU64::new(1) });
             menu::install(app)?;

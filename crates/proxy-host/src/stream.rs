@@ -1,8 +1,18 @@
 //! Batches flow events for the UI: many small updates become a few messages.
 
 use proxy_core::flow::{FlowEvent, FlowSummary};
+use proxy_core::store::FlowStore;
 use proxy_core::TraceLine;
 use std::collections::HashMap;
+use std::time::Duration;
+
+/// How long flow events are collected before being sent to the UI as one message.
+pub const BATCH_WINDOW: Duration = Duration::from_millis(50);
+
+/// Everything captured so far, as the events that rebuild it in an empty list.
+pub fn replay(store: &FlowStore) -> Vec<FlowEvent> {
+    vec![FlowEvent::Cleared, FlowEvent::Upsert { flows: store.snapshot() }, FlowEvent::TraceLines { lines: store.trace_lines() }]
+}
 
 /// Collects events and merges runs of upserts, keeping only the newest state per flow.
 /// Runs of trace lines are joined into one event. The order of both relative to removals

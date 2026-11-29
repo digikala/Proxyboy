@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/proxy-core", "src-tauri"]
+members = ["crates/proxy-core", "crates/proxy-host", "src-tauri"]
 resolver = "2"
 
 [profile.release]
