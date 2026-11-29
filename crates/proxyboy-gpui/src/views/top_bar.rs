@@ -25,6 +25,7 @@ use crate::logic::platform::{keys, IS_WINDOWS, THIS_MACHINE, THIS_MACHINE_TITLE}
 use crate::logic::tools::{rule_of, rule_summary, RuleTool};
 use crate::model::app::AppModel;
 use crate::model::ui::{PairRequest, RuleToolView, ToolTarget, Ui, View};
+use crate::screens::diff::model::{summary as diff_summary, Compare};
 use crate::theme::{ActiveTokens as _, Tokens};
 use crate::views::context_menu::{ContextMenu, MenuEntry, MenuItem};
 use crate::widgets::kbd::kbd;
@@ -38,8 +39,8 @@ pub const TOP_BAR_HEIGHT: Pixels = px(49.);
 const TRAFFIC_LIGHTS_WIDTH: Pixels = px(84.);
 
 /// What is open, in a line, for the command field of a view other than capture
-/// (`useSummary`).
-fn summary(view: View, ui: &Ui, app: &AppModel) -> String {
+/// (`useSummary`). `compare` is Diff's store, when it has been made.
+fn summary(view: View, ui: &Ui, app: &AppModel, compare: Option<&Compare>) -> String {
     match view {
         View::Rule(tool) => {
             let rules = app.rules.as_ref();
@@ -63,9 +64,11 @@ fn summary(view: View, ui: &Ui, app: &AppModel) -> String {
                 n => format!("{n} {noun}s"),
             }
         }
-        // "Response #12 · GET https://…" for a side loaded from a flow comes from the
-        // compare store (WP18); until then neither side names a flow.
-        View::Diff => "two JSON bodies".to_string(),
+        // A side loaded from a flow says so as "Response #12 · GET https://…".
+        View::Diff => compare.map_or_else(
+            || diff_summary("", ""),
+            |compare| diff_summary(&compare.left.source, &compare.right.source),
+        ),
         View::Connect => if IS_WINDOWS {
             "pc · android · ios · agents"
         } else {
@@ -263,8 +266,11 @@ pub struct TopBar {
 
 impl TopBar {
     pub fn new(ui: Entity<Ui>, app: Entity<AppModel>, cx: &mut Context<Self>) -> Self {
+        let compare = Compare::global(cx);
         let _subscriptions = vec![
             cx.observe(&ui, |_, _, cx| cx.notify()),
+            // Diff's sides name the flows they came from.
+            cx.observe(&compare, |_, _, cx| cx.notify()),
             cx.observe(&app, |this: &mut Self, _, cx| {
                 if let Some((menu, _)) = &this.menu {
                     if let Some(items) = this.network_items(cx) {
@@ -543,7 +549,9 @@ impl Render for TopBar {
         let view = ui.view;
         let sources_visible = ui.sources_visible;
         let command_open = ui.command_open;
-        let summary = summary(view, ui, self.app.read(cx));
+        let compare = Compare::global(cx);
+        let ui = self.ui.read(cx);
+        let summary = summary(view, ui, self.app.read(cx), Some(compare.read(cx)));
         let capturing = self
             .app
             .read(cx)
@@ -783,7 +791,7 @@ mod tests {
         let ui = cx.new(Ui::new);
         let app = cx.new(|_| AppModel::default());
         let line = |view: View, cx: &mut TestAppContext| {
-            cx.read(|cx| summary(view, ui.read(cx), app.read(cx)))
+            cx.read(|cx| summary(view, ui.read(cx), app.read(cx), None))
         };
         assert_eq!(line(View::Rule(RuleToolView::Mock), cx), "no mock yet");
         assert_eq!(
