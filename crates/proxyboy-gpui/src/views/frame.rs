@@ -19,10 +19,15 @@ use crate::assets;
 use crate::bridge;
 use crate::menu::{self, MenuBar};
 use crate::model::app::{AppEvent, AppModel};
+use crate::model::devices::Devices;
 use crate::model::flows::Flows;
 use crate::model::ui::{ConnectPart, DetailLayout, Ui, View};
 use crate::theme::{self, ActiveTokens, Tokens};
+use crate::views::find_row::FindRow;
 use crate::views::flow_table::FlowTable;
+use crate::views::inspector::Inspector;
+use crate::views::live_rules::live_rules_strip;
+use crate::views::sources::Sources;
 use crate::views::status_bar::{hint, status_bar, Hint};
 use crate::views::top_bar::TopBar;
 use crate::widgets::splitter::{splitter, Direction, Fixed, SplitterOptions, SplitterState};
@@ -42,6 +47,9 @@ pub struct Frame {
     ui: Entity<Ui>,
     top_bar: Entity<TopBar>,
     flow_table: Entity<FlowTable>,
+    sources_view: Entity<Sources>,
+    find_row: Entity<FindRow>,
+    devices: Entity<Devices>,
     /// App.tsx's splitters: the sources column, and the inspector beside or below the
     /// table (one per layout, as the TSX keys the Splitter by the layout).
     sources: Entity<SplitterState>,
@@ -56,6 +64,7 @@ impl Frame {
         app: Entity<AppModel>,
         flows: Entity<Flows>,
         ui: Entity<Ui>,
+        devices: Entity<Devices>,
         menu_bar: Entity<MenuBar>,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -109,10 +118,26 @@ impl Frame {
         );
         let focus = cx.focus_handle();
         window.focus(&focus, cx);
+        let find_row = {
+            let (ui, flows, focus) = (ui.clone(), flows.clone(), focus.clone());
+            cx.new(|cx| FindRow::new(ui, flows, focus, window, cx))
+        };
         Self {
+            find_row,
             focus,
             top_bar: cx.new(|cx| TopBar::new(ui.clone(), app.clone(), cx)),
             flow_table: cx.new(|cx| FlowTable::new(app.clone(), flows.clone(), ui.clone(), cx)),
+            sources_view: cx.new(|cx| {
+                Sources::new(
+                    app.clone(),
+                    flows.clone(),
+                    ui.clone(),
+                    devices.clone(),
+                    window,
+                    cx,
+                )
+            }),
+            devices,
             app,
             flows,
             ui,
@@ -188,10 +213,12 @@ impl Frame {
             self.ui.update(cx, |ui, cx| ui.set_command_open(false, cx));
             return;
         }
+        // A select counts as typing too (App.tsx `isTyping`): gpui-component's keeps the
+        // focus on its trigger after a choice, and a closed one passes Escape on.
         let typing = window
             .context_stack()
             .iter()
-            .any(|context| context.contains("Input"));
+            .any(|context| context.contains("Input") || context.contains("Select"));
         if typing {
             // First out of the field; the next Escape leaves the view.
             window.focus(&self.focus, cx);
@@ -249,7 +276,24 @@ impl Frame {
     }
 
     /// `Capture` of App.tsx: what is live, the sources, the flows and the one selected.
-    fn capture(&self, t: &Tokens, cx: &Context<Self>) -> impl IntoElement {
+    fn capture(&self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let inspector = {
+            let ui = self.ui.read(cx);
+            (ui.detail_layout != DetailLayout::Hidden && !ui.detail_closed)
+                .then_some(ui.detail_layout)
+        }
+        .map(|layout| {
+            Inspector::view(
+                &self.app,
+                &self.flows,
+                &self.ui,
+                &self.devices,
+                &self.focus,
+                layout,
+                window,
+                cx,
+            )
+        });
         let ui = self.ui.read(cx);
         let flows = self.flows.read(cx);
         let total = flows.order.len();
@@ -285,23 +329,19 @@ impl Frame {
                 // position and sort.
                 splitter(state)
                     .first(Some(table))
-                    .second(
-                        (!ui.detail_closed)
-                            .then(|| region("inspector", t.faint).size_full().bg(t.panel)),
-                    )
+                    .second(inspector)
                     .into_any_element()
             }
         };
-        let sources = ui
-            .sources_visible
-            .then(|| region("sources", t.faint).size_full().bg(t.sidebar));
+        let sources = ui.sources_visible.then(|| self.sources_view.clone());
 
         div()
             .flex()
             .flex_col()
             .flex_1()
             .min_h_0()
-            .child(live_rules(t))
+            .child(live_rules_strip(&self.app, &self.ui))
+            .child(self.find_row.clone())
             .child(
                 div()
                     .flex()
@@ -359,10 +399,6 @@ fn plural(count: usize, one: &str) -> String {
     format!("{count} {one}{}", plural_s(count))
 }
 
-fn region(name: &'static str, color: gpui::Hsla) -> gpui::Div {
-    region_named(name.into(), color)
-}
-
 fn region_named(name: SharedString, color: gpui::Hsla) -> gpui::Div {
     div()
         .flex()
@@ -374,25 +410,6 @@ fn region_named(name: SharedString, color: gpui::Hsla) -> gpui::Div {
         .text_size(px(11.))
         .text_color(color)
         .child(name)
-}
-
-/// LiveRules.tsx with nothing on: the strip is drawn on every render of Capture, so the
-/// columns start below it. The chips and the skipped-hosts button are WP11.
-fn live_rules(t: &Tokens) -> impl IntoElement {
-    div()
-        .flex()
-        .flex_none()
-        .flex_wrap()
-        .items_center()
-        .gap(px(8.))
-        .border_b_1()
-        .border_color(t.line)
-        .px(px(14.))
-        .py(px(6.))
-        .font_family(assets::MONO)
-        .text_size(px(11.))
-        .child(crate::widgets::caption::caption("LIVE RULES"))
-        .child(div().text_color(t.faint).child("no rules on"))
 }
 
 impl Render for Frame {
@@ -439,7 +456,7 @@ impl Render for Frame {
             .line_height(gpui::relative(1.35))
             .child(self.top_bar.clone())
             .map(|this| match view {
-                View::Capture => this.child(self.capture(&t, cx)),
+                View::Capture => this.child(self.capture(window, cx)),
                 View::Diff => this.child(crate::screens::diff::DiffScreen::view(
                     &self.ui,
                     &self.app,

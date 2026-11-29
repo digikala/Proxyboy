@@ -5,6 +5,11 @@
 //! muted, strings in the text colour, numbers, booleans, null and keywords in wire,
 //! comments faint.
 
+use std::sync::Arc;
+
+use gpui_component::highlighter::HighlightTheme;
+use serde_json::{json, Map, Value};
+
 use super::{palettes::Palette, ThemeBase, ThemeId};
 
 /// The tokens the editor draws from.
@@ -151,6 +156,70 @@ pub fn code_colors(theme: ThemeId) -> CodeColors {
     }
 }
 
+/// The capture names of gpui-component's tree-sitter queries (JSON, HTML, JavaScript)
+/// and tree-sitter-xml's, by the CodeMirror tag they stand for. One theme serves every
+/// language, so JSON's own rules (every property name a key, brackets and commas muted)
+/// hold in the others too.
+const CAPTURES: [(&str, Option<SyntaxTag>); 20] = [
+    ("comment", Some(SyntaxTag::Comment)),
+    ("comment.doc", Some(SyntaxTag::Comment)),
+    ("string", Some(SyntaxTag::String)),
+    ("string.special", Some(SyntaxTag::SpecialString)),
+    ("string.special.symbol", Some(SyntaxTag::SpecialString)),
+    ("string.escape", Some(SyntaxTag::Escape)),
+    ("string.regex", Some(SyntaxTag::Regexp)),
+    ("number", Some(SyntaxTag::Number)),
+    ("boolean", Some(SyntaxTag::Bool)),
+    // `null` is `constant.builtin`, which falls back to this.
+    ("constant", Some(SyntaxTag::Null)),
+    ("keyword", Some(SyntaxTag::Keyword)),
+    ("variable.special", Some(SyntaxTag::SelfValue)),
+    ("tag", Some(SyntaxTag::TagName)),
+    ("tag.doctype", Some(SyntaxTag::DocumentMeta)),
+    ("preproc", Some(SyntaxTag::ProcessingInstruction)),
+    ("attribute", Some(SyntaxTag::AttributeName)),
+    ("property", Some(SyntaxTag::PropertyName)),
+    // JSON's brackets and commas are plain `punctuation`; HTML's `<` and `>` are
+    // brackets.
+    ("punctuation", Some(SyntaxTag::Separator)),
+    ("punctuation.bracket", Some(SyntaxTag::AngleBracket)),
+    // Unstyled; without a rule of its own it would fall back to `punctuation`.
+    ("punctuation.delimiter", None),
+];
+
+fn hex(colour: u32) -> Value {
+    Value::String(format!("#{colour:08x}"))
+}
+
+/// The component theme's highlight theme for `theme`: the syntax colours of
+/// `syntax_token` by capture name, and the gutter and active line of `code_colors`.
+pub fn highlight_theme(theme: ThemeId) -> Arc<HighlightTheme> {
+    let p = theme.info().palette;
+    let c = code_colors(theme);
+    let mut syntax = Map::new();
+    for (name, tag) in CAPTURES {
+        let colour = tag
+            .and_then(|tag| syntax_token(tag, true))
+            .map_or(c.text, |token| token.colour(p));
+        syntax.insert(name.to_string(), json!({ "color": hex(colour) }));
+    }
+    let theme = json!({
+        "name": "Proxyboy",
+        "style": {
+            // `.cm-gutters` and the editor are transparent: the view takes the colour of
+            // what it sits on.
+            "editor.background": hex(c.background),
+            "editor.gutter.background": hex(c.background),
+            "editor.foreground": hex(c.text),
+            "editor.active_line.background": hex(c.active_line_focused),
+            "editor.line_number": hex(c.gutter_text),
+            "editor.active_line_number": hex(c.active_gutter_text_focused),
+            "syntax": syntax,
+        },
+    });
+    Arc::new(serde_json::from_value(theme).expect("a valid highlight theme"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -194,6 +263,22 @@ mod tests {
         }
         // The general rules still apply in JSON.
         assert_eq!(syntax_token(SyntaxTag::Number, true), Some(CodeToken::Wire));
+    }
+
+    #[test]
+    fn the_highlight_theme_colours_captures_as_the_json_tree() {
+        use gpui::Hsla;
+        for info in &THEMES {
+            let theme = highlight_theme(info.id);
+            let colour = |name: &str| theme.style(name).and_then(|s| s.color);
+            let token = |v: u32| Some(Hsla::from(gpui::rgba(v)));
+            assert_eq!(colour("property"), token(info.palette.muted));
+            assert_eq!(colour("string"), token(info.palette.fg));
+            assert_eq!(colour("number"), token(info.palette.wire));
+            assert_eq!(colour("constant.builtin"), token(info.palette.wire));
+            assert_eq!(colour("comment"), token(info.palette.faint));
+            assert_eq!(colour("punctuation"), token(info.palette.muted));
+        }
     }
 
     #[test]

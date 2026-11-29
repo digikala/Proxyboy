@@ -18,7 +18,15 @@ gpui = { package = "gpui-pre", version = "=0.3.14" }
 # runtime_shaders: the Metal shaders compile when the app starts, so building needs no
 # full Xcode (`xcrun metal`), only the Command Line Tools.
 gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14", features = ["font-kit", "runtime_shaders"] }
-gpui-component = "=0.11.0"
+# tree-sitter: the code views highlight JSON, HTML and JavaScript as CodeMirror did
+# (ARCHITECTURE.md §9); XML is registered from tree-sitter-xml below. It costs about 3 s
+# of a clean build (WP10).
+gpui-component = { version = "=0.11.0", features = ["tree-sitter", "tree-sitter-html", "tree-sitter-javascript"] }
+# The XML grammar gpui-component does not bundle, registered by views::code_view.
+tree-sitter-xml = "0.7"
+# JSON again, registered with its keys ahead of its strings: the first capture of a node
+# wins, and gpui-component's query names every string, keys included, a string.
+tree-sitter-json = "0.24"
 # gpui-component's icons (IconName), served through assets::Assets. gpui-component
 # depends on it but does not re-export the asset source.
 gpui-kit-assets = "=0.11.0"

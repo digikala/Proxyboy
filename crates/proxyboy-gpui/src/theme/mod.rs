@@ -176,6 +176,9 @@ pub fn system_appearance_changed(appearance: WindowAppearance, cx: &mut App) {
 fn paint(choice: ThemeChoice, id: ThemeId, cx: &mut App) {
     let tokens = Tokens::from(id.info().palette);
     sync_component_theme(&tokens, id.base(), cx);
+    // The code editors' syntax colours and gutter (codeTheme.ts).
+    let highlight = code::highlight_theme(id);
+    Theme::update(cx, |theme| theme.highlight_theme = highlight);
     cx.set_global(AppTheme { choice, id, tokens });
     cx.refresh_windows();
 }
