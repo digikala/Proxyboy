@@ -123,6 +123,7 @@ pub fn bindings(cx: &App) -> Vec<KeyBinding> {
         ]);
     }
     bindings.extend(crate::views::flow_table::bindings(cx));
+    bindings.extend(crate::views::code_view::bindings(cx));
     bindings
 }
 

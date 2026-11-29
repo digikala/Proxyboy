@@ -75,10 +75,16 @@ fn main() {
             let ui = cx.new(Ui::new);
             model::update::UpdateModel::init(cx);
             let menu_bar = menu::MenuBar::start(ui.clone(), app.clone(), cx);
-            connect(app.clone(), flows.clone(), devices, external_changes, cx);
+            connect(
+                app.clone(),
+                flows.clone(),
+                devices.clone(),
+                external_changes,
+                cx,
+            );
 
             cx.open_window(window_options(cx), |window, cx| {
-                let frame = cx.new(|cx| Frame::new(app, flows, ui, menu_bar, window, cx));
+                let frame = cx.new(|cx| Frame::new(app, flows, ui, devices, menu_bar, window, cx));
                 cx.new(|cx| gpui_component::Root::new(frame, window, cx))
             })
             .expect("could not open the window");

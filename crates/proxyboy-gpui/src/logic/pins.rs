@@ -36,11 +36,38 @@ impl PinnedSort {
     }
 }
 
-/// `a.localeCompare(b)` for host names: case-insensitive first, lower case before upper
-/// on a tie. ICU's collation also folds accents; hosts are ASCII.
-fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
-    a.to_lowercase()
-        .cmp(&b.to_lowercase())
+/// ASCII punctuation and symbols in the order of ICU's root collation (CLDR), which
+/// puts them all before digits and letters.
+const ROOT_PUNCTUATION: &str = "_-,;:!?.'\"()[]{}@*/\\&#%`^+<=>|~$";
+
+/// The primary weight of a character under ICU's root collation, for the characters
+/// host and app names hold: whitespace, then punctuation in `ROOT_PUNCTUATION` order,
+/// then digits, then letters case-insensitively; anything else after, by code point.
+fn primary_weight(ch: char) -> (u8, u32) {
+    if ch.is_whitespace() {
+        return (0, ch as u32);
+    }
+    if let Some(at) = ROOT_PUNCTUATION.find(ch) {
+        return (1, at as u32);
+    }
+    if ch.is_ascii_digit() {
+        return (2, ch as u32);
+    }
+    let lower = ch.to_lowercase().next().unwrap_or(ch);
+    if lower.is_ascii_lowercase() {
+        return (3, lower as u32);
+    }
+    (4, lower as u32)
+}
+
+/// `a.localeCompare(b)` for host and app names: ICU's root collation, which compares
+/// the characters' primary weights first (punctuation, then digits, then letters, case
+/// ignored) and puts lower case before upper on a tie. ICU's collation also folds
+/// accents; hosts are ASCII.
+pub fn locale_compare(a: &str, b: &str) -> std::cmp::Ordering {
+    a.chars()
+        .map(primary_weight)
+        .cmp(b.chars().map(primary_weight))
         .then_with(|| b.cmp(a))
 }
 
@@ -118,6 +145,19 @@ mod tests {
 
     fn counts(items: &[(&str, usize)]) -> HashMap<String, usize> {
         items.iter().map(|(h, n)| (h.to_string(), *n)).collect()
+    }
+
+    #[test]
+    fn names_compare_as_locale_compare_does() {
+        let mut hosts = vec!["api.test.com", "api.test:8443"];
+        hosts.sort_by(|a, b| locale_compare(a, b));
+        assert_eq!(hosts, ["api.test:8443", "api.test.com"]);
+        let mut hosts = vec!["a1.test", "a-b.test", "a_b.test"];
+        hosts.sort_by(|a, b| locale_compare(a, b));
+        assert_eq!(hosts, ["a_b.test", "a-b.test", "a1.test"]);
+        let mut hosts = vec!["B.test", "a.test", "b.test"];
+        hosts.sort_by(|a, b| locale_compare(a, b));
+        assert_eq!(hosts, ["a.test", "b.test", "B.test"]);
     }
 
     #[test]
