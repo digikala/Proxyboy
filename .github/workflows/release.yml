@@ -133,6 +133,50 @@ jobs:
           path: ${{ matrix.files }}
           if-no-files-found: error
 
+  # The GPUI app, built beside the Tauri one until the cutover (WP24). Not part of the
+  # release: nothing here is attached to it, and a failure does not stop the publish. The
+  # zips are kept as artifacts of the run. At the cutover the build job above runs
+  # `cargo xtask bundle` (node and pnpm go), and this job is deleted. Windows is unverified.
+  gpui:
+    name: GPUI ${{ matrix.name }}
+    needs: check
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS Apple silicon app
+            id: macos-arm64
+            runner: macos-latest
+          - name: Windows x64 zip
+            id: windows-x64
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      # Full Xcode is on the macOS runner, so the Metal shaders are compiled ahead of time
+      # there (D2); with no `xcrun metal` the flag would fail the build.
+      - name: Build
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = macOS ] && xcrun --find metal > /dev/null 2>&1; then
+            cargo xtask bundle --no-runtime-shaders
+          else
+            cargo xtask bundle
+          fi
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: gpui-${{ matrix.id }}
+          path: release/*.zip
+          if-no-files-found: error
+
   publish:
     name: Publish the release
     needs: [check, build]
