@@ -1,26 +1,65 @@
 # Proxyboy
 
+The gate your app's traffic runs through.
+
+<p align="center">
+  <img src="docs/screenshots/hero.jpg" alt="Proxyboy's capture view with the flow table and a JSON answer in the inspector, in front of the Mocks and Trace screens" width="920">
+</p>
+
+[![CI](https://github.com/digikala/Proxyboy/actions/workflows/ci.yml/badge.svg)](https://github.com/digikala/Proxyboy/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/hexboy/Proxyboy)](https://github.com/hexboy/Proxyboy/releases/latest)
 [![License](https://img.shields.io/github/license/hexboy/Proxyboy)](LICENSE)
 [![Website](https://img.shields.io/website?url=https%3A%2F%2Fhexboy.github.io%2FProxyboy-website%2F&label=website)](https://hexboy.github.io/Proxyboy-website/)
 
-The gate your app's traffic runs through.
+Proxyboy is an HTTP(S) debugging proxy for macOS. It sits between your app and the network: it captures the app's API calls, answers them from local files, sends them to other servers, changes them with JavaScript, and exposes remote servers on local ports. You change the traffic, not the app or its server.
 
-An HTTP(S) debugging proxy for macOS: capture your app's API calls, answer them from local files, send them to other servers, change them with JavaScript scripts, and expose remote servers on local ports.
+It is one native window, built in Rust and drawn with [GPUI](https://www.gpui.rs) and gpui-component on top of the proxy engine. Every tool is a verb, and the verb is also its command in the command bar (⌘K), so most of the app is a few keystrokes away.
 
-Website: <https://hexboy.github.io/Proxyboy-website/>, with the change log and the user guide.
+The change log and the user guide are on the website: <https://hexboy.github.io/Proxyboy-website/>.
 
-Built in Rust: a native window drawn with [GPUI](https://www.gpui.rs) and gpui-component, on top of the proxy engine.
+> This is the native rewrite of Proxyboy. If you used the earlier app, a few things changed: see [The native rewrite](#the-native-rewrite).
 
-## Download
+## Contents
 
-**[Download the latest Proxyboy](https://github.com/hexboy/Proxyboy/releases/latest)**: on the release page, pick the file for your machine under Assets.
+- [What it does](#what-it-does)
+- [Quick start](#quick-start)
+- [How you use it](#how-you-use-it)
+  - [The command bar](#the-command-bar)
+  - [Keys](#keys)
+  - [The tools, one by one](#the-tools-one-by-one)
+- [Run and build from source](#run-and-build-from-source)
+- [Develop](#develop)
+- [Layout](#layout)
+- [Data](#data)
+- [Updates](#updates)
+- [Releasing](#releasing)
+- [Trace](#trace)
+- [Scripting](#scripting)
+- [AI agents (MCP)](#ai-agents-mcp)
+- [Exposed ports](#exposed-ports)
+- [Notes and limits](#notes-and-limits)
+- [Windows](#windows)
+- [License](#license)
+
+## What it does
+
+- **Capture and find.** Record HTTP and HTTPS traffic as flows (a request with its response), grouped by app, device and host. Read headers, query, body, cookies and auth, with JSON as a tree, and search inside every flow.
+- **Mock.** Answer matching requests from a local file or folder, before the server behaviour exists.
+- **Redirect.** Send matching requests to a different scheme, host, port, path or query.
+- **Script.** Change requests and responses with JavaScript `onRequest` / `onResponse` functions.
+- **Expose and pair.** Forward a local port to a remote host, with no certificate needed on the client, and limit it to devices that paired by scanning a QR code.
+- **Trace and diff.** See the trace lines your app sends between the calls they led to, and compare two JSON documents side by side.
+- **Delegate.** Let coding agents on this Mac read captured traffic and manage rules over MCP. Off until you switch it on.
+
+Not included yet: breakpoints, request compose/repeat, WebSocket message inspection, throttling, HAR export.
+
+## Quick start
+
+**1. Get the app.** [Download the latest Proxyboy](https://github.com/hexboy/Proxyboy/releases/latest): on the release page, pick the file for your machine under Assets.
 
 | Machine | File |
 | --- | --- |
 | Apple silicon Mac, macOS 13 or later | `Proxyboy-<version>-arm64.zip` |
-
-### macOS
 
 Unzip the file, drag **Proxyboy.app** to Applications and open it. The app is not notarized, so if macOS says it "is damaged and can't be opened", run this in Terminal and open it again:
 
@@ -28,45 +67,36 @@ Unzip the file, drag **Proxyboy.app** to Applications and open it. The app is no
 xattr -dr com.apple.quarantine /Applications/Proxyboy.app
 ```
 
-### Windows
+Or [build it from source](#run-and-build-from-source) with `cargo run -p proxyboy-app`. There is no Windows build for now: see [Windows](#windows).
 
-Windows builds are paused while the app moves to its native UI (see [Windows](#windows-1) under Run). The last release with a Windows installer is [1.1.1](https://github.com/hexboy/Proxyboy/releases/tag/v1.1.1) (`Proxyboy-1.1.1-windows-x64-setup.exe`); it stays on the release page and is not updated.
+**2. Trust the certificate.** Press ⌘K, type `connect` and press Enter. The Connect screen trusts the root certificate on this Mac and switches the macOS system proxy; it also sets up Android devices over adb and iOS simulators, and has the steps for a real iPhone or iPad. The proxy listens on port 9090 by default.
+
+**3. Capture.** Use your app. Each request with its response shows up as a flow; select one and the inspector shows what was sent and what came back.
+
+**4. Change something.** Press ⌘K again and type a verb. `mock <url>` makes a mock from the last captured answer that matches and opens it in the editor; `redirect`, `script` and `expose` work the same way. The [command table](#the-command-bar) has all of them.
 
 Once installed, the app tells you about newer versions and downloads them itself (see [Updates](#updates)).
 
-## Features
-
-Every tool is a verb, and the verb is also its command in the command bar (⌘K).
-
-- **`capture`**: record HTTP and HTTPS traffic. Each captured request with its response is a flow. The flow table has sorting, resizable columns and optional columns (client, start time, request size); the sources column groups flows by app, device and host; the inspector shows summary, headers, query, body, cookies and auth, and JSON as a tree.
-- **`find`**: the find row (⌘F; hidden until used) filters by protocol, type and status and can search inside every flow (headers and bodies, including compressed ones). Each request and response pane has its own find box (⌘F) with match count and next/previous.
-- **`mock`**: answer matching requests from a local file (plain body, or a full HTTP message with status and headers) or a folder, with an optional delay. The Mocks screen has an editor for the file.
-- **`redirect`**: send matching requests to a different scheme, host, port, path or query. A rule for everything below a path (`/v1/*`) moves that path and keeps the rest. The Redirects screen shows a captured flow's address before and after.
-- **`script`**: JavaScript `onRequest` / `onResponse` functions that change matching traffic, with a console for `console.log` output (see below).
-- **`expose`**: forward a local port to a remote host, no certificate needed on the client. One port can serve several hosts, chosen per request with a header, or any host at all, named at the start of the request's path (see below).
-- **`pair`**: limit an exposed port to devices that paired by scanning a QR code (see below).
-- **`diff`**: two JSON documents side by side, with added, removed and changed values, next/previous difference and the path of each one. Member order is ignored and arrays are aligned item by item, so one inserted item shows as one addition. Each side is a captured flow, pasted text or a file; with two flows selected, right-click to diff their answers or their requests.
-- **`trace`**: your app can send trace lines to Proxyboy; the Trace screen lists them between the flows, in the order things happened (see below).
-- **`connect`**: trust the root certificate on this Mac, switch the macOS system proxy, set the proxy and push the certificate on Android devices over adb, install the certificate on iOS simulators, and the steps for a real iPhone or iPad.
-- **`skip`**: hosts left encrypted, for apps with certificate pinning.
-- **`delegate`**: an optional endpoint that lets coding agents on this Mac read captured traffic and manage rules (see AI agents below).
-- **Themes**: dark, light, dim, high contrast, paper and tide, or matching macOS (`theme dark`, `theme light`, `theme dim`, `theme contrast`, `theme paper`, `theme tide`, `theme system`). Until one is chosen, the app follows macOS.
-- **Updates**: the app asks an update server for the latest version, announces a newer one in the status bar and downloads its zip (see below).
-
-Not included yet: breakpoints, request compose/repeat, WebSocket message inspection, throttling, HAR export.
-
 ## How you use it
+
+<p align="center">
+  <img src="docs/screenshots/capture.png" alt="The capture view: sources on the left, the flow table with rule tags in the middle, and the inspector showing a JSON response body on the right" width="920">
+</p>
 
 The window has one frame: the top bar, the view, and the status bar. Tools open as screens in that frame (Mocks, Redirects, Scripting, Exposed ports, Diff, Trace, Connect), not as dialogs. Esc goes back to capture.
 
 - **Top bar**: the command field in the middle. On capture it is followed by the listening chip (click the IP to copy it, the port to copy `ip:port`), pause/resume and clear. The IP is the one a device on the same Wi-Fi or local network reaches; when the Mac is on more networks (a VPN beside the Wi-Fi), `+1` lists every address with its network, and a click copies one. On any other screen the field shows the open verb and what it is working on, and a `capture` link leads back.
 - **Live rules strip** (capture only): one chip per tool with rules switched on (`mock 3 on`, `expose :4000 :8888`); a click opens that tool's screen. An exposed port that failed to open, or opened with a warning, shows in the error or warning colour, with the reason as a tooltip. On the right, how many hosts are skipped, which opens the Skip setting.
 - **Sources** (left): All flows, Trace, then pinned hosts, apps on this Mac, devices and hosts. Right-click a host to pin it, copy it, skip it, or clear its flows.
-- **Flows** (middle): `#`, METHOD, CODE, HOST, PATH, RULE (a tag for each tool that touched the flow), TYPE, SIZE, TIME. Right-click for Copy URL, Copy as cURL, Copy response body, Mock this answer…, Redirect this host…, Change with a script…, and with two rows selected, Diff answers and Diff requests.
-- **Inspector** (right by default; `layout right`, `layout bottom`, `layout hidden`): the flow's header, a banner for each rule that touched it with a link to that rule, the actions `mock`, `redirect`, `script` and `diff with…`, and the tabs Summary, Request, Response, Cookies and Auth.
+- **Flows** (middle): `#`, METHOD, CODE, HOST, PATH, RULE (a tag for each tool that touched the flow), TYPE, SIZE, TIME. The table has sorting, resizable columns and optional columns (client, start time, request size). Right-click for Copy URL, Copy as cURL, Copy response body, Mock this answer…, Redirect this host…, Change with a script…, and with two rows selected, Diff answers and Diff requests.
+- **Inspector** (right by default; `layout right`, `layout bottom`, `layout hidden`): the flow's header, a banner for each rule that touched it with a link to that rule, the actions `mock`, `redirect`, `script` and `diff with…`, and the tabs Summary, Request, Response, Cookies and Auth. JSON bodies can be read as a tree.
 - **Status bar**: counts of flows and trace lines, the **follow** toggle (keep the newest flow selected as traffic arrives), on the right the keys of the current screen, each a button that does what it says, and at the far right a blue **Update to x.y.z** button when a newer version is out.
 
 ### The command bar
+
+<p align="center">
+  <img src="docs/screenshots/command-bar.png" alt="The command bar open on a partly typed mock command, suggesting addresses from captured flows with the number of flows each would match" width="920">
+</p>
 
 ⌘K (or a click on the command field) opens it. Opened empty, it lists actions for the focused flow, then every verb with its syntax and its live state. Type a verb: Tab completes it, and a line under the field shows each place of the command in turn. While a place is a URL, the bar suggests addresses from captured flows and says how many captured flows the rule would match. The arrow can be typed as `->`, `>` or ` to `. ↑ and ↓ move, Enter runs, Esc steps back.
 
@@ -94,7 +124,7 @@ The window has one frame: the top bar, the view, and the status bar. Tools open 
 | `skip <host>` | adds the host to the skipped hosts |
 | `delegate on` / `off` | switches the AI agents endpoint on or off and says its address |
 | `settings` | opens Connect at Settings |
-| `theme dark / light / system` | sets the theme |
+| `theme dark / light / dim / contrast / paper / tide / system` | sets the theme |
 | `layout right / bottom / hidden` | places the inspector |
 | `sources` | shows or hides the sources column |
 | `follow on / off` | keeps the newest flow selected, or stops |
@@ -122,7 +152,71 @@ On Windows, Ctrl stands in for ⌘ and Alt for ⌥, here and wherever this page 
 
 Rule screens work on a draft: a rule's switch applies at once, everything else on Save. Leaving a rule with unsaved edits asks whether to save, discard or stay.
 
-## Run
+### The tools, one by one
+
+#### `find`: search inside every flow
+
+The find row (⌘F; hidden until used) filters by protocol, type and status and can search inside every flow (headers and bodies, including compressed ones). Each request and response pane has its own find box (⌘F) with match count and next/previous.
+
+#### `mock`: answer from a local file
+
+<p align="center">
+  <img src="docs/screenshots/mock.png" alt="The Mocks screen with a mock rule and its HTTP message, status line, headers and JSON body, in the editor" width="920">
+</p>
+
+Answer matching requests from a local file (plain body, or a full HTTP message with status and headers) or a folder, with an optional delay. The Mocks screen has an editor for the file.
+
+#### `redirect`: send it somewhere else
+
+<p align="center">
+  <img src="docs/screenshots/redirect.png" alt="The Redirects screen with the Send it to table and the Try it preview of a captured flow's address before and after" width="920">
+</p>
+
+Send matching requests to a different scheme, host, port, path or query. A rule for everything below a path (`/v1/*`) moves that path and keeps the rest. The Redirects screen shows a captured flow's address before and after.
+
+#### `script`: change it with JavaScript
+
+<p align="center">
+  <img src="docs/screenshots/script.png" alt="The Scripting screen with the script editor and the reference rail beside it" width="920">
+</p>
+
+JavaScript `onRequest` / `onResponse` functions that change matching traffic, with a console for `console.log` output. The API is under [Scripting](#scripting).
+
+#### `trace`: what the code decided
+
+<p align="center">
+  <img src="docs/screenshots/trace.png" alt="The Trace screen listing trace lines between flows, with one line selected and its data shown as a JSON tree" width="920">
+</p>
+
+Your app can send trace lines to Proxyboy; the Trace screen lists them between the flows, in the order things happened. How to send one is under [Trace](#trace).
+
+#### `diff`: two JSON documents side by side
+
+Added, removed and changed values, with next/previous difference and the path of each one. Member order is ignored and arrays are aligned item by item, so one inserted item shows as one addition. Each side is a captured flow, pasted text or a file; with two flows selected, right-click to diff their answers or their requests.
+
+#### `expose` and `pair`: a local port onto a remote host
+
+`expose` forwards a local port to a remote host, no certificate needed on the client. One port can serve several hosts, chosen per request with a header, or any host at all, named at the start of the request's path. `pair` limits an exposed port to devices that paired by scanning a QR code. Both are described under [Exposed ports](#exposed-ports).
+
+#### `connect` and `skip`: certificates and devices
+
+`connect` trusts the root certificate on this Mac, switches the macOS system proxy, sets the proxy and pushes the certificate on Android devices over adb, installs the certificate on iOS simulators, and has the steps for a real iPhone or iPad.
+
+`skip` keeps a list of hosts left encrypted, for apps with certificate pinning.
+
+#### `delegate`: let an agent look
+
+An optional endpoint that lets coding agents on this Mac read captured traffic and manage rules. See [AI agents (MCP)](#ai-agents-mcp).
+
+#### Themes
+
+<p align="center">
+  <img src="docs/screenshots/light.png" alt="The capture view in a light theme" width="920">
+</p>
+
+Dark, light, dim, high contrast, paper and tide, or matching macOS (`theme dark`, `theme light`, `theme dim`, `theme contrast`, `theme paper`, `theme tide`, `theme system`). Until one is chosen, the app follows macOS.
+
+## Run and build from source
 
 Prerequisites: Rust, installed with [rustup](https://rustup.rs). `rust-toolchain.toml` pins the toolchain (1.100.0, with rustfmt and clippy), and rustup installs it the first time cargo runs in this folder. On macOS the Xcode Command Line Tools are enough: the Metal shaders are compiled when the app starts.
 
@@ -145,20 +239,6 @@ The app is built for the Mac it is built on, and `release/` is emptied first.
 | `--target <triple>` | Windows only: builds for another target (`aarch64-pc-windows-msvc` or `x86_64-pc-windows-msvc`) |
 
 The proxy listens on port 9090 by default. Type `connect` in the command bar to trust the certificate and connect devices.
-
-### Windows
-
-Windows is paused. Since the move to the native UI the app has not been built or tested on Windows, and it is missing:
-
-- an installer (`cargo xtask bundle` on Windows only zips `Proxyboy.exe`)
-- the icon and version information in the exe
-- a menu bar
-
-What differs from macOS, in the code that is kept for it:
-
-- The system proxy is the user's own setting in the registry (Settings → Network → Proxy), so no administrator prompt appears.
-- The certificate goes into the user's Trusted Root Certification Authorities. Windows shows its own warning first.
-- The update check asks for a download named `windows-arm64` or `windows-x64` in the release's `downloads`.
 
 ## Develop
 
@@ -192,7 +272,12 @@ Try the headless engine with curl:
 curl -x http://127.0.0.1:9090 --cacert "$TMPDIR/proxyboy-headless/ca/proxyboy-ca.pem" https://example.com/
 ```
 
+The CI workflow (`.github/workflows/ci.yml`) checks every pull request and every push to `main` on a macOS runner: `cargo fmt --all -- --check`, the clippy line above, and `cargo test --workspace --no-fail-fast`.
+
 ## Layout
+
+<details>
+<summary>The workspace, crate by crate</summary>
 
 ```
 crates/proxyboy-core/    Engine: no UI dependency
@@ -233,8 +318,12 @@ crates/proxyboy-app/     The app
 xtask/                  Build tasks: `cargo xtask bundle`
 Cargo.toml              The workspace: the version, the shared dependencies and the lint rule
 rust-toolchain.toml     The pinned Rust toolchain
-.github/workflows/      Release and Windows workflows
+.github/workflows/      CI, Release and Windows workflows
 ```
+
+</details>
+
+Three crates and a build task: `proxyboy-core` is the engine and has no UI dependency, `proxyboy-host` is the shell logic with no UI (shared by the window and the MCP endpoint), `proxyboy-app` is the app, and `xtask` holds `cargo xtask bundle`.
 
 ## Data
 
@@ -254,7 +343,14 @@ Flows and trace lines are kept in memory only and are gone when the app quits.
 
 ## Updates
 
+The app asks an update server for the latest version, announces a newer one in the status bar and downloads its zip.
+
 The settings (`settings`, or ⌘,) hold, under "Updates and look", the address of the update server and the "Check automatically" option (on by default). With an address set, the app checks shortly after launch and every 6 hours. A newer version shows as a blue "Update to x.y.z" button at the right end of the status bar; clicking it opens the change log (every version newer than the installed one) and a Download button. "Check now" in the settings checks the address as typed, saved or not; the `update` command checks the saved one. An address saved empty goes back to the built-in one; to stop the automatic checks, untick the option.
+
+To install a downloaded update, quit Proxyboy, unzip the file and replace `Proxyboy.app` in Applications. The app downloads the zip itself because it is not notarized: a zip saved by a browser is quarantined and macOS then refuses to open the app inside.
+
+<details>
+<summary>The update server's answer, and how the app reads it</summary>
 
 The address is a URL that answers a GET with the latest release as JSON. The website ([hexboy/Proxyboy-website](https://github.com/hexboy/Proxyboy-website)) publishes it on GitHub Pages at `/api/latest`, built from this repository's GitHub releases:
 
@@ -276,12 +372,14 @@ The address is a URL that answers a GET with the latest release as JSON. The web
 - `arch` is `arm64` (Apple silicon) or `x64` (Intel); the app takes the entry for the Mac it runs on. Only `version` and, per download, `arch` and `url` are required. The zip can be hosted on any site; a relative `url` is resolved against the address.
 - `changelog` lists releases in any order; the app shows the ones newer than the installed version, newest first.
 - A 404 with `{"error": "..."}` means no release has been published yet, which counts as up to date.
-- The zip is saved to `~/Downloads` under its `fileName`, else the name at the end of its `url`, else `Proxyboy-<version>-<arch>.zip` (as `Proxyboy-1.2.0-arm64 (1).zip` and so on if the name is taken), and is kept only if it is a zip archive and matches `sha256` (or, without a checksum, `size`) when the endpoint gives one. The link has to answer with the zip itself, not with a page that offers it. To install, quit Proxyboy, unzip the file and replace `Proxyboy.app` in Applications. The app downloads the zip itself because it is not notarized: a zip saved by a browser is quarantined and macOS then refuses to open the app inside.
+- The zip is saved to `~/Downloads` under its `fileName`, else the name at the end of its `url`, else `Proxyboy-<version>-<arch>.zip` (as `Proxyboy-1.2.0-arm64 (1).zip` and so on if the name is taken), and is kept only if it is a zip archive and matches `sha256` (or, without a checksum, `size`) when the endpoint gives one. The link has to answer with the zip itself, not with a page that offers it.
 - Update requests never go through a proxy, so they do not appear among the captured flows even while Proxyboy is the system proxy. Certificates are checked by macOS, so a server with a certificate from a company CA in the keychain works, as does plain `http://`.
 - The address a fresh install starts with is `DEFAULT_UPDATE_ENDPOINT` in `crates/proxyboy-host/src/update.rs`: `https://hexboy.github.io/Proxyboy-website/api/latest`.
 - On Windows the app would take the entry whose `arch` is `windows-arm64` or `windows-x64`. Windows builds are paused, so no release carries one for now.
 
-### Releasing
+</details>
+
+## Releasing
 
 1. Set `version` under `[workspace.package]` in the root `Cargo.toml` and get that commit onto `main`. It is the only place: the three crates inherit it, and the bundle, the update check and the agent endpoint use it. `Cargo.lock` follows on the next build; commit it too.
 2. Tag it `v<version>` and push the tag: `git tag v1.2.0 && git push origin v1.2.0`. The Release workflow (`.github/workflows/release.yml`) builds the Apple silicon app on a macOS runner with `cargo xtask bundle`, creates the GitHub release for the tag and attaches `Proxyboy-<version>-arm64.zip`. It stops before building when the tag is not on `main` or does not match that version. Windows releases are paused: nothing for Windows is built or attached.
@@ -378,15 +476,19 @@ What an agent can do:
 | `save_mock`, `save_redirect`, `save_script`, `save_exposed_port` | create or replace a rule; a mock's answer can be given inline |
 | `set_rule_enabled`, `delete_rule` | switch a rule or a whole tool on or off, remove a rule |
 
-An agent sends its own traffic through the proxy the usual way (`curl -x http://127.0.0.1:9090 --cacert <certificate> …`); `get_status` gives it both values. To follow what your code does, it adds temporary trace lines (see Trace above), runs the app and reads `get_trace`. Rules an agent saves show up in the window at once and stay until removed.
+An agent sends its own traffic through the proxy the usual way (`curl -x http://127.0.0.1:9090 --cacert <certificate> …`); `get_status` gives it both values. To follow what your code does, it adds temporary trace lines (see [Trace](#trace)), runs the app and reads `get_trace`. Rules an agent saves show up in the window at once and stay until removed.
 
 Not exposed: the settings, the macOS system proxy, device and certificate setup, and updates.
 
 Who can connect: only programs on this Mac. The endpoint listens on `127.0.0.1` whatever "Allow phones and other devices on the network" says, and it refuses requests that come from a web page (any `Origin` header) or under another host name. There is no password, so every program running as you can use it while it is on. Captured traffic includes passwords, tokens and cookies, and a mock can serve any file you can read. Switch it on when an agent needs it.
 
-## Several hosts on one exposed port
+## Exposed ports
 
-On the Exposed ports screen, "Reaches" set to **Several, picked by a header** gives a port a default remote host and a table of more domains. A request picks one with a header (`X-Proxyboy-Target` unless the port names another):
+An exposed port forwards a local port to a remote host, so the client needs no certificate: `expose <port> → <host[:port]>`, or the Exposed ports screen. "Reaches" on that screen decides how many hosts the port serves.
+
+### Several hosts on one exposed port
+
+"Reaches" set to **Several, picked by a header** gives a port a default remote host and a table of more domains. A request picks one with a header (`X-Proxyboy-Target` unless the port names another):
 
 ```bash
 curl http://localhost:4000/v1/home                                # default remote host
@@ -395,7 +497,7 @@ curl -H 'X-Proxyboy-Target: search' http://localhost:4000/v1/query  # the domain
 
 The header value is the name given to the domain on the port, or its host name. The header is removed before the request is forwarded. A value that matches no domain gets a 400 that lists the accepted values.
 
-## One exposed port for any host
+### One exposed port for any host
 
 For an app that can rewrite the address of its own requests (a QA build, say), one port can stand in for every server. Set "Reaches" to **Any host, named in the path** (or type `expose <port> → any`): the port then needs no remote host, and each request names its server at the start of its path.
 
@@ -441,9 +543,31 @@ What to know:
 - Flows that came in through an exposed port are listed under the remote server's URL, not `http://localhost:<port>/...` (the inspector's Summary shows the local URL as "Requested as"). Mocks and redirects can be written against either URL.
 - Exposed ports do not carry WebSockets.
 - The ⌥ keys (⌥S, ⌥R, ⌥W, ⌥D) go by the letter the keyboard layout gives a key, not by the key's place on the keyboard. On Dvorak or AZERTY, press the key that types the letter.
-- What versions before the native app remembered about the window (the theme, pinned hosts, column and pane sizes) is not carried over. Rules, settings, the certificate and paired devices are in the same data folder as before and stay.
 - Dates in tooltips and in the change log are written in English, whatever the system's language.
-- Windows builds are paused (see [Windows](#windows-1) under Run).
+
+### The native rewrite
+
+Proxyboy used to be a Tauri shell around a React UI. It is now one native Rust program with a GPUI window, on the same proxy engine. For people who used the old app, three things changed:
+
+- Windows builds are paused (see [Windows](#windows)). [1.1.1](https://github.com/hexboy/Proxyboy/releases/tag/v1.1.1) is the last release with a Windows installer.
+- What versions before the native app remembered about the window (the theme, pinned hosts, column and pane sizes) is not carried over.
+- Rules, settings, the certificate and paired devices are in the same data folder as before and stay.
+
+## Windows
+
+Windows is paused. Since the move to the native UI the app has not been built or tested on Windows. The last release with a Windows installer is [1.1.1](https://github.com/hexboy/Proxyboy/releases/tag/v1.1.1) (`Proxyboy-1.1.1-windows-x64-setup.exe`); it stays on the release page and is not updated.
+
+What is missing:
+
+- an installer (`cargo xtask bundle` on Windows only zips `Proxyboy.exe`)
+- the icon and version information in the exe
+- a menu bar
+
+What differs from macOS, in the code that is kept for it:
+
+- The system proxy is the user's own setting in the registry (Settings → Network → Proxy), so no administrator prompt appears.
+- The certificate goes into the user's Trusted Root Certification Authorities. Windows shows its own warning first.
+- The update check asks for a download named `windows-arm64` or `windows-x64` in the release's `downloads`.
 
 ## License
 
