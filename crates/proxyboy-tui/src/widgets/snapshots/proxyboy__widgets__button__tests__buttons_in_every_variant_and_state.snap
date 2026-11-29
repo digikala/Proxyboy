@@ -1,0 +1,11 @@
+---
+source: crates/proxyboy-tui/src/widgets/button.rs
+expression: out
+---
+"[ Raised ]                                                  "
+"[ Ghost ]                                                   "
+"[ Signal ]                                                  "
+"[ Danger ]                                                  "
+"[ Disabled ]                                                "
+"[ New  Ctrl+N ]                                             "
+"[ A label that is far… ]                                    "

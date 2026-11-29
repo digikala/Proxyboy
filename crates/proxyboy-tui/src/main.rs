@@ -2,7 +2,12 @@
 //! tokio loop and the frame placeholders at the terminal's size. No engine yet (WP2).
 
 mod frame;
+mod model;
+mod msg;
+mod prefs;
 mod terminal;
+mod theme;
+mod widgets;
 
 use std::time::Duration;
 

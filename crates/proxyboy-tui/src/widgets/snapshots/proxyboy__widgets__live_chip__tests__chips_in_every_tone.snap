@@ -1,0 +1,10 @@
+---
+source: crates/proxyboy-tui/src/widgets/live_chip.rs
+expression: out
+---
+"[ mock api.example.com/v1/home ]    "
+"[ expose :3000 ]                    "
+"[ expose :80 ]                      "
+"[ on ]                              "
+"[ expose open · the port answered… ]"
+"[ redirect click me ]               "

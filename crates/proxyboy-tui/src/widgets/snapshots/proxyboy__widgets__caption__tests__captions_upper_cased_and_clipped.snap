@@ -1,0 +1,6 @@
+---
+source: crates/proxyboy-tui/src/widgets/caption.rs
+expression: out
+---
+"LIVE RULES              "
+"PAIRED DEVICES …        "

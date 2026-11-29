@@ -1,0 +1,16 @@
+---
+source: crates/proxyboy-tui/src/widgets/field.rs
+expression: out
+---
+"Host                          "
+" api.example.com              "
+"A host, host:port or a URL    "
+"Path                          "
+" /v1/home                     "
+"Disabled                      "
+" not editable                 "
+" a value far too long for the…"
+"Bordered                      "
+"┌────────────────────────────┐"
+"│ GET api.example.com        │"
+"└────────────────────────────┘"

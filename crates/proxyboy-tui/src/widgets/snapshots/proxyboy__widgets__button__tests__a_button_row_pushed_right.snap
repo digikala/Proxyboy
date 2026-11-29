@@ -1,0 +1,5 @@
+---
+source: crates/proxyboy-tui/src/widgets/button.rs
+expression: out
+---
+"              [ Open another ] [ Close ]"

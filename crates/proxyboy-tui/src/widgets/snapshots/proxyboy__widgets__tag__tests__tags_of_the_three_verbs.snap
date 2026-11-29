@@ -1,0 +1,5 @@
+---
+source: crates/proxyboy-tui/src/widgets/tag.rs
+expression: out
+---
+" mock   redirect   script     "

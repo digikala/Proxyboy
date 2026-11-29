@@ -1,0 +1,12 @@
+---
+source: crates/proxyboy-tui/src/widgets/dialog.rs
+expression: out
+---
+"                              "
+"  ╭────────────────────────╮  "
+"  │ A title far too lon… x │  "
+"  ├────────────────────────┤  "
+"  │                        │  "
+"  │                        │  "
+"  ╰────────────────────────╯  "
+"                              "
