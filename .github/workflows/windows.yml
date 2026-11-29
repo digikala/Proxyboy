@@ -88,3 +88,32 @@ jobs:
       - name: Run the Rust tests
         continue-on-error: true
         run: cargo test --workspace
+
+  # The GPUI app (crates/proxyboy-gpui), built beside the Tauri installer until the cutover.
+  # Unverified on Windows: it has not run on a Windows machine yet. The artifact is the
+  # release zip holding Proxyboy.exe.
+  gpui:
+    name: Windows ${{ matrix.arch }} GPUI app
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            runner: windows-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build the app
+        run: cargo xtask bundle
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Proxyboy-gpui-windows-${{ matrix.arch }}
+          path: release/*.zip
+          if-no-files-found: error

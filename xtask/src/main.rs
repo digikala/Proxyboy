@@ -1,0 +1,361 @@
+//! Build tasks of the workspace, run as `cargo xtask <task>` (the alias is in
+//! `.cargo/config.toml`).
+//!
+//! `cargo xtask bundle` builds the GPUI app in release mode and exports it to `./release`:
+//!
+//! On macOS:
+//!   release/Proxyboy.app                      ready to run or drag to /Applications
+//!   release/Proxyboy-<version>-<arch>.zip     the same app, zipped for sharing
+//!
+//! On Windows:
+//!   release/Proxyboy-<version>-windows-<arch>.zip   Proxyboy.exe, zipped (no installer yet)
+//!
+//! The zip names are the ones the update check looks for (`proxy-host/src/update.rs`).
+
+use std::env;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::{exit, Command};
+
+const PRODUCT: &str = "Proxyboy";
+/// The cargo package and bin of the app. The bin cannot be called Proxyboy while src-tauri
+/// builds one of that name, so the bundle renames it.
+const PACKAGE: &str = "proxyboy-gpui";
+
+const USAGE: &str = "\
+cargo xtask bundle [options]
+
+  --target <triple>       Build for another target (Windows: aarch64-pc-windows-msvc or
+                          x86_64-pc-windows-msvc). On macOS the app is built for this Mac.
+  --no-runtime-shaders    Compile the Metal shaders ahead of time. Needs full Xcode
+                          (`xcrun metal`); the default compiles them when the app starts.
+  --sign <identity>       macOS: sign for distribution with this identity, a
+                          \"Developer ID Application: …\" name or its SHA-1 from
+                          `security find-identity -v -p codesigning`. Also read from
+                          PROXYBOY_SIGN_IDENTITY. Without it the signature is ad hoc.
+";
+
+fn main() {
+    let mut args = env::args().skip(1);
+    match args.next().as_deref() {
+        Some("bundle") => bundle(Options::parse(args)),
+        Some("help" | "--help" | "-h") | None => print!("{USAGE}"),
+        Some(other) => fail(&format!("Unknown task `{other}`.\n\n{USAGE}")),
+    }
+}
+
+struct Options {
+    target: Option<String>,
+    runtime_shaders: bool,
+    sign: Option<String>,
+}
+
+impl Options {
+    fn parse(mut args: impl Iterator<Item = String>) -> Self {
+        let mut options = Options {
+            target: None,
+            runtime_shaders: true,
+            sign: env::var("PROXYBOY_SIGN_IDENTITY")
+                .ok()
+                .filter(|identity| !identity.is_empty()),
+        };
+        while let Some(arg) = args.next() {
+            let (name, inline) = match arg.split_once('=') {
+                Some((name, value)) => (name.to_owned(), Some(value.to_owned())),
+                None => (arg, None),
+            };
+            let mut value = |what: &str| {
+                inline
+                    .clone()
+                    .or_else(|| args.next())
+                    .unwrap_or_else(|| fail(&format!("{name} needs {what}.")))
+            };
+            match name.as_str() {
+                "--target" => {
+                    options.target = Some(value("a Rust target, such as aarch64-pc-windows-msvc"))
+                }
+                "--sign" => options.sign = Some(value("a signing identity")),
+                "--no-runtime-shaders" => options.runtime_shaders = false,
+                "--help" | "-h" => {
+                    print!("{USAGE}");
+                    exit(0);
+                }
+                other => fail(&format!("Unknown option `{other}`.\n\n{USAGE}")),
+            }
+        }
+        options
+    }
+}
+
+fn bundle(options: Options) {
+    let root = workspace_root();
+    let version = app_version(&root);
+    if cfg!(target_os = "macos") {
+        bundle_mac(&root, &version, &options);
+    } else if cfg!(target_os = "windows") {
+        bundle_windows(&root, &version, &options);
+    } else {
+        fail("`cargo xtask bundle` exports the app on macOS and Windows only.");
+    }
+}
+
+/// `cargo build --release -p proxyboy-gpui`; returns the folder holding the executable.
+fn build_release(root: &Path, options: &Options) -> PathBuf {
+    let mut cargo = Command::new(env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
+    cargo
+        .current_dir(root)
+        .args(["build", "--release", "--package", PACKAGE]);
+    if let Some(target) = &options.target {
+        cargo.args(["--target", target]);
+    }
+    if !options.runtime_shaders {
+        // `runtime-shaders` is the crate's only default feature.
+        cargo.arg("--no-default-features");
+    }
+    run(&mut cargo);
+    // With --target, cargo puts the build under target/<triple>/.
+    let mut dir = root.join("target");
+    if let Some(target) = &options.target {
+        dir.push(target);
+    }
+    dir.join("release")
+}
+
+fn bundle_mac(root: &Path, version: &str, options: &Options) {
+    if options.target.is_some() {
+        fail("--target is only supported on Windows; on macOS the app is built for this Mac.");
+    }
+    let exe = build_release(root, options).join(PACKAGE);
+    if !exe.exists() {
+        fail(&format!(
+            "The build finished but {} is missing.",
+            exe.display()
+        ));
+    }
+
+    let out = empty_out_dir(root);
+    let app = out.join(format!("{PRODUCT}.app"));
+    let zip = out.join(format!(
+        "{PRODUCT}-{version}-{}.zip",
+        release_arch(env::consts::ARCH)
+    ));
+    let packaging = root.join("crates").join(PACKAGE).join("packaging");
+
+    let contents = app.join("Contents");
+    let macos = contents.join("MacOS");
+    let resources = contents.join("Resources");
+    create_dir(&macos);
+    create_dir(&resources);
+    // fs::copy keeps the permissions, so the executable stays executable.
+    copy(&exe, &macos.join(PRODUCT));
+    copy(&packaging.join("icon.icns"), &resources.join("icon.icns"));
+    let plist = read(&packaging.join("Info.plist")).replace("__VERSION__", version);
+    write(&contents.join("Info.plist"), &plist);
+    write(&contents.join("PkgInfo"), "APPL????");
+    run(Command::new("plutil")
+        .arg("-lint")
+        .arg(contents.join("Info.plist")));
+
+    match &options.sign {
+        // For distribution: hardened runtime and a secure timestamp, which notarisation
+        // requires. No entitlements: the script engine is an interpreter, nothing here
+        // needs JIT or unsigned memory.
+        Some(identity) => {
+            run(Command::new("codesign")
+                .args([
+                    "--force",
+                    "--options",
+                    "runtime",
+                    "--timestamp",
+                    "--sign",
+                    identity,
+                ])
+                .arg(&app));
+            run(Command::new("codesign")
+                .args(["--verify", "--strict", "--verbose=2"])
+                .arg(&app));
+        }
+        // Ad hoc: Apple silicon will not run an unsigned executable.
+        None => run(Command::new("codesign")
+            .args(["--force", "--sign", "-"])
+            .arg(&app)),
+    }
+
+    // ditto, not zip: it keeps the symlinks, permissions and extended attributes an app
+    // bundle depends on, and its archives unpack correctly in Finder.
+    run(Command::new("ditto")
+        .args(["-c", "-k", "--sequesterRsrc", "--keepParent"])
+        .arg(&app)
+        .arg(&zip));
+
+    println!("\n{PRODUCT} {version} exported:");
+    println!("  {}", relative(root, &app));
+    println!("  {}  ({})", relative(root, &zip), megabytes(&zip));
+    match &options.sign {
+        Some(identity) => println!("  signed as {identity} (not notarised)"),
+        None => println!("  signed ad hoc"),
+    }
+}
+
+fn bundle_windows(root: &Path, version: &str, options: &Options) {
+    let arch = match &options.target {
+        Some(triple) => release_arch(triple.split('-').next().unwrap_or_default()),
+        None => release_arch(env::consts::ARCH),
+    };
+    let exe = build_release(root, options).join(format!("{PACKAGE}.exe"));
+    if !exe.exists() {
+        fail(&format!(
+            "The build finished but {} is missing.",
+            exe.display()
+        ));
+    }
+
+    // No installer yet: the zip holds the program itself, under the name the update check
+    // downloads.
+    let out = empty_out_dir(root);
+    let zip = out.join(format!("{PRODUCT}-{version}-windows-{arch}.zip"));
+    let staged = out.join(format!("{PRODUCT}.exe"));
+    copy(&exe, &staged);
+    // The tar that ships with Windows 10 and later writes a zip when asked with -a.
+    run(Command::new("tar")
+        .args(["-a", "-c", "-f"])
+        .arg(&zip)
+        .arg("-C")
+        .arg(&out)
+        .arg(format!("{PRODUCT}.exe")));
+    if let Err(error) = fs::remove_file(&staged) {
+        fail(&format!("Could not remove {}: {error}", staged.display()));
+    }
+
+    println!("\n{PRODUCT} {version} exported:");
+    println!("  {}  ({})", relative(root, &zip), megabytes(&zip));
+}
+
+/// How release files name an architecture (Rust says aarch64 and x86_64).
+fn release_arch(rust_arch: &str) -> &'static str {
+    match rust_arch {
+        "aarch64" => "arm64",
+        "x86_64" => "x64",
+        "x86" | "i686" => "ia32",
+        other => fail(&format!(
+            "Do not know how releases name the architecture `{other}`."
+        )),
+    }
+}
+
+/// The app's version is its crate's (`CARGO_PKG_VERSION` at run time).
+fn app_version(root: &Path) -> String {
+    let manifest = read(&root.join("crates").join(PACKAGE).join("Cargo.toml"));
+    version_in(&manifest)
+        .unwrap_or_else(|| fail("Could not read the app's version from its Cargo.toml."))
+}
+
+/// The `version = "…"` of the `[package]` table.
+fn version_in(manifest: &str) -> Option<String> {
+    let mut in_package = false;
+    for line in manifest.lines().map(str::trim) {
+        if line.starts_with('[') {
+            in_package = line == "[package]";
+        } else if in_package {
+            if let Some(rest) = line.strip_prefix("version") {
+                let value = rest.trim_start().strip_prefix('=')?.trim();
+                return Some(value.strip_prefix('"')?.split('"').next()?.to_owned());
+            }
+        }
+    }
+    None
+}
+
+fn workspace_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("xtask sits in the workspace root")
+        .to_owned()
+}
+
+/// Starts from an empty folder so an older version's files are not left next to the new ones.
+fn empty_out_dir(root: &Path) -> PathBuf {
+    let out = root.join("release");
+    if out.exists() {
+        if let Err(error) = fs::remove_dir_all(&out) {
+            fail(&format!("Could not empty {}: {error}", out.display()));
+        }
+    }
+    create_dir(&out);
+    out
+}
+
+/// Runs a command with its output shown, and stops if it fails.
+fn run(command: &mut Command) {
+    match command.status() {
+        Ok(status) if status.success() => {}
+        Ok(status) => exit(status.code().unwrap_or(1)),
+        Err(error) => fail(&format!(
+            "Could not run {}: {error}",
+            command.get_program().to_string_lossy()
+        )),
+    }
+}
+
+fn create_dir(path: &Path) {
+    if let Err(error) = fs::create_dir_all(path) {
+        fail(&format!("Could not create {}: {error}", path.display()));
+    }
+}
+
+fn copy(from: &Path, to: &Path) {
+    if let Err(error) = fs::copy(from, to) {
+        fail(&format!(
+            "Could not copy {} to {}: {error}",
+            from.display(),
+            to.display()
+        ));
+    }
+}
+
+fn read(path: &Path) -> String {
+    fs::read_to_string(path)
+        .unwrap_or_else(|error| fail(&format!("Could not read {}: {error}", path.display())))
+}
+
+fn write(path: &Path, contents: &str) {
+    if let Err(error) = fs::write(path, contents) {
+        fail(&format!("Could not write {}: {error}", path.display()));
+    }
+}
+
+fn relative(root: &Path, path: &Path) -> String {
+    path.strip_prefix(root)
+        .unwrap_or(path)
+        .display()
+        .to_string()
+}
+
+fn megabytes(path: &Path) -> String {
+    let bytes = fs::metadata(path).map(|meta| meta.len()).unwrap_or(0);
+    format!("{:.1} MB", bytes as f64 / 1024.0 / 1024.0)
+}
+
+fn fail(message: &str) -> ! {
+    eprintln!("\n{message}");
+    exit(1);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reads_the_version_of_the_package_table_only() {
+        let manifest =
+            "[package]\nname = \"app\"\nversion = \"1.2.3\"\n\n[dependencies]\nversion = \"9\"\n";
+        assert_eq!(version_in(manifest).as_deref(), Some("1.2.3"));
+        assert_eq!(version_in("[dependencies]\nversion = \"9\"\n"), None);
+    }
+
+    #[test]
+    fn names_architectures_as_the_update_check_does() {
+        assert_eq!(release_arch("aarch64"), "arm64");
+        assert_eq!(release_arch("x86_64"), "x64");
+    }
+}
