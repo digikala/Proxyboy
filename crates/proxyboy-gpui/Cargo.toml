@@ -22,6 +22,9 @@ gpui-component = "=0.11.0"
 # gpui-component's icons (IconName), served through assets::Assets. gpui-component
 # depends on it but does not re-export the asset source.
 gpui-kit-assets = "=0.11.0"
+# gpui-component's base layer, for its unstyled modal host (widgets/dialog.rs): the
+# styled `Dialog` paints its own shadow over ours and ignores presses near the top.
+gpui-base = "=0.11.0"
 
 # The flow type the suggestions read.
 proxy-core = { path = "../proxy-core" }
