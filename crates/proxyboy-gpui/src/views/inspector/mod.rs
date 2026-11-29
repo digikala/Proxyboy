@@ -6,9 +6,8 @@
 //! (`Inspector::view`), as App.tsx mounts it keyed by the layout: what is chosen in it
 //! (tabs, parts, find boxes) starts over then, and when no flow is shown.
 //!
-//! The actions `mock`, `redirect` and `script` on a flow are `mockFromFlow`,
-//! `redirectFromFlow` and `scriptFromFlow` of `src/features/flowActions.ts`, here until
-//! the command bar's `commands.rs` (WP12) takes them over.
+//! The actions `mock`, `redirect`, `script` and `diff with…` on a flow are the flow
+//! actions of `commands.rs` (`src/features/flowActions.ts`).
 
 pub mod json_tree;
 pub mod key_value_table;
@@ -26,25 +25,23 @@ use gpui_component::input::{Input, InputEvent, InputState};
 use gpui_component::ElementExt as _;
 use proxy_core::flow::{BodyData, Header};
 use proxy_core::flow::{FlowSource, FlowState};
-use proxy_core::rules::matcher::{MatchMode, Matcher};
 use proxy_core::{FlowDetail, FlowSummary, Rules};
 
 use crate::actions::Back;
 use crate::assets;
 use crate::bridge;
-use crate::logic::drafts::{new_mock_rule, new_redirect_rule, new_script_rule};
+use crate::commands::{diff_with, mock_from_flow, open_tool, redirect_from_flow, script_from_flow};
 use crate::logic::filters::TextField;
 use crate::logic::format::{
-    format_bytes, format_clock_local, format_duration, header_value, language_for, new_id,
-    parse_cookies, parse_form, parse_query, pretty_body, pretty_json, raw_request, raw_response,
-    to_http_message, BodyLanguage, CookieKind,
+    format_bytes, format_clock_local, format_duration, header_value, language_for, parse_cookies,
+    parse_form, parse_query, pretty_body, pretty_json, raw_request, raw_response, BodyLanguage,
+    CookieKind,
 };
 use crate::logic::tools::{applied_rules, rule_title, AnyRule, RuleTool};
 use crate::model::app::AppModel;
 use crate::model::devices::Devices;
 use crate::model::flows::Flows;
-use crate::model::ui::{active_text_filter, DetailLayout, RuleToolView, ToolDraft, ToolTarget, Ui};
-use crate::screens::diff::model::diff_with;
+use crate::model::ui::{active_text_filter, DetailLayout, Ui};
 use crate::theme::{ActiveTokens as _, Tokens};
 use crate::views::code_view::{
     CodeView, CodeViewOptions, FindInPane, CONTEXT as CODE_VIEW, MAX_FIND_MATCHES,
@@ -234,89 +231,6 @@ fn tool_name(tool: RuleTool) -> &'static str {
         RuleTool::Script => "script",
         RuleTool::Expose => "expose",
     }
-}
-
-fn tool_view(tool: RuleTool) -> RuleToolView {
-    match tool {
-        RuleTool::Mock => RuleToolView::Mock,
-        RuleTool::Redirect => RuleToolView::Redirect,
-        RuleTool::Script => RuleToolView::Script,
-        RuleTool::Expose => RuleToolView::Expose,
-    }
-}
-
-// ---------------------------------------------------------------- flow actions
-
-/// `openTool`: a tool's screen, at one of its rules.
-fn open_tool(tool: RuleTool, rule_id: Option<String>, ui: &Entity<Ui>, cx: &mut App) {
-    ui.update(cx, |ui, cx| {
-        ui.open_tool_view(
-            tool_view(tool),
-            ToolTarget {
-                rule_id,
-                ..Default::default()
-            },
-            cx,
-        )
-    });
-}
-
-/// Matches the flow's own URL: its scheme, host and path, for its method.
-fn matcher_for(flow: &FlowSummary) -> Matcher {
-    let pathname = flow.path.split('?').next().unwrap_or("");
-    Matcher {
-        // Trailing * so the rule keeps matching when query parameters change.
-        url: format!("{}://{}{}*", flow.scheme, flow.host, pathname),
-        method: flow.method.clone(),
-        mode: MatchMode::Wildcard,
-        include_subpaths: false,
-    }
-}
-
-/// Opens a new mock filled with the flow's captured answer, not saved yet.
-pub fn mock_from_flow(flow: &FlowSummary, ui: &Entity<Ui>, cx: &mut App) {
-    let detail = bridge::host(cx).get_flow(flow.id);
-    // No name: the screen then titles the rule by what it matches.
-    let mut rule = new_mock_rule(new_id());
-    rule.matcher = matcher_for(flow);
-    let content = match detail {
-        Some(detail) if detail.summary.status.is_some() => to_http_message(&detail),
-        _ => "HTTP/1.1 200 OK\ncontent-type: application/json\n\n{}\n".to_string(),
-    };
-    open_draft(
-        RuleToolView::Mock,
-        ToolDraft::Mock { rule, content },
-        ui,
-        cx,
-    );
-}
-
-/// Opens a new redirect for the flow's host, not saved yet.
-pub fn redirect_from_flow(flow: &FlowSummary, ui: &Entity<Ui>, cx: &mut App) {
-    let mut rule = new_redirect_rule(new_id());
-    rule.matcher = matcher_for(flow);
-    rule.to_scheme = flow.scheme.clone();
-    open_draft(RuleToolView::Redirect, ToolDraft::Redirect { rule }, ui, cx);
-}
-
-/// Opens a new script for the flow's URL with the starter script, not saved yet.
-pub fn script_from_flow(flow: &FlowSummary, ui: &Entity<Ui>, cx: &mut App) {
-    let mut rule = new_script_rule(new_id());
-    rule.matcher = matcher_for(flow);
-    open_draft(RuleToolView::Script, ToolDraft::Script { rule }, ui, cx);
-}
-
-fn open_draft(tool: RuleToolView, draft: ToolDraft, ui: &Entity<Ui>, cx: &mut App) {
-    ui.update(cx, |ui, cx| {
-        ui.open_tool_view(
-            tool,
-            ToolTarget {
-                draft: Some(draft),
-                ..Default::default()
-            },
-            cx,
-        )
-    });
 }
 
 // ---------------------------------------------------------------- rows of the tables
@@ -767,14 +681,21 @@ impl Inspector {
             self.set_detail(None, cx);
             return;
         };
-        let core = bridge::host(cx).core.clone();
+        let host = bridge::host(cx);
+        let core = host.core.clone();
+        let mock = host.mock.clone();
         // While the next flow loads, the previous one stays visible to avoid a flash of
         // the empty state.
         self.loading = Some(cx.spawn(async move |this, cx| {
-            let detail = bridge::run(async move { core.engine.store().detail(id) })
-                .await
-                .ok()
-                .flatten();
+            let detail = bridge::run(async move {
+                match mock {
+                    Some(mock) => mock.get_flow(id),
+                    None => core.engine.store().detail(id),
+                }
+            })
+            .await
+            .ok()
+            .flatten();
             let _ = this.update(cx, |this, cx| this.set_detail(detail, cx));
         }));
     }
@@ -2145,38 +2066,6 @@ mod tests {
             2
         );
         assert!(auth_rows(&[]).is_empty());
-    }
-
-    #[test]
-    fn the_matcher_of_a_flow_ignores_its_query() {
-        let flow = FlowSummary {
-            id: 1,
-            method: "GET".into(),
-            url: "https://api.test/v1/cart?x=1".into(),
-            scheme: "https".into(),
-            host: "api.test".into(),
-            path: "/v1/cart?x=1".into(),
-            client: String::new(),
-            client_addr: String::new(),
-            status: None,
-            state: FlowState::Pending,
-            started_at: 0,
-            duration_ms: None,
-            request_size: 0,
-            response_size: None,
-            request_content_type: None,
-            response_content_type: None,
-            http_version: "HTTP/1.1".into(),
-            source: FlowSource::Proxy,
-            tags: Vec::new(),
-            rule_ids: Vec::new(),
-            is_websocket: false,
-            error: None,
-        };
-        let matcher = matcher_for(&flow);
-        assert_eq!(matcher.url, "https://api.test/v1/cart*");
-        assert_eq!(matcher.method, "GET");
-        assert!(!matcher.include_subpaths);
     }
 
     #[test]

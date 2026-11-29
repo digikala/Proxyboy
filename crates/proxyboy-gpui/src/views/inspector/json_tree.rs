@@ -191,6 +191,9 @@ pub struct JsonTree {
     expansion: Expansion,
     rows: Vec<Row>,
     list: ListState,
+    /// As tall as its rows, in a plain column, instead of a virtual list filling its
+    /// parent: for a place whose column scrolls as a whole (the Trace detail).
+    fit_content: bool,
 }
 
 impl JsonTree {
@@ -201,6 +204,18 @@ impl JsonTree {
             expansion: Expansion::default(),
             rows: Vec::new(),
             list: ListState::new(0, ListAlignment::Top, px(400.)),
+            fit_content: false,
+        }
+    }
+
+    /// A tree as tall as its open rows, as JsonTree.tsx is: the rows are laid out in a
+    /// plain column, which grows and shrinks with them and wraps a long value over as
+    /// many lines as it needs. Nodes start closed below depth two and arrays come in
+    /// pages, so the rows stay few unless the user opens them.
+    pub fn fit_content() -> Self {
+        Self {
+            fit_content: true,
+            ..Self::new()
         }
     }
 
@@ -374,6 +389,17 @@ impl Render for JsonTree {
         let t = cx.tokens().clone();
         if self.parsed.is_none() {
             return empty_state(&t, "The body is not valid JSON.").into_any_element();
+        }
+        if self.fit_content {
+            // `p-2 font-mono text-[12px] leading-[22px]`
+            return div()
+                .w_full()
+                .p(px(8.))
+                .font_family(assets::MONO)
+                .text_size(px(12.))
+                .line_height(px(22.))
+                .children((0..self.rows.len()).map(|ix| self.render_row(ix, &t, cx)))
+                .into_any_element();
         }
         let this = cx.entity().downgrade();
         let rows = list(self.list.clone(), move |ix, _, cx| {

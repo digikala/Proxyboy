@@ -13,6 +13,7 @@ use proxy_core::FlowDetail;
 use crate::bridge;
 use crate::logic::diff_parts::{flow_source, origin_of, ComparePart, Side, SideOrigin};
 use crate::logic::format::pretty_json;
+use crate::model::flows::Flows;
 use crate::model::ui::{Ui, View};
 
 /// A side as it is loaded: its text and where it came from.
@@ -275,12 +276,19 @@ pub fn diff_with(id: u64, ui: &Entity<Ui>, cx: &mut App) {
 
 /// The `diff` command (`diff` of commands.ts): two flows by id, else the two selected,
 /// else Diff as it is.
-pub fn diff_command(a: Option<u64>, b: Option<u64>, ui: &Entity<Ui>, cx: &mut App) {
+/// Whether the flows are there is the list's say (`useFlows.byId`), not the engine's.
+pub fn diff_command(
+    a: Option<u64>,
+    b: Option<u64>,
+    flows: &Entity<Flows>,
+    ui: &Entity<Ui>,
+    cx: &mut App,
+) {
     if let (Some(a), Some(b)) = (a, b) {
-        let host = bridge::host(cx);
+        let by_id = &flows.read(cx).by_id;
         let missing: Vec<u64> = [a, b]
             .into_iter()
-            .filter(|id| host.get_flow(*id).is_none())
+            .filter(|id| !by_id.contains_key(id))
             .collect();
         if !missing.is_empty() {
             let message = if missing.len() == 2 {

@@ -1,28 +1,29 @@
 //! The window frame of `src/App.tsx`: the top bar, the view, the status bar, the dialogs
 //! and the toast, and `useGlobalShortcuts` (the window's keys and the Esc chain).
 //!
-//! The views themselves are still placeholders in their real places and sizes: the
-//! sources column (WP9), the inspector (WP10), the live rules strip
-//! and the find row (WP11), the command bar (WP12) and the tool screens (WP13 on). The
-//! two splitters of capture (sources, inspector) are the real ones.
+//! The rule tools show the scaffold of `screens::rules` until each tool's package brings
+//! its own screen. The two splitters of capture (sources, inspector) are the real ones.
 
 use gpui::{
     div, prelude::*, px, Context, Entity, FocusHandle, FontWeight, KeyContext, Keystroke, Pixels,
-    PromptLevel, SharedString, Subscription, Window,
+    PromptLevel, Subscription, Window,
 };
 
 use crate::actions::{
-    About, Back, ClearFlows, CloseWindow, Find, MenuCommand, Minimize, NewRule, OpenSettings, Save,
-    ToggleCommandBar, Zoom,
+    About, Back, ClearFlows, CloseWindow, DiffFlow, Find, MenuCommand, Minimize, MockFlow, NewRule,
+    OpenSettings, RedirectFlow, Save, ScriptFlow, ToggleCommandBar, Zoom,
 };
 use crate::assets;
 use crate::bridge;
+use crate::commands::{run_flow_verb, FlowVerb, Stores};
 use crate::menu::{self, MenuBar};
 use crate::model::app::{AppEvent, AppModel};
 use crate::model::devices::Devices;
 use crate::model::flows::Flows;
-use crate::model::ui::{ConnectPart, DetailLayout, Ui, View};
-use crate::theme::{self, ActiveTokens, Tokens};
+use crate::model::ui::{ConnectPart, DetailLayout, RuleToolView, Ui, View};
+use crate::screens::rules;
+use crate::theme::{self, ActiveTokens};
+use crate::views::command_bar::CommandBar;
 use crate::views::find_row::FindRow;
 use crate::views::flow_table::FlowTable;
 use crate::views::inspector::Inspector;
@@ -55,6 +56,11 @@ pub struct Frame {
     sources: Entity<SplitterState>,
     inspector_right: Entity<SplitterState>,
     inspector_bottom: Entity<SplitterState>,
+    /// While `Ui.command_open`: made when it opens, dropped when it closes, so it starts
+    /// empty each time.
+    command_bar: Option<Entity<CommandBar>>,
+    /// The view last shown, to notice when it changes (see `refocus_when_gone`).
+    shown_view: View,
     _menu_bar: Entity<MenuBar>,
     _subscriptions: Vec<Subscription>,
 }
@@ -85,6 +91,18 @@ impl Frame {
             cx.observe(&app, |_, _, cx| cx.notify()),
             cx.observe(&flows, |_, _, cx| cx.notify()),
             cx.observe(&ui, |_, _, cx| cx.notify()),
+            cx.observe_in(&ui, window, |this, _, window, cx| {
+                this.sync_command_bar(window, cx)
+            }),
+            // A view that goes takes what had the focus in it with it (a Trace row opened
+            // with Enter): the window keeps the keyboard, as a page's body does.
+            cx.observe_in(&ui, window, |this, ui, window, cx| {
+                let view = ui.read(cx).view;
+                if view != this.shown_view {
+                    this.shown_view = view;
+                    refocus_when_gone(this.focus.clone(), window);
+                }
+            }),
             // What the stores report goes to the one toast (`useUi.showToast`).
             cx.subscribe(&app, |this, _, event: &AppEvent, cx| match event {
                 AppEvent::Toast(message) => {
@@ -144,12 +162,65 @@ impl Frame {
             sources,
             inspector_right,
             inspector_bottom,
+            command_bar: None,
+            shown_view: View::Capture,
             _menu_bar: menu_bar,
             _subscriptions,
         }
     }
 
-    /// ⌘K. The command bar itself is WP12; the field shows it open meanwhile.
+    fn stores(&self) -> Stores {
+        Stores::new(&self.ui, &self.app, &self.flows)
+    }
+
+    /// Makes the command bar when it opens and drops it when it closes. The focus goes
+    /// back to where it was, unless what the bar ran put it somewhere else (the find
+    /// row's field).
+    fn sync_command_bar(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let open = self.ui.read(cx).command_open;
+        match (open, self.command_bar.is_some()) {
+            (true, false) => {
+                let (stores, devices) = (self.stores(), self.devices.clone());
+                self.command_bar = Some(cx.new(|cx| CommandBar::new(&stores, devices, window, cx)));
+            }
+            (false, true) => {
+                let Some(bar) = self.command_bar.take() else {
+                    return;
+                };
+                let (field, before) = {
+                    let bar = bar.read(cx);
+                    (bar.field_focus(cx), bar.before.clone())
+                };
+                if field.is_focused(window) {
+                    window.focus(before.as_ref().unwrap_or(&self.focus), cx);
+                    // What the bar ran may have taken that element off the screen (a jump
+                    // closes the find row): then the window keeps the keyboard, as a
+                    // web page's body does when the focused input goes.
+                    refocus_when_gone(self.focus.clone(), window);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// ⌥S, ⌥R, ⌥W, ⌥D: a verb for the focused flow. Only where flows are listed (the
+    /// binding's context); flows and trace lines share one id sequence, and only a flow
+    /// has these verbs.
+    fn flow_verb(&mut self, verb: FlowVerb, cx: &mut Context<Self>) {
+        let ui = self.ui.read(cx);
+        if ui.dialog.is_some() || ui.command_open {
+            return;
+        }
+        let Some(flow) = ui
+            .focused_id
+            .and_then(|id| self.flows.read(cx).by_id.get(&id).cloned())
+        else {
+            return;
+        };
+        run_flow_verb(verb, &flow, &self.ui, cx);
+    }
+
+    /// ⌘K.
     fn toggle_command_bar(&mut self, _: &ToggleCommandBar, _: &mut Window, cx: &mut Context<Self>) {
         self.ui.update(cx, |ui, cx| {
             if ui.dialog.is_none() {
@@ -207,10 +278,9 @@ impl Frame {
         if dialog.is_some() {
             return;
         }
-        // The command bar (WP12) steps back itself and never lets Escape through; until
-        // it exists, Escape closes what the field opened.
+        // The command bar has the keyboard and steps back itself; Escape gets here only
+        // when the focus is somewhere else.
         if command_open {
-            self.ui.update(cx, |ui, cx| ui.set_command_open(false, cx));
             return;
         }
         // A select counts as typing too (App.tsx `isTyping`): gpui-component's keeps the
@@ -228,7 +298,7 @@ impl Frame {
     }
 
     fn menu_command(&mut self, action: &MenuCommand, _: &mut Window, cx: &mut Context<Self>) {
-        menu::choose(&action.id, &self.ui, &self.app, cx);
+        menu::choose(&action.id, &self.stores(), cx);
     }
 
     /// The About item: Tauri's standard panel showed the name and the version.
@@ -356,18 +426,23 @@ impl Frame {
                     .child(counts),
             )
     }
+}
 
-    /// A tool's screen, until its package draws it: the place it fills and its status
-    /// bar.
-    fn screen(&self, view: View, t: &Tokens) -> impl IntoElement {
-        div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .min_h_0()
-            .child(region_named(format!("{} screen", view.name()).into(), t.faint).flex_1())
-            .child(status_bar(&self.ui, &self.app))
-    }
+/// Once the next frame is drawn, gives the focus to `fallback` if what had it is no longer
+/// on screen (or was dropped). A key goes to the focused element's place in the tree;
+/// with none, gpui dispatches from the root, above the frame's `Window` context, and
+/// ⌘K, ⌘F and Esc would find no binding.
+pub(crate) fn refocus_when_gone(fallback: FocusHandle, window: &mut Window) {
+    window.on_next_frame(move |window, _| {
+        window.on_next_frame(move |window, cx| {
+            let gone = window
+                .focused(cx)
+                .is_none_or(|focused| !focused.is_rendered(window));
+            if gone {
+                window.focus(&fallback, cx);
+            }
+        });
+    });
 }
 
 /// Plays ⌘F back to the focused element when it is in a code view; false elsewhere.
@@ -399,19 +474,6 @@ fn plural(count: usize, one: &str) -> String {
     format!("{count} {one}{}", plural_s(count))
 }
 
-fn region_named(name: SharedString, color: gpui::Hsla) -> gpui::Div {
-    div()
-        .flex()
-        .items_center()
-        .justify_center()
-        .min_w_0()
-        .min_h_0()
-        .font_family(assets::MONO)
-        .text_size(px(11.))
-        .text_color(color)
-        .child(name)
-}
-
 impl Render for Frame {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.tokens().clone();
@@ -438,10 +500,28 @@ impl Render for Frame {
             .on_action(cx.listener(Self::back))
             .on_action(cx.listener(Self::menu_command))
             .on_action(cx.listener(Self::about))
-            // ⌘N and ⌘S belong to the rule screens and Connect; elsewhere they do
-            // nothing, and their menu items stay enabled as in the Tauri app.
-            .on_action(|_: &NewRule, _, _| {})
-            .on_action(|_: &Save, _, _| {})
+            .on_action(cx.listener(|this, _: &MockFlow, _, cx| this.flow_verb(FlowVerb::Mock, cx)))
+            .on_action(
+                cx.listener(|this, _: &RedirectFlow, _, cx| this.flow_verb(FlowVerb::Redirect, cx)),
+            )
+            .on_action(
+                cx.listener(|this, _: &ScriptFlow, _, cx| this.flow_verb(FlowVerb::Script, cx)),
+            )
+            .on_action(cx.listener(|this, _: &DiffFlow, _, cx| this.flow_verb(FlowVerb::Diff, cx)))
+            // ⌘N and ⌘S belong to the rule screens and Connect, which take them while the
+            // focus is in them. From elsewhere (the top bar, the menu) they reach a rule
+            // screen here; on other views they do nothing, and their menu items stay
+            // enabled as in the Tauri app.
+            .on_action(move |_: &NewRule, _, cx| {
+                if matches!(view, View::Rule(_)) {
+                    rules::screen::new_rule_from_window(cx)
+                }
+            })
+            .on_action(move |_: &Save, _, cx| {
+                if matches!(view, View::Rule(_)) {
+                    rules::screen::save_from_window(cx)
+                }
+            })
             .on_action(|_: &CloseWindow, window, _| window.remove_window())
             .on_action(|_: &Minimize, window, _| window.minimize_window())
             .on_action(|_: &Zoom, window, _| window.zoom_window())
@@ -467,8 +547,33 @@ impl Render for Frame {
                 View::Connect => this.child(crate::screens::connect::screen(
                     &self.app, &self.ui, window, cx,
                 )),
-                other => this.child(self.screen(other, &t)),
+                View::Trace => this.child(crate::screens::trace::screen(
+                    &self.app,
+                    &self.flows,
+                    &self.ui,
+                    &self.devices,
+                    window,
+                    cx,
+                )),
+                // The rule tools: each line is replaced by the tool's own screen (WP14
+                // Mocks, WP15 Redirects, WP16 Scripting, WP17 Exposed ports).
+                View::Rule(RuleToolView::Mock) => {
+                    this.child(crate::screens::mock::screen(&self.stores(), window, cx))
+                }
+                View::Rule(RuleToolView::Redirect) => {
+                    this.child(crate::screens::redirect::screen(&self.stores(), window, cx))
+                }
+                View::Rule(RuleToolView::Script) => {
+                    this.child(crate::screens::script::screen(&self.stores(), window, cx))
+                }
+                View::Rule(RuleToolView::Expose) => this.child(crate::screens::expose::screen(
+                    &self.stores(),
+                    &self.devices,
+                    window,
+                    cx,
+                )),
             })
+            .children(self.command_bar.clone())
             // App.tsx `Dialogs`.
             .children(crate::screens::update_dialog::dialogs(dialog, &self.ui, cx))
             .children(toast_message.map(toast))
@@ -508,6 +613,72 @@ mod tests {
                         })),
                 )
         }
+    }
+
+    /// A window whose `Window` context sits below the root, as the frame does under
+    /// gpui-component's `Root`, with a screen that can go away under the focus.
+    struct Screens {
+        root: FocusHandle,
+        screen: FocusHandle,
+        screen_shown: bool,
+        toggles: usize,
+    }
+
+    impl Render for Screens {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            div().size_full().child(
+                div()
+                    .key_context("Window")
+                    .track_focus(&self.root)
+                    .on_action(cx.listener(|this, _: &ToggleCommandBar, _, _| this.toggles += 1))
+                    .size_full()
+                    .when(self.screen_shown, |this| {
+                        this.child(div().track_focus(&self.screen).size(px(10.)))
+                    }),
+            )
+        }
+    }
+
+    #[gpui::test]
+    fn keys_still_work_after_the_focused_screen_goes(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let bindings = crate::actions::bindings(cx);
+            cx.bind_keys(bindings)
+        });
+        let (view, cx) = cx.add_window_view(|_, cx| Screens {
+            root: cx.focus_handle(),
+            screen: cx.focus_handle(),
+            screen_shown: true,
+            toggles: 0,
+        });
+        let leave = |cx: &mut gpui::VisualTestContext, refocus: bool| {
+            view.update_in(cx, |this, window, cx| {
+                this.screen_shown = true;
+                window.focus(&this.screen, cx);
+                cx.notify();
+            });
+            cx.run_until_parked();
+            // Enter on a Trace row: the view goes, and the row's list with it.
+            view.update_in(cx, |this, window, cx| {
+                this.screen_shown = false;
+                this.toggles = 0;
+                if refocus {
+                    refocus_when_gone(this.root.clone(), window);
+                }
+                cx.notify();
+            });
+            cx.run_until_parked();
+            // Tests have no frame loop: the two frames the restore waits for.
+            for _ in 0..2 {
+                view.update_in(cx, |_, window, cx| window.simulate_next_frame(cx));
+                cx.run_until_parked();
+            }
+            cx.simulate_keystrokes("cmd-k");
+            view.read_with(cx, |this, _| this.toggles)
+        };
+        // The bug: with the focus on nothing on screen, ⌘K finds no binding.
+        assert_eq!(leave(cx, false), 0);
+        assert_eq!(leave(cx, true), 1);
     }
 
     #[gpui::test]

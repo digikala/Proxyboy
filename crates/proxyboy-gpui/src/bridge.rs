@@ -34,6 +34,7 @@ use proxy_host::system::{adb, simctl, system_proxy};
 use proxy_host::update::{self, UpdateCheck, UpdateDownload, UpdatePrefs};
 use proxy_host::{CaInfo, Core, ProxyStatus};
 
+use crate::mock_traffic::{self, Mock};
 use crate::model::app::AppModel;
 use crate::model::devices::Devices;
 use crate::model::flows::Flows;
@@ -100,10 +101,21 @@ pub fn data_dir() -> Option<PathBuf> {
     dirs::data_dir().map(|dir| dir.join(APP_IDENTIFIER))
 }
 
+/// Under `--mock` the system proxy switch is the mock's flag, not the machine's.
+fn with_mock_proxy(mut status: ProxyStatus, mock: &Option<Arc<Mock>>) -> ProxyStatus {
+    if let Some(mock) = mock {
+        status.system_proxy_enabled = mock.system_proxy_enabled();
+    }
+    status
+}
+
 /// The engine and the MCP endpoint, as a gpui global.
 pub struct Host {
     pub core: Core,
     pub mcp: Arc<McpServer>,
+    /// `--mock`: generated traffic and a pretend update server in place of the engine's
+    /// flows and the real update check (see `mock_traffic`). Everything else stays real.
+    pub mock: Option<Arc<Mock>>,
 }
 
 impl Global for Host {}
@@ -124,13 +136,17 @@ pub struct ExternalChanges {
 /// follows the paired devices. A busy port is not fatal: the window opens and shows the
 /// error. Only a data folder that cannot be used, or a root certificate that cannot be
 /// made, stops the app.
-pub fn start_host(data_dir: &Path) -> Result<(Host, ExternalChanges), String> {
+pub fn start_host(
+    data_dir: &Path,
+    mock: Option<Arc<Mock>>,
+) -> Result<(Host, ExternalChanges), String> {
     std::fs::create_dir_all(data_dir)
         .map_err(|err| format!("Cannot create {}: {err}", data_dir.display()))?;
 
     // If the last run ended without cleanup, the machine still points at a dead proxy.
     let backup = files::system_proxy_backup(data_dir);
-    if system_proxy::is_enabled(&backup) {
+    // Under --mock nothing leaves the app, so there is nothing of ours to put back.
+    if mock.is_none() && system_proxy::is_enabled(&backup) {
         if let Err(err) = system_proxy::disable(&backup) {
             eprintln!("could not restore the system proxy settings: {err}");
         }
@@ -159,14 +175,29 @@ pub fn start_host(data_dir: &Path) -> Result<(Host, ExternalChanges), String> {
     // The window only learns about its own changes from the operations it calls; what
     // an agent changes has to be pushed to it.
     let (changes_tx, changes) = async_channel::unbounded();
+    let notify_mock = mock.clone();
     let notify: Notify = Arc::new(move |change| {
+        // Flows made from now on are tagged against what an agent saved.
+        let change = match (&notify_mock, change) {
+            (Some(mock), Change::Rules { rules, status }) => {
+                mock.set_rules(rules.clone());
+                Change::Rules {
+                    status: with_mock_proxy(status, &Some(mock.clone())),
+                    rules,
+                }
+            }
+            (_, change) => change,
+        };
         let _ = changes_tx.try_send(change);
     });
     let mcp = Arc::new(McpServer::new(core.clone(), notify));
     // Like the proxy's port, a busy one is shown in Settings instead of being fatal.
     runtime().block_on(mcp.apply(files::load_mcp_prefs(&core.data_dir)));
 
-    Ok((Host { core, mcp }, ExternalChanges { changes, devices }))
+    Ok((
+        Host { core, mcp, mock },
+        ExternalChanges { changes, devices },
+    ))
 }
 
 impl ExternalChanges {
@@ -198,6 +229,27 @@ impl ExternalChanges {
 /// each batch as it comes (flows.ts's second 50 ms timer existed for IPC). Nobody else
 /// subscribes to the store.
 pub fn start_flow_stream(flows: Entity<Flows>, cx: &mut App) {
+    // The mock's events come down its own channel; its first batch is the replay.
+    if let Some(mock) = host(cx).mock.clone() {
+        let rx = mock.events();
+        {
+            let _inside_runtime = runtime().enter();
+            mock.start_live();
+        }
+        cx.spawn(async move |cx| {
+            while let Ok(mut events) = rx.recv().await {
+                while let Ok(more) = rx.try_recv() {
+                    events.extend(more);
+                }
+                flows.update(cx, |flows, cx| {
+                    flows.apply(events);
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+        return;
+    }
     // Unbounded: the batching already bounds the rate, and a bounded channel would stall
     // the engine's task while the UI is busy.
     let (tx, rx) = async_channel::unbounded::<Vec<FlowEvent>>();
@@ -227,9 +279,12 @@ pub fn start_flow_stream(flows: Entity<Flows>, cx: &mut App) {
 /// them. Registered once, in main.
 pub fn restore_system_proxy_on_quit(cx: &mut App) {
     cx.on_app_quit(|cx| {
-        let backup = host(cx).core.system_proxy_backup();
-        if let Err(err) = system_proxy::disable(&backup) {
-            eprintln!("could not restore the system proxy settings: {err}");
+        // The mock never changed the machine's settings, so there is nothing to restore.
+        if host(cx).mock.is_none() {
+            let backup = host(cx).core.system_proxy_backup();
+            if let Err(err) = system_proxy::disable(&backup) {
+                eprintln!("could not restore the system proxy settings: {err}");
+            }
         }
         async {}
     })
@@ -256,10 +311,14 @@ impl Host {
 
     pub fn get_status(&self) -> impl Future<Output = Result<ProxyStatus, String>> + 'static {
         let core = self.core.clone();
-        run(async move { core.status().await })
+        let mock = self.mock.clone();
+        run(async move { with_mock_proxy(core.status().await, &mock) })
     }
 
     pub fn get_flow(&self, id: u64) -> Option<FlowDetail> {
+        if let Some(mock) = &self.mock {
+            return mock.get_flow(id);
+        }
         self.core.engine.store().detail(id)
     }
 
@@ -269,16 +328,29 @@ impl Host {
         query: String,
         scope: SearchScope,
     ) -> impl Future<Output = Result<Vec<u64>, String>> + 'static {
+        if let Some(mock) = self.mock.clone() {
+            return futures::future::Either::Left(std::future::ready(Ok(
+                mock.search(&query, scope)
+            )));
+        }
         let core = self.core.clone();
-        run_fallible(async move { core.search_flows(query, scope).await })
+        futures::future::Either::Right(run_fallible(async move {
+            core.search_flows(query, scope).await
+        }))
     }
 
     /// Removes the given flows, or everything when ids is omitted.
     pub fn clear_flows(&self, ids: Option<Vec<u64>>) {
+        if let Some(mock) = &self.mock {
+            return mock.clear(ids);
+        }
         self.core.engine.store().clear(ids);
     }
 
     pub fn set_capturing(&self, capturing: bool) {
+        if let Some(mock) = &self.mock {
+            mock.set_capturing(capturing);
+        }
         self.core.engine.store().set_capturing(capturing);
     }
 
@@ -292,7 +364,14 @@ impl Host {
         rules: Rules,
     ) -> impl Future<Output = Result<ProxyStatus, String>> + 'static {
         let core = self.core.clone();
-        run_fallible(async move { core.save_rules(rules).await })
+        let mock = self.mock.clone();
+        run_fallible(async move {
+            let status = core.save_rules(rules.clone()).await?;
+            if let Some(mock) = &mock {
+                mock.set_rules(rules);
+            }
+            Ok(with_mock_proxy(status, &mock))
+        })
     }
 
     /// Reads a mock file as text.
@@ -300,7 +379,13 @@ impl Host {
         &self,
         path: String,
     ) -> impl Future<Output = Result<String, String>> + 'static {
-        run_fallible(files::read_text_file(path))
+        let mock = self.mock.clone();
+        run_fallible(async move {
+            match mock {
+                Some(mock) => mock.read_text_file(&path),
+                None => files::read_text_file(path).await,
+            }
+        })
     }
 
     /// One file chosen in the system's open panel, or None when it was cancelled.
@@ -345,7 +430,13 @@ impl Host {
         extension: String,
     ) -> impl Future<Output = Result<String, String>> + 'static {
         let core = self.core.clone();
-        run_fallible(async move { core.write_mock_file(&rule_id, &content, &extension).await })
+        let mock = self.mock.clone();
+        run_fallible(async move {
+            match mock {
+                Some(mock) => Ok(mock.write_mock_file(&rule_id, content, &extension)),
+                None => core.write_mock_file(&rule_id, &content, &extension).await,
+            }
+        })
     }
 
     /// Where a redirect would send a request for `url`, worked out by the engine with the
@@ -388,23 +479,50 @@ impl Host {
         settings: Settings,
     ) -> impl Future<Output = Result<ProxyStatus, String>> + 'static {
         let core = self.core.clone();
-        run_fallible(async move { core.save_settings(settings).await })
+        let mock = self.mock.clone();
+        run_fallible(async move {
+            let accept = settings.accept_trace_lines;
+            let status = core.save_settings(settings).await?;
+            // Only once the engine took them, as the mock's own state followed its save.
+            if let Some(mock) = &mock {
+                mock.set_accept_trace_lines(accept);
+            }
+            Ok(with_mock_proxy(status, &mock))
+        })
     }
 
     pub fn get_ca_info(&self) -> impl Future<Output = Result<CaInfo, String>> + 'static {
         let core = self.core.clone();
-        run(async move { core.ca_info().await })
+        let mock = self.mock.clone();
+        run(async move {
+            match mock {
+                Some(mock) => mock.ca_info(),
+                None => core.ca_info().await,
+            }
+        })
     }
 
     /// Adds the root certificate to the login keychain and marks it trusted (macOS asks for a password).
     pub fn install_ca_on_mac(&self) -> impl Future<Output = Result<CaInfo, String>> + 'static {
         let core = self.core.clone();
-        run_fallible(async move { core.install_ca_on_mac().await })
+        let mock = self.mock.clone();
+        run_fallible(async move {
+            match mock {
+                Some(mock) => Ok(mock.install_ca_on_mac()),
+                None => core.install_ca_on_mac().await,
+            }
+        })
     }
 
     pub fn reveal_ca(&self) -> impl Future<Output = Result<(), String>> + 'static {
         let core = self.core.clone();
-        run_fallible(async move { core.reveal_ca().await })
+        let mock = self.mock.is_some();
+        run_fallible(async move {
+            if mock {
+                return Ok(());
+            }
+            core.reveal_ca().await
+        })
     }
 
     pub fn set_system_proxy(
@@ -412,13 +530,28 @@ impl Host {
         enabled: bool,
     ) -> impl Future<Output = Result<ProxyStatus, String>> + 'static {
         let core = self.core.clone();
-        run_fallible(async move { core.set_system_proxy(enabled).await })
+        let mock = self.mock.clone();
+        run_fallible(async move {
+            match &mock {
+                Some(mock_state) => {
+                    mock_state.set_system_proxy(enabled);
+                    Ok(with_mock_proxy(core.status().await, &mock))
+                }
+                None => core.set_system_proxy(enabled).await,
+            }
+        })
     }
 
     pub fn list_android_devices(
         &self,
     ) -> impl Future<Output = Result<Vec<adb::AndroidDevice>, String>> + 'static {
-        run_fallible(adb::list_devices())
+        let mock = self.mock.clone();
+        run_fallible(async move {
+            match mock {
+                Some(mock) => Ok(mock.android_devices()),
+                None => adb::list_devices().await,
+            }
+        })
     }
 
     pub fn set_android_proxy(
@@ -427,7 +560,16 @@ impl Host {
         enabled: bool,
     ) -> impl Future<Output = Result<Vec<adb::AndroidDevice>, String>> + 'static {
         let core = self.core.clone();
-        run_fallible(async move { core.set_android_proxy(&serial, enabled).await })
+        let mock = self.mock.clone();
+        run_fallible(async move {
+            match mock {
+                Some(mock) => {
+                    let port = core.engine.settings().await.port;
+                    Ok(mock.set_android_proxy(&serial, enabled, port))
+                }
+                None => core.set_android_proxy(&serial, enabled).await,
+            }
+        })
     }
 
     pub fn install_ca_on_android(
@@ -435,13 +577,25 @@ impl Host {
         serial: String,
     ) -> impl Future<Output = Result<String, String>> + 'static {
         let core = self.core.clone();
-        run_fallible(async move { core.install_ca_on_android(&serial).await })
+        let mock = self.mock.clone();
+        run_fallible(async move {
+            match mock {
+                Some(mock) => Ok(mock.install_ca_on_android()),
+                None => core.install_ca_on_android(&serial).await,
+            }
+        })
     }
 
     pub fn list_ios_simulators(
         &self,
     ) -> impl Future<Output = Result<Vec<simctl::IosSimulator>, String>> + 'static {
-        run_fallible(simctl::list_booted())
+        let mock = self.mock.clone();
+        run_fallible(async move {
+            match mock {
+                Some(mock) => Ok(mock.ios_simulators()),
+                None => simctl::list_booted().await,
+            }
+        })
     }
 
     pub fn install_ca_on_ios_simulator(
@@ -449,21 +603,36 @@ impl Host {
         udid: String,
     ) -> impl Future<Output = Result<(), String>> + 'static {
         let core = self.core.clone();
-        run_fallible(async move { core.install_ca_on_ios_simulator(&udid).await })
+        let mock = self.mock.is_some();
+        run_fallible(async move {
+            if mock {
+                return Ok(());
+            }
+            core.install_ca_on_ios_simulator(&udid).await
+        })
     }
 
     /// The crate's version is the app's version: Tauri read it from tauri.conf.json, and
     /// WP23 keeps the two in step until the cutover removes that file.
     pub fn get_app_version(&self) -> &'static str {
+        if self.mock.is_some() {
+            return mock_traffic::MOCK_VERSION;
+        }
         env!("CARGO_PKG_VERSION")
     }
 
     pub fn get_update_prefs(&self) -> UpdatePrefs {
+        if let Some(mock) = &self.mock {
+            return mock.get_update_prefs();
+        }
         self.core.update_prefs()
     }
 
     /// Saves the update preferences and returns them as stored. Does not touch the proxy.
     pub fn save_update_prefs(&self, prefs: UpdatePrefs) -> Result<UpdatePrefs, String> {
+        if let Some(mock) = &self.mock {
+            return mock.save_update_prefs(prefs);
+        }
         self.core.save_update_prefs(prefs)
     }
 
@@ -473,7 +642,14 @@ impl Host {
         endpoint: String,
     ) -> impl Future<Output = Result<UpdateCheck, String>> + 'static {
         let version = self.get_app_version();
-        run_fallible(async move { update::check(&endpoint, version, update::machine_arch()).await })
+        let mock = self.mock.clone();
+        run_fallible(async move {
+            if let Some(mock) = mock {
+                tokio::time::sleep(std::time::Duration::from_millis(500)).await;
+                return mock.check_for_update(&endpoint);
+            }
+            update::check(&endpoint, version, update::machine_arch()).await
+        })
     }
 
     /// Downloads the zip into the Downloads folder and returns the path of the saved file.
@@ -481,7 +657,12 @@ impl Host {
         &self,
         download: UpdateDownload,
     ) -> impl Future<Output = Result<String, String>> + 'static {
+        let mock = self.mock.clone();
         run_fallible(async move {
+            if let Some(mock) = mock {
+                tokio::time::sleep(std::time::Duration::from_millis(1200)).await;
+                return mock.download_update(&download);
+            }
             // Tauri's `download_dir`, with its message when there is none.
             let downloads = dirs::download_dir()
                 .ok_or("Cannot find the Downloads folder: unknown path".to_string())?;
@@ -495,7 +676,14 @@ impl Host {
         &self,
         path: String,
     ) -> impl Future<Output = Result<(), String>> + 'static {
-        run_fallible(async move { update::reveal_downloaded_update(&path).await })
+        let mock = self.mock.is_some();
+        run_fallible(async move {
+            // The mock's file is not on disk.
+            if mock {
+                return Ok(());
+            }
+            update::reveal_downloaded_update(&path).await
+        })
     }
 
     pub fn get_mcp_status(&self) -> impl Future<Output = Result<McpStatus, String>> + 'static {

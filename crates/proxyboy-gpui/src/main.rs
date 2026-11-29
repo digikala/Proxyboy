@@ -7,9 +7,11 @@
 mod actions;
 mod assets;
 mod bridge;
+mod commands;
 #[allow(dead_code)]
 mod logic;
 mod menu;
+mod mock_traffic;
 mod model;
 mod prefs;
 mod screens;
@@ -35,10 +37,36 @@ fn main() {
         Ok(runtime) => runtime,
         Err(err) => fail(&format!("could not start the async runtime: {err}")),
     };
-    let Some(data_dir) = bridge::data_dir() else {
-        fail("could not find the data folder");
+    // `--mock`: generated traffic (mock_traffic.rs, from backend.mock.ts). The engine runs
+    // on a scratch data folder so the real one is never touched. Other flags are ignored.
+    let mock_options = mock_traffic::MockOptions::from_args(std::env::args().skip(1));
+    let is_mock = mock_options.is_some();
+    let data_dir = if is_mock {
+        let dir = mock_traffic::scratch_data_dir();
+        let mut rng = mock_traffic::Rng::new(mock_traffic::now_ms());
+        if let Err(err) = mock_traffic::prepare_data_dir(&dir, mock_traffic::now_ms(), &mut rng) {
+            fail(&err);
+        }
+        dir
+    } else {
+        match bridge::data_dir() {
+            Some(dir) => dir,
+            None => fail("could not find the data folder"),
+        }
     };
-    let (host, external_changes) = match bridge::start_host(&data_dir) {
+    // Started from what the engine will load, as the original read its stored state.
+    let mock = mock_options.map(|options| {
+        std::sync::Arc::new(mock_traffic::Mock::starting_from(
+            options,
+            mock_traffic::now_ms(),
+            proxy_host::files::load_rules(&data_dir),
+            proxy_host::files::load_settings(&data_dir).accept_trace_lines,
+        ))
+    });
+    if let Some(mock) = &mock {
+        mock.persist_files_in(data_dir.join("mock-files.json"));
+    }
+    let (host, external_changes) = match bridge::start_host(&data_dir, mock) {
         Ok(started) => started,
         Err(err) => fail(&err),
     };
@@ -69,7 +97,10 @@ fn main() {
             })
             .detach();
 
-            let app = cx.new(|_| AppModel::default());
+            let app = cx.new(|_| AppModel {
+                is_mock,
+                ..AppModel::default()
+            });
             let flows = cx.new(|_| Flows::default());
             let devices = cx.new(|_| Devices::default());
             let ui = cx.new(Ui::new);

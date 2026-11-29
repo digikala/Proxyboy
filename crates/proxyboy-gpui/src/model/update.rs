@@ -66,10 +66,17 @@ impl UpdateModel {
 
     pub fn load(&mut self, cx: &mut Context<Self>) -> Task<Result<(), String>> {
         let host = bridge::host(cx);
-        let core = host.core.clone();
+        let host_core = host.core.clone();
+        let mock = host.mock.clone();
         let current_version = host.get_app_version();
-        // The file is read on tokio, like every other call to the host.
-        let prefs = bridge::run(async move { core.update_prefs() });
+        // The file is read on tokio, like every other call to the host (the mock's
+        // prefs, under --mock, are `Host::get_update_prefs`).
+        let prefs = bridge::run(async move {
+            match mock {
+                Some(mock) => mock.get_update_prefs(),
+                None => host_core.update_prefs(),
+            }
+        });
         cx.spawn(async move |this, cx| {
             let prefs = prefs.await?;
             this.update(cx, |update, cx| {
@@ -89,8 +96,15 @@ impl UpdateModel {
     ) -> Task<Result<UpdatePrefs, String>> {
         // As update.ts: what was saved before this call, not what another save set since.
         let before = self.prefs.clone();
-        let core = bridge::host(cx).core.clone();
-        let saved = bridge::run(async move { core.save_update_prefs(prefs) });
+        let host = bridge::host(cx);
+        let core = host.core.clone();
+        let mock = host.mock.clone();
+        let saved = bridge::run(async move {
+            match mock {
+                Some(mock) => mock.save_update_prefs(prefs),
+                None => core.save_update_prefs(prefs),
+            }
+        });
         cx.spawn(async move |this, cx| {
             let saved = saved.await??;
             let _ = this.update(cx, |update, cx| {

@@ -68,8 +68,9 @@ impl MenuCommand {
 
 /// Where the ⌥ verbs apply: on capture and Trace, not while typing, not in the command
 /// bar (App.tsx: "With Option held, a letter typed into a field is a character of its
-/// own").
-pub const FLOW_VERB_CONTEXT: &str = "(Capture || Trace) && !Input && !CommandBar";
+/// own"). A select counts as typing too (`isTyping`); gpui-component's keeps the focus
+/// on its trigger after a choice.
+pub const FLOW_VERB_CONTEXT: &str = "(Capture || Trace) && !Input && !Select && !CommandBar";
 
 /// Every binding of the app. The command bar (WP12), the flow table (WP8), the rule
 /// screens (WP13) and the code view (WP10) add their own contexts' keys.
@@ -87,10 +88,11 @@ pub fn bindings(cx: &App) -> Vec<KeyBinding> {
         // README Keys.
         bind("secondary-k", Box::new(ToggleCommandBar), window),
         bind("secondary-f", Box::new(Find), Some("Window && !CodeView")),
+        // A select is typing too (App.tsx `isTyping`).
         bind(
             "secondary-backspace",
             Box::new(ClearFlows),
-            Some("Window && !Input"),
+            Some("Window && !Input && !Select"),
         ),
         bind("secondary-,", Box::new(OpenSettings), window),
         bind("secondary-n", Box::new(NewRule), window),
@@ -150,6 +152,7 @@ mod tests {
         root: FocusHandle,
         capture: FocusHandle,
         field: FocusHandle,
+        select: FocusHandle,
         fired: Vec<&'static str>,
     }
 
@@ -164,7 +167,8 @@ mod tests {
                     div()
                         .key_context("Capture")
                         .track_focus(&self.capture)
-                        .child(div().key_context("Input").track_focus(&self.field)),
+                        .child(div().key_context("Input").track_focus(&self.field))
+                        .child(div().key_context("Select").track_focus(&self.select)),
                 )
         }
     }
@@ -194,6 +198,7 @@ mod tests {
             root: cx.focus_handle(),
             capture: cx.focus_handle(),
             field: cx.focus_handle(),
+            select: cx.focus_handle(),
             fired: Vec::new(),
         });
         let press = |cx: &mut TestAppContext, focus: fn(&Probe) -> &FocusHandle| {
@@ -216,6 +221,8 @@ mod tests {
         assert_eq!(press(cx, |p| &p.capture), ["mock", "clear"]);
         // In a field ⌥S is a character and ⌘⌫ deletes to the line start.
         assert!(press(cx, |p| &p.field).is_empty());
+        // A select that kept the focus after a choice counts as typing too.
+        assert!(press(cx, |p| &p.select).is_empty());
         // Outside capture and Trace the verbs do not apply; ⌘⌫ does.
         assert_eq!(press(cx, |p| &p.root), ["clear"]);
     }
