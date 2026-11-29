@@ -43,6 +43,10 @@ use crate::model::flows::Flows;
 /// read and write the same files.
 const APP_IDENTIFIER: &str = "com.proxyboy.desktop";
 
+/// The name of the runtime's threads: a panic there is caught by tokio (`run`), which
+/// `crash` tells apart from one that ends the app.
+pub const ENGINE_THREAD: &str = "proxyboy-engine";
+
 /// Set once in main before the gpui app starts.
 static RUNTIME: OnceLock<tokio::runtime::Handle> = OnceLock::new();
 
@@ -51,7 +55,7 @@ static RUNTIME: OnceLock<tokio::runtime::Handle> = OnceLock::new();
 pub fn start_runtime() -> std::io::Result<tokio::runtime::Runtime> {
     let runtime = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
-        .thread_name("proxyboy-engine")
+        .thread_name(ENGINE_THREAD)
         .build()?;
     RUNTIME
         .set(runtime.handle().clone())

@@ -21,8 +21,9 @@ use std::rc::Rc;
 use std::sync::Once;
 
 use gpui::{
-    actions, div, prelude::*, px, App, Context, Entity, EventEmitter, FontWeight, HighlightStyle,
-    Hsla, KeyBinding, KeyBindingContextPredicate, SharedString, Subscription, Window,
+    actions, div, prelude::*, px, App, Context, Entity, EventEmitter, Focusable as _, FontWeight,
+    HighlightStyle, Hsla, KeyBinding, KeyBindingContextPredicate, SharedString, Subscription,
+    Window,
 };
 use gpui_component::highlighter::{LanguageConfig, LanguageRegistry};
 use gpui_component::input::{
@@ -45,10 +46,10 @@ actions!(
     [
         /// ⌘F inside a code pane: its own find box instead of the find row.
         FindInPane,
-        /// Tab in an editable code view: on to the next control, as CodeMirror's
+        /// Tab in a code view, editable or not: on to the next control, as CodeMirror's
         /// `basicSetup` leaves Tab to the browser.
         FocusNext,
-        /// Shift-Tab in an editable code view: back to the previous control.
+        /// Shift-Tab in a code view: back to the previous control.
         FocusPrevious,
         /// ⌘/ in an editable code view: `toggleComment` of CodeMirror's default keymap.
         ToggleComment
@@ -58,11 +59,18 @@ actions!(
 /// The key context of a code view, and of a pane that owns a find box.
 pub const CONTEXT: &str = "CodeView";
 
-/// Added to `CONTEXT` on an editable code view, for the keys only an editor has.
+/// Added to `CONTEXT` on the code view itself, not on a pane around it that owns a find
+/// box (whose own field keeps Tab as any field does).
+const TEXT: &str = "CodeText";
+
+/// Added on an editable code view, for the keys only an editor has.
 pub const EDITABLE: &str = "CodeEditor";
 
-/// The key context of an editable code view: `CONTEXT` and `EDITABLE`.
-const EDITOR_CONTEXT: &str = "CodeView CodeEditor";
+/// The key context of a read-only code view: `CONTEXT` and `TEXT`.
+const VIEWER_CONTEXT: &str = "CodeView CodeText";
+
+/// The key context of an editable code view: `CONTEXT`, `TEXT` and `EDITABLE`.
+const EDITOR_CONTEXT: &str = "CodeView CodeText CodeEditor";
 
 /// Marking more matches than this would cost more than it tells the reader.
 pub const MAX_FIND_MATCHES: usize = 5000;
@@ -70,9 +78,9 @@ pub const MAX_FIND_MATCHES: usize = 5000;
 /// ⌘F in a code view (ARCHITECTURE.md §6): deeper than the window's `Find`, which is
 /// bound with `!CodeView`. An editor with its own search panel takes the key first.
 ///
-/// In an editable view, Tab, Shift-Tab and ⌘/ are bound on the editor's own `Input`
-/// context, at the depth of gpui-base's Tab (indent): bound after it, they take
-/// precedence there (`Keymap::bindings_for_input`).
+/// Tab and Shift-Tab (in every code view) and ⌘/ (in an editable one) are bound on the
+/// editor's own `Input` context, at the depth of gpui-base's Tab (indent): bound after
+/// it, they take precedence there (`Keymap::bindings_for_input`).
 pub fn bindings(cx: &App) -> Vec<KeyBinding> {
     let bind = |keys: &str, action: Box<dyn gpui::Action>, context: &str| {
         let predicate = Some(Rc::new(
@@ -80,11 +88,12 @@ pub fn bindings(cx: &App) -> Vec<KeyBinding> {
         ));
         KeyBinding::load(keys, action, predicate, false, None, cx).expect("a valid keystroke")
     };
+    let in_view = format!("{TEXT} > Input");
     let in_editor = format!("{EDITABLE} > Input");
     vec![
         bind("secondary-f", Box::new(FindInPane), CONTEXT),
-        bind("tab", Box::new(FocusNext), &in_editor),
-        bind("shift-tab", Box::new(FocusPrevious), &in_editor),
+        bind("tab", Box::new(FocusNext), &in_view),
+        bind("shift-tab", Box::new(FocusPrevious), &in_view),
         bind("secondary-/", Box::new(ToggleComment), &in_editor),
     ]
 }
@@ -518,7 +527,9 @@ impl CodeView {
     }
 
     fn subscribe(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let editor_focus = self.editor.focus_handle(cx);
         self._subscriptions = vec![
+            cx.on_focus_in(&editor_focus, window, Self::onto_the_editor),
             cx.subscribe_in(
                 &self.editor,
                 window,
@@ -627,11 +638,38 @@ impl CodeView {
     }
 
     fn focus_next(&mut self, _: &FocusNext, window: &mut Window, cx: &mut Context<Self>) {
-        window.focus_next(cx);
+        self.leave(window, cx, Window::focus_next);
     }
 
     fn focus_previous(&mut self, _: &FocusPrevious, window: &mut Window, cx: &mut Context<Self>) {
-        window.focus_prev(cx);
+        self.leave(window, cx, Window::focus_prev);
+    }
+
+    /// One tab stop on, past the editor's own fold buttons: gpui-component draws them as
+    /// buttons, which are tab stops, where CodeMirror's fold markers are not focusable.
+    fn leave(
+        &mut self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        step: fn(&mut Window, &mut App),
+    ) {
+        let editor = self.editor.focus_handle(cx);
+        // Bounded: a window whose only stops are this editor's comes back to it.
+        for _ in 0..256 {
+            step(window, cx);
+            if editor.is_focused(window) || !editor.contains_focused(window, cx) {
+                return;
+            }
+        }
+    }
+
+    /// Shift-Tab from the control after the view lands on its last fold button first:
+    /// the keyboard goes to the editor instead, as it would in CodeMirror.
+    fn onto_the_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let editor = self.editor.focus_handle(cx);
+        if !editor.is_focused(window) && editor.contains_focused(window, cx) {
+            window.focus(&editor, cx);
+        }
     }
 
     /// `toggleComment`: a line comment where the language has one, else a block comment
@@ -856,13 +894,14 @@ impl Render for CodeView {
             .key_context(if self.options.editable {
                 EDITOR_CONTEXT
             } else {
-                CONTEXT
+                VIEWER_CONTEXT
             })
             .on_action(cx.listener(Self::back))
+            // CodeMirror's `basicSetup` binds no Tab: it leaves a viewer as an editor.
+            .on_action(cx.listener(Self::focus_next))
+            .on_action(cx.listener(Self::focus_previous))
             .when(self.options.editable, |this| {
-                this.on_action(cx.listener(Self::focus_next))
-                    .on_action(cx.listener(Self::focus_previous))
-                    .on_action(cx.listener(Self::toggle_comment))
+                this.on_action(cx.listener(Self::toggle_comment))
             })
             .size_full()
             .min_h_0()
@@ -1013,18 +1052,21 @@ mod tests {
 
     // ------------------------------------------------------------ the editable view
 
-    use gpui::{FocusHandle, Focusable as _, TestAppContext, VisualTestContext};
+    use gpui::{FocusHandle, TestAppContext, VisualTestContext};
 
     struct Harness {
         before: FocusHandle,
         after: FocusHandle,
         code: Entity<CodeView>,
+        /// Escapes that reached the window.
+        backs: usize,
     }
 
     impl Render for Harness {
-        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
             div()
                 .key_context("Window")
+                .on_action(cx.listener(|this, _: &Back, _, _| this.backs += 1))
                 .size_full()
                 .flex()
                 .flex_col()
@@ -1054,17 +1096,24 @@ mod tests {
             cx.bind_keys(bindings);
         });
         let text = text.to_string();
-        let (harness, cx) = cx.add_window_view(|window, cx| {
+        // Under gpui-component's Root, as main.rs opens the window: Tab is bound there.
+        let mut made = None;
+        let (_root, cx) = cx.add_window_view(|window, cx| {
             let code = cx.new(|cx| CodeView::new(options, window, cx));
             code.update(cx, |code, cx| {
                 code.set_content(&text, options.language, window, cx)
             });
-            Harness {
+            let harness = cx.new(|cx| Harness {
                 before: cx.focus_handle().tab_stop(true),
                 after: cx.focus_handle().tab_stop(true),
                 code,
-            }
+                backs: 0,
+            });
+            made = Some(harness.clone());
+            gpui_component::Root::new(harness, window, cx)
         });
+        let harness = made.expect("made with the window");
+        cx.update(|window, _| window.activate_window());
         cx.run_until_parked();
         let code = harness.read_with(cx, |harness, _| harness.code.clone());
         (harness, code, cx)
@@ -1188,7 +1237,7 @@ mod tests {
     }
 
     #[gpui::test]
-    fn tab_leaves_an_editor_and_a_viewer_is_unchanged(cx: &mut TestAppContext) {
+    fn tab_leaves_an_editor_and_toggle_comment_works(cx: &mut TestAppContext) {
         let (harness, code, cx) = view(cx, editable(BodyLanguage::Javascript), "a\n");
         focus_editor(&code, cx);
         cx.simulate_keystrokes("tab");
@@ -1228,5 +1277,81 @@ mod tests {
             before
         );
         assert_eq!(value(&code, cx), "HTTP/1.1 200 OK\n\n");
+    }
+
+    fn focused(harness: &Entity<Harness>, cx: &mut VisualTestContext) -> [bool; 2] {
+        harness.update_in(cx, |harness, window, _| {
+            [
+                harness.before.is_focused(window),
+                harness.after.is_focused(window),
+            ]
+        })
+    }
+
+    /// One view per test: the keys are bound once per app, as in main.rs.
+    #[gpui::test]
+    fn tab_leaves_a_viewer_and_escape_stays_in_it(cx: &mut TestAppContext) {
+        a_viewer_lets_tab_go_and_keeps_escape(cx, CodeViewOptions::default());
+    }
+
+    #[gpui::test]
+    fn tab_leaves_a_viewer_whose_owner_has_a_find_box(cx: &mut TestAppContext) {
+        a_viewer_lets_tab_go_and_keeps_escape(
+            cx,
+            CodeViewOptions {
+                owns_find: true,
+                ..Default::default()
+            },
+        );
+    }
+
+    /// JSON folds: the fold button of the line with the cursor is drawn, and it is a
+    /// gpui-component button, a tab stop of its own.
+    #[gpui::test]
+    fn tab_passes_the_fold_buttons_of_a_viewer(cx: &mut TestAppContext) {
+        a_viewer_lets_tab_go_and_keeps_escape(
+            cx,
+            CodeViewOptions {
+                language: BodyLanguage::Json,
+                owns_find: true,
+                ..Default::default()
+            },
+        );
+    }
+
+    fn a_viewer_lets_tab_go_and_keeps_escape(cx: &mut TestAppContext, options: CodeViewOptions) {
+        let text = "{\n  \"a\": 1\n}";
+        let (harness, code, cx) = view(cx, options, text);
+        focus_editor(&code, cx);
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+        assert_eq!(focused(&harness, cx), [false, true]);
+
+        // And back: onto the editor, not onto a fold button.
+        cx.simulate_keystrokes("shift-tab");
+        cx.run_until_parked();
+        assert!(editor_focused(&code, cx));
+
+        cx.simulate_keystrokes("shift-tab");
+        cx.run_until_parked();
+        assert_eq!(focused(&harness, cx), [true, false]);
+        assert_eq!(value(&code, cx), text);
+
+        // App.tsx: "A code editor uses Escape itself", a viewer as an editor.
+        focus_editor(&code, cx);
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(editor_focused(&code, cx));
+        assert_eq!(harness.read_with(cx, |harness, _| harness.backs), 0);
+    }
+
+    #[gpui::test]
+    fn escape_stays_in_an_editor_too(cx: &mut TestAppContext) {
+        let (harness, code, cx) = view(cx, editable(BodyLanguage::Text), "a");
+        focus_editor(&code, cx);
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(editor_focused(&code, cx));
+        assert_eq!(harness.read_with(cx, |harness, _| harness.backs), 0);
     }
 }

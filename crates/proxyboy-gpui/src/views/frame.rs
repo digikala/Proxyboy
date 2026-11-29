@@ -510,17 +510,17 @@ impl Render for Frame {
             .on_action(cx.listener(|this, _: &DiffFlow, _, cx| this.flow_verb(FlowVerb::Diff, cx)))
             // ⌘N and ⌘S belong to the rule screens and Connect, which take them while the
             // focus is in them. From elsewhere (the top bar, the menu) they reach a rule
-            // screen here; on other views they do nothing, and their menu items stay
+            // screen or Connect here; on other views they do nothing, and their menu items stay
             // enabled as in the Tauri app.
             .on_action(move |_: &NewRule, _, cx| {
                 if matches!(view, View::Rule(_)) {
                     rules::screen::new_rule_from_window(cx)
                 }
             })
-            .on_action(move |_: &Save, _, cx| {
-                if matches!(view, View::Rule(_)) {
-                    rules::screen::save_from_window(cx)
-                }
+            .on_action(move |_: &Save, window, cx| match view {
+                View::Rule(_) => rules::screen::save_from_window(cx),
+                View::Connect => crate::screens::connect::save_from_window(window, cx),
+                _ => {}
             })
             .on_action(|_: &CloseWindow, window, _| window.remove_window())
             .on_action(|_: &Minimize, window, _| window.minimize_window())

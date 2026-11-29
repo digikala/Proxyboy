@@ -1295,22 +1295,26 @@ impl Inspector {
             .bg(t.field)
             .pr(px(2.))
             .pl(px(8.))
-            // Escape in the field closes the box (and goes no further).
-            .on_action(
-                cx.listener(move |this, _: &Back, window, cx| this.close_find(pane, window, cx)),
-            )
             .child(
-                div().w(px(110.)).min_w_0().child(
-                    Input::new(&input)
-                        .appearance(false)
-                        .bordered(false)
-                        .aria_label(format!("Find in {what}"))
-                        .p(px(0.))
-                        .h(px(20.))
-                        .font_family(assets::MONO)
-                        .text_size(px(11.))
-                        .text_color(t.fg),
-                ),
+                // Escape in the field closes the box (and goes no further); on the box's
+                // buttons it is the window's, as the TSX handles it in the input only.
+                div()
+                    .on_action(cx.listener(move |this, _: &Back, window, cx| {
+                        this.close_find(pane, window, cx)
+                    }))
+                    .w(px(110.))
+                    .min_w_0()
+                    .child(
+                        Input::new(&input)
+                            .appearance(false)
+                            .bordered(false)
+                            .aria_label(format!("Find in {what}"))
+                            .p(px(0.))
+                            .h(px(20.))
+                            .font_family(assets::MONO)
+                            .text_size(px(11.))
+                            .text_color(t.fg),
+                    ),
             )
             .child(
                 div()
@@ -2084,5 +2088,201 @@ mod tests {
             "body · json"
         );
         assert_eq!(media_type(Some("Image/PNG; q=1")), "image/png");
+    }
+
+    // ------------------------------------------------------------ the keyboard
+
+    use crate::mock_traffic::{Mock, MockOptions};
+    use gpui::{TestAppContext, VisualTestContext};
+
+    /// The frame's part: the `Window` context, where Esc is `Back`, and a control before
+    /// the inspector to start tabbing from.
+    struct Harness {
+        frame: FocusHandle,
+        before: FocusHandle,
+        inspector: Entity<Inspector>,
+        backs: usize,
+    }
+
+    impl Render for Harness {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .key_context("Window")
+                .track_focus(&self.frame)
+                .on_action(cx.listener(|this, _: &Back, _, _| this.backs += 1))
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(div().id("before").track_focus(&self.before).h(px(20.)))
+                .child(div().flex_1().min_h_0().child(self.inspector.clone()))
+        }
+    }
+
+    /// A flow of the mock whose answer is a JSON body.
+    fn json_flow() -> FlowDetail {
+        let mock = Mock::new(
+            MockOptions {
+                seed: 60,
+                quiet: true,
+                ..MockOptions::default()
+            },
+            1_700_000_000_000,
+        );
+        (1..200)
+            .filter_map(|id| mock.get_flow(id))
+            .find(|flow| {
+                header_value(&flow.response_headers, "content-type")
+                    .is_some_and(|kind| kind.contains("json"))
+                    && flow
+                        .response_body
+                        .as_ref()
+                        .is_some_and(|body| body.text.as_deref().is_some_and(|t| t.len() > 20))
+            })
+            .expect("the mock answers some flows with JSON")
+    }
+
+    fn setup(cx: &mut TestAppContext) -> (Entity<Harness>, &mut VisualTestContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::theme::apply(
+                crate::theme::ThemeChoice::Theme(crate::theme::ThemeId::Dark),
+                cx,
+            );
+            let bindings = crate::actions::bindings(cx);
+            cx.bind_keys(bindings);
+        });
+        let app = cx.new(|_| AppModel::default());
+        let flows = cx.new(|_| Flows::default());
+        let ui = cx.new(Ui::new);
+        let devices = cx.new(|_| Devices::default());
+        let detail = json_flow();
+        // Under gpui-component's Root, as main.rs opens the window: Tab is bound there.
+        let mut made = None;
+        let (_root, cx) = cx.add_window_view(|window, cx| {
+            let frame = cx.focus_handle();
+            let inspector = cx.new(|cx| {
+                let mut inspector = Inspector::new(
+                    app,
+                    flows,
+                    ui,
+                    devices,
+                    frame.clone(),
+                    DetailLayout::Right,
+                    window,
+                    cx,
+                );
+                inspector.set_detail(Some(detail), cx);
+                inspector
+            });
+            let harness = cx.new(|cx| Harness {
+                frame,
+                before: cx.focus_handle().tab_stop(true),
+                inspector,
+                backs: 0,
+            });
+            made = Some(harness.clone());
+            gpui_component::Root::new(harness, window, cx)
+        });
+        let harness = made.expect("made with the window");
+        // Focus and blur are only heard in an active window.
+        cx.update(|window, _| window.activate_window());
+        cx.run_until_parked();
+        (harness, cx)
+    }
+
+    fn inspector(harness: &Entity<Harness>, cx: &mut VisualTestContext) -> Entity<Inspector> {
+        harness.read_with(cx, |harness, _| harness.inspector.clone())
+    }
+
+    /// The Response body's editor has the keyboard.
+    fn in_body(harness: &Entity<Harness>, cx: &mut VisualTestContext) -> bool {
+        let inspector = inspector(harness, cx);
+        inspector.update_in(cx, |inspector, window, cx| {
+            let code = inspector.codes[Pane::Response.at()].read(cx);
+            code.editor().focus_handle(cx).is_focused(window)
+        })
+    }
+
+    #[gpui::test]
+    fn tab_reaches_the_body_and_leaves_it_and_command_f_finds_in_it(cx: &mut TestAppContext) {
+        let (harness, cx) = setup(cx);
+        harness.update_in(cx, |harness, window, cx| window.focus(&harness.before, cx));
+        cx.run_until_parked();
+
+        // Tab after Tab, in the order of the page, onto the body.
+        let mut presses = 0;
+        while !in_body(&harness, cx) {
+            presses += 1;
+            assert!(presses < 40, "Tab never reached the Response body");
+            cx.simulate_keystrokes("tab");
+            cx.run_until_parked();
+        }
+
+        // ⌘F there is the pane's own find box, with its count.
+        cx.simulate_keystrokes("cmd-f");
+        cx.run_until_parked();
+        let inspector = inspector(&harness, cx);
+        let input_focused = inspector.update_in(cx, |inspector, window, cx| {
+            inspector.finds[Pane::Response.at()]
+                .input
+                .focus_handle(cx)
+                .is_focused(window)
+        });
+        assert!(input_focused);
+        cx.simulate_input(":");
+        cx.run_until_parked();
+        let count =
+            inspector.read_with(cx, |inspector, cx| inspector.code_count(Pane::Response, cx));
+        assert!(count > 0);
+
+        // Escape on the box's buttons is the window's (FindBox handles it in the input).
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        let open = |cx: &mut VisualTestContext| {
+            inspector.read_with(cx, |inspector, _| inspector.finds[Pane::Response.at()].open)
+        };
+        assert!(open(cx));
+        assert_eq!(harness.read_with(cx, |harness, _| harness.backs), 1);
+        // In the field it closes the box, and goes no further.
+        cx.simulate_keystrokes("shift-tab");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(!open(cx));
+        assert_eq!(harness.read_with(cx, |harness, _| harness.backs), 1);
+
+        // Back into the body (Shift-Tab from the find box goes the other way, so focus
+        // it as a click would), and Tab leaves it again.
+        inspector.update_in(cx, |inspector, window, cx| {
+            let handle = inspector.codes[Pane::Response.at()]
+                .read(cx)
+                .editor()
+                .focus_handle(cx);
+            window.focus(&handle, cx);
+        });
+        cx.run_until_parked();
+        // App.tsx: "A code editor uses Escape itself".
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert!(in_body(&harness, cx));
+        assert_eq!(harness.read_with(cx, |harness, _| harness.backs), 1);
+
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+        assert!(!in_body(&harness, cx));
+        let still_inside = inspector.update_in(cx, |inspector, window, cx| {
+            inspector.codes[Pane::Response.at()]
+                .read(cx)
+                .editor()
+                .focus_handle(cx)
+                .contains_focused(window, cx)
+        });
+        assert!(!still_inside, "Tab stopped on something inside the editor");
+
+        cx.simulate_keystrokes("shift-tab");
+        cx.run_until_parked();
+        assert!(in_body(&harness, cx));
     }
 }

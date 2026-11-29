@@ -4,10 +4,14 @@
 //! watch, system proxy restored on exit; see `bridge`) and of `src/App.tsx` (load, then
 //! the flow stream, the menu bar, the window's keys).
 
+// No console window beside the app on Windows in a release build, as the Tauri shell.
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod actions;
 mod assets;
 mod bridge;
 mod commands;
+mod crash;
 #[allow(dead_code)]
 mod logic;
 mod menu;
@@ -32,6 +36,8 @@ use prefs::Prefs;
 use views::frame::Frame;
 
 fn main() {
+    // Before anything can panic: a crash is written down and the system proxy put back.
+    crash::install();
     // Kept alive until the app ends: the engine's listeners are tasks on it.
     let _runtime = match bridge::start_runtime() {
         Ok(runtime) => runtime,
@@ -54,6 +60,18 @@ fn main() {
             None => fail("could not find the data folder"),
         }
     };
+    // The mock never touches the machine's settings, so a crash under it has none to undo.
+    crash::configure(
+        &data_dir,
+        (!is_mock).then(|| {
+            let backup = proxy_host::files::system_proxy_backup(&data_dir);
+            Box::new(move || {
+                if let Err(err) = proxy_host::system::system_proxy::disable(&backup) {
+                    eprintln!("could not restore the system proxy settings: {err}");
+                }
+            }) as crash::Restore
+        }),
+    );
     // Started from what the engine will load, as the original read its stored state.
     let mock = mock_options.map(|options| {
         std::sync::Arc::new(mock_traffic::Mock::starting_from(
