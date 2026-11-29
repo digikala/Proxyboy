@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use gpui::{
     div, prelude::*, px, AnyElement, App, ClickEvent, ElementId, FontWeight, MouseButton, Role,
-    SharedString, StyleRefinement, Window,
+    SharedString, StyleRefinement, Toggled, Window,
 };
 use gpui_component::StyledExt as _;
 
@@ -39,6 +39,10 @@ pub struct Button {
     size: ButtonSize,
     disabled: bool,
     title: Option<SharedString>,
+    /// `aria-label`: the name when the visible label does not say enough.
+    label: Option<SharedString>,
+    /// `aria-pressed`, for a button that stays on.
+    pressed: Option<bool>,
     on_click: Option<OnClick>,
     children: Vec<AnyElement>,
     style: StyleRefinement,
@@ -52,6 +56,8 @@ pub fn button(id: impl Into<ElementId>) -> Button {
         size: ButtonSize::default(),
         disabled: false,
         title: None,
+        label: None,
+        pressed: None,
         on_click: None,
         children: Vec::new(),
         style: StyleRefinement::default(),
@@ -77,6 +83,18 @@ impl Button {
     /// The `title` attribute: a tooltip.
     pub fn title(mut self, title: impl Into<SharedString>) -> Self {
         self.title = Some(title.into());
+        self
+    }
+
+    /// `aria-label`.
+    pub fn aria_label(mut self, label: impl Into<SharedString>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// `aria-pressed`.
+    pub fn pressed(mut self, pressed: bool) -> Self {
+        self.pressed = Some(pressed);
         self
     }
 
@@ -116,6 +134,14 @@ impl RenderOnce for Button {
         div()
             .id(self.id)
             .role(Role::Button)
+            .when_some(self.label, |this, label| this.aria_label(label))
+            .when_some(self.pressed, |this, pressed| {
+                this.aria_toggled(if pressed {
+                    Toggled::True
+                } else {
+                    Toggled::False
+                })
+            })
             .flex()
             .flex_none()
             .items_center()

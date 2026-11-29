@@ -276,9 +276,8 @@ fn run(command: Command, ui: &Entity<Ui>, app: &Entity<AppModel>, cx: &mut App) 
                 cx,
             )
         }),
-        // With two flows selected commands.ts opens their answers side by side
-        // (`diffFlows`, the Diff screen's, WP18); until then Diff opens as it is.
-        Command::Diff { .. } => ui.update(cx, |ui, cx| ui.set_view(View::Diff, cx)),
+        // With two flows selected, their answers side by side (commands.ts `diff`).
+        Command::Diff { a, b } => crate::screens::diff::model::diff_command(a, b, ui, cx),
         Command::Trace { text } => ui.update(cx, |ui, cx| {
             ui.set_trace_filter(|filter| filter.text = text, cx);
             ui.set_view(View::Trace, cx);
@@ -299,8 +298,7 @@ fn run(command: Command, ui: &Entity<Ui>, app: &Entity<AppModel>, cx: &mut App) 
         }
         Command::Sources => ui.update(cx, |ui, cx| ui.toggle_sources(cx)),
         Command::Follow { on } => ui.update(cx, |ui, cx| ui.set_follow(on, cx)),
-        // The update check and its dialog are WP21.
-        Command::Update => {}
+        Command::Update => crate::model::update::check_for_update(ui.clone(), cx),
         // Not given by the menu: the command bar's (WP12).
         Command::Find { .. } | Command::Jump { .. } => {}
     }

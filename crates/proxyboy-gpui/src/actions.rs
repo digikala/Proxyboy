@@ -122,6 +122,7 @@ pub fn bindings(cx: &App) -> Vec<KeyBinding> {
             bind("secondary-m", Box::new(Minimize), None),
         ]);
     }
+    bindings.extend(crate::views::flow_table::bindings(cx));
     bindings
 }
 

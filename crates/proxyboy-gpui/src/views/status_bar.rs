@@ -3,19 +3,22 @@
 //! arrives, "system proxy on" while the system sends its traffic here, and on the right
 //! the view's keys, each drawn as a button that does the same.
 //!
-//! `UpdateNotice` (the "Update to x.y.z" button at the far right) reads the update store
-//! of WP21, which adds it here.
+//! At the far right, `UpdateNotice`: the "Update to x.y.z" button, while a newer version
+//! is known.
 
 use std::rc::Rc;
+use std::time::Duration;
 
 use gpui::{
-    div, prelude::*, px, AnyElement, App, Entity, FontWeight, Role, SharedString, Toggled, Window,
+    div, prelude::*, px, Animation, AnimationExt as _, AnyElement, App, Entity, FontWeight, Role,
+    SharedString, Toggled, Window,
 };
 
 use crate::assets;
 use crate::logic::platform::{keys, OS};
 use crate::model::app::AppModel;
-use crate::model::ui::Ui;
+use crate::model::ui::{Dialog, Ui};
+use crate::model::update::UpdateModel;
 use crate::theme::ActiveTokens as _;
 use crate::widgets::focus_ring;
 use crate::widgets::tooltip::tooltip;
@@ -186,5 +189,135 @@ impl RenderOnce for StatusBar {
                             .child(label)
                     })),
             )
+            .children(update_notice(&self.ui, cx))
+    }
+}
+
+/// `UpdateNotice`: shown only while a newer version is known; opens the update dialog.
+fn update_notice(ui: &Entity<Ui>, cx: &App) -> Option<impl IntoElement> {
+    let t = cx.tokens().clone();
+    let check = UpdateModel::global(cx)?.read(cx).check.clone()?;
+    if !check.update_available {
+        return None;
+    }
+    let latest = check.latest_version.unwrap_or_default();
+    let ui = ui.clone();
+    let dot = px(7.);
+    // `-my-[3px] flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border
+    // border-wire bg-wire-bg py-px pl-1.5 pr-2 font-semibold text-wire hover:bg-wire
+    // hover:text-panel`
+    Some(
+        div()
+            .id("update-notice")
+            .group("update-notice")
+            .role(Role::Button)
+            .tab_index(0)
+            .focus_visible(|s| s.shadow(focus_ring(&t)))
+            .my(px(-3.))
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(px(6.))
+            .whitespace_nowrap()
+            .rounded_full()
+            .border_1()
+            .border_color(t.wire)
+            .bg(t.wire_bg)
+            .py(px(1.))
+            .pl(px(6.))
+            .pr(px(8.))
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(t.wire)
+            .hover(|s| s.bg(t.wire).text_color(t.panel))
+            .tooltip(tooltip(format!(
+                "Version {latest} is out (you have {}). Click for what changed.",
+                check.current_version
+            )))
+            .on_click(move |_, _, cx| {
+                ui.update(cx, |ui, cx| ui.open_dialog(Some(Dialog::Update), cx))
+            })
+            .child(
+                // `relative flex h-[7px] w-[7px]`: a ring that leaves the dot a few times,
+                // and the dot in the text's colour.
+                div()
+                    .relative()
+                    .flex_none()
+                    .size(dot)
+                    .child(div().absolute().rounded_full().bg(t.wire).with_animation(
+                        "update-ping",
+                        Animation::new(PING * PINGS),
+                        move |ring, delta| {
+                            let (scale, opacity) = ping(delta);
+                            let size = 7. * scale;
+                            let inset = (7. - size) / 2.;
+                            ring.top(px(inset))
+                                .left(px(inset))
+                                .size(px(size))
+                                .opacity(opacity)
+                        },
+                    ))
+                    .child(
+                        div()
+                            .absolute()
+                            .size(dot)
+                            .rounded_full()
+                            .bg(t.wire)
+                            .group_hover("update-notice", |s| s.bg(t.panel)),
+                    ),
+            )
+            .child(format!("Update to {latest}")),
+    )
+}
+
+/// `.update-ping` of index.css: 1.6 s, four times.
+const PING: Duration = Duration::from_millis(1600);
+const PINGS: u32 = 4;
+
+/// The ring at `delta` of the whole animation: `@keyframes update-ping` grows it to 2.4
+/// times and fades it out by 75% of each round, on `cubic-bezier(0, 0, 0.2, 1)`. Once
+/// the rounds are over it sits under the dot again, as CSS leaves it.
+fn ping(delta: f32) -> (f32, f32) {
+    let round = (delta * PINGS as f32).fract();
+    if round >= 0.75 {
+        return (2.4, 0.);
+    }
+    let eased = ease_out(round / 0.75);
+    (1. + 1.4 * eased, 1. - eased)
+}
+
+/// `cubic-bezier(0, 0, 0.2, 1)`: find the curve's t for x by bisection, then its y.
+fn ease_out(x: f32) -> f32 {
+    let curve_x = |t: f32| 3. * (1. - t) * t * t * 0.2 + t * t * t;
+    let (mut low, mut high) = (0f32, 1f32);
+    for _ in 0..24 {
+        let mid = (low + high) / 2.;
+        if curve_x(mid) < x {
+            low = mid;
+        } else {
+            high = mid;
+        }
+    }
+    let t = (low + high) / 2.;
+    3. * (1. - t) * t * t + t * t * t
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_ring_grows_and_fades_each_round_and_rests_under_the_dot() {
+        assert_eq!(ping(0.), (1., 1.));
+        let (scale, opacity) = ping(0.5 / PINGS as f32);
+        assert!(scale > 1.7 && scale < 2.4 && opacity > 0. && opacity < 0.5);
+        assert_eq!(ping(0.8 / PINGS as f32), (2.4, 0.));
+        assert_eq!(ping(1.), (1., 1.));
+    }
+
+    #[test]
+    fn the_easing_keeps_its_ends() {
+        assert!(ease_out(0.).abs() < 1e-3);
+        assert!((ease_out(1.) - 1.).abs() < 1e-3);
+        assert!(ease_out(0.5) > 0.5);
     }
 }

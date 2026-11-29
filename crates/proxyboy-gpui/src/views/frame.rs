@@ -2,7 +2,7 @@
 //! and the toast, and `useGlobalShortcuts` (the window's keys and the Esc chain).
 //!
 //! The views themselves are still placeholders in their real places and sizes: the
-//! sources column (WP9), the flow table (WP8), the inspector (WP10), the live rules strip
+//! sources column (WP9), the inspector (WP10), the live rules strip
 //! and the find row (WP11), the command bar (WP12) and the tool screens (WP13 on). The
 //! two splitters of capture (sources, inspector) are the real ones.
 
@@ -20,8 +20,9 @@ use crate::bridge;
 use crate::menu::{self, MenuBar};
 use crate::model::app::{AppEvent, AppModel};
 use crate::model::flows::Flows;
-use crate::model::ui::{ConnectPart, DetailLayout, Dialog, Ui, View};
+use crate::model::ui::{ConnectPart, DetailLayout, Ui, View};
 use crate::theme::{self, ActiveTokens, Tokens};
+use crate::views::flow_table::FlowTable;
 use crate::views::status_bar::{hint, status_bar, Hint};
 use crate::views::top_bar::TopBar;
 use crate::widgets::splitter::{splitter, Direction, Fixed, SplitterOptions, SplitterState};
@@ -40,6 +41,7 @@ pub struct Frame {
     flows: Entity<Flows>,
     ui: Entity<Ui>,
     top_bar: Entity<TopBar>,
+    flow_table: Entity<FlowTable>,
     /// App.tsx's splitters: the sources column, and the inspector beside or below the
     /// table (one per layout, as the TSX keys the Splitter by the layout).
     sources: Entity<SplitterState>,
@@ -110,6 +112,7 @@ impl Frame {
         Self {
             focus,
             top_bar: cx.new(|cx| TopBar::new(ui.clone(), app.clone(), cx)),
+            flow_table: cx.new(|cx| FlowTable::new(app.clone(), flows.clone(), ui.clone(), cx)),
             app,
             flows,
             ui,
@@ -250,8 +253,8 @@ impl Frame {
         let ui = self.ui.read(cx);
         let flows = self.flows.read(cx);
         let total = flows.order.len();
-        // The flows the filters leave are the flow table's (WP8); until then all of them.
-        let shown = total;
+        // The flows the filters leave, as the table counts them.
+        let shown = self.flow_table.read(cx).visible_len();
         let lines = flows.trace_lines.len();
         let selected = ui.selected().len();
         let counts = format!(
@@ -269,7 +272,7 @@ impl Frame {
             plural(lines, "trace line"),
         );
 
-        let table = region("flow table", t.faint).size_full();
+        let table = self.flow_table.clone();
         let work = match ui.detail_layout {
             DetailLayout::Hidden => table.into_any_element(),
             layout => {
@@ -393,7 +396,7 @@ fn live_rules(t: &Tokens) -> impl IntoElement {
 }
 
 impl Render for Frame {
-    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.tokens().clone();
         let ui = self.ui.read(cx);
         let view = ui.view;
@@ -437,12 +440,20 @@ impl Render for Frame {
             .child(self.top_bar.clone())
             .map(|this| match view {
                 View::Capture => this.child(self.capture(&t, cx)),
+                View::Diff => this.child(crate::screens::diff::DiffScreen::view(
+                    &self.ui,
+                    &self.app,
+                    &self.flows,
+                    window,
+                    cx,
+                )),
+                View::Connect => this.child(crate::screens::connect::screen(
+                    &self.app, &self.ui, window, cx,
+                )),
                 other => this.child(self.screen(other, &t)),
             })
-            // App.tsx `Dialogs`: the update dialog is WP21's.
-            .map(|this| match dialog {
-                Some(Dialog::Update) | None => this,
-            })
+            // App.tsx `Dialogs`.
+            .children(crate::screens::update_dialog::dialogs(dialog, &self.ui, cx))
             .children(toast_message.map(toast))
     }
 }

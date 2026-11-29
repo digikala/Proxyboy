@@ -12,6 +12,7 @@ mod logic;
 mod menu;
 mod model;
 mod prefs;
+mod screens;
 mod theme;
 mod views;
 mod widgets;
@@ -72,6 +73,7 @@ fn main() {
             let flows = cx.new(|_| Flows::default());
             let devices = cx.new(|_| Devices::default());
             let ui = cx.new(Ui::new);
+            model::update::UpdateModel::init(cx);
             let menu_bar = menu::MenuBar::start(ui.clone(), app.clone(), cx);
             connect(app.clone(), flows.clone(), devices, external_changes, cx);
 
@@ -95,7 +97,7 @@ fn fail(message: &str) -> ! {
 /// changes (app.ts registers that listener once `load` has set its state, so a change
 /// arriving meanwhile is not overwritten by older values), start the flow stream, then
 /// the paired devices (the sources column names them) and the MCP status, logging what
-/// came up. Updates are WP21.
+/// came up, and the update settings with the automatic checks.
 fn connect(
     app: Entity<AppModel>,
     flows: Entity<Flows>,
@@ -138,6 +140,8 @@ fn connect(
                     count(|rules| rules.exposed_ports.len()),
                 ),
             );
+            // Updates are a side matter: trouble here is logged and never shown.
+            model::update::start(cx);
             devices.update(cx, |devices, cx| devices.load(cx));
         });
         let mcp = cx.update(|cx| app.update(cx, |app, cx| app.load_mcp(cx)));
