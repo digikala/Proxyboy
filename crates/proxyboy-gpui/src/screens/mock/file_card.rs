@@ -15,6 +15,7 @@ use crate::views::code_view::CodeView;
 use crate::widgets::button::{button, ButtonSize, ButtonVariant};
 use crate::widgets::card::card;
 use crate::widgets::focus_ring;
+use crate::widgets::reveal::stop;
 use crate::widgets::segmented::{segmented, SegmentedOption};
 use crate::widgets::tooltip::tooltip;
 
@@ -257,11 +258,10 @@ pub fn file_card(props: FileCard, window: &Window, cx: &App) -> AnyElement {
             let (muted, fg, ring) = (t.muted, t.fg, focus_ring(&t));
             // `text-muted hover:text-fg hover:underline`
             this.child(
-                div()
+                stop(div()
                     .id("mock-format")
                     .debug_selector(|| "mock-format".into())
                     .role(Role::Button)
-                    .tab_index(0)
                     .text_color(muted)
                     .hover(move |s| s.text_color(fg).underline())
                     .focus_visible(move |s| s.shadow(ring))
@@ -278,7 +278,7 @@ pub fn file_card(props: FileCard, window: &Window, cx: &App) -> AnyElement {
                             Some(_) => {}
                         }
                     })
-                    .child("Format"),
+                    .child("Format")),
             )
         })
         .child(div().ml_auto().child(keys(if editable {

@@ -42,7 +42,9 @@ use crate::prefs::{read_stored, write_stored};
 use crate::theme::{ActiveTokens as _, Tokens};
 use crate::views::context_menu::{ContextMenu, MenuEntry, MenuItem};
 use crate::widgets::caption::tracked;
+use crate::widgets::focus_ring;
 use crate::widgets::icon;
+use crate::widgets::reveal::{reveal, stop};
 use crate::widgets::tooltip::tooltip;
 
 actions!(
@@ -742,7 +744,8 @@ impl FlowTable {
             app,
             flows,
             ui,
-            focus: cx.focus_handle(),
+            // The grid's `tabIndex={0}`.
+            focus: cx.focus_handle().tab_stop(true),
             scroll: UniformListScrollHandle::new(),
             sort: Sort::default(),
             layout: load_layout(read_stored(cx, LAYOUT_KEY).as_deref()),
@@ -1224,7 +1227,8 @@ impl FlowTable {
                     .h_full()
                     .w(px(width))
                     .min_w_0()
-                    .child(
+                    // A `<button>`: a tab stop, before its column's edge.
+                    .child(stop(
                         div()
                             .id(("flow-column", index))
                             .group(HEADER_GROUP)
@@ -1239,67 +1243,79 @@ impl FlowTable {
                             .when(column.right, |this| this.justify_end())
                             .when(sorted, |this| this.text_color(t.muted))
                             .hover(|s| s.text_color(t.fg))
+                            .focus_visible(|s| s.shadow(focus_ring(t)))
+                            // A click does not take the focus (WebKit's buttons).
+                            .on_mouse_down(MouseButton::Left, |_, window, _| {
+                                window.prevent_default()
+                            })
                             .on_click(cx.listener(move |this, _, _, cx| this.toggle_sort(key, cx)))
                             .child(div().min_w_0().truncate().child(label.to_uppercase()))
                             .children(chevron.map(|name| {
                                 icon(name, px(10.), t.muted)
                                     .group_hover(HEADER_GROUP, |s| s.text_color(t.fg))
                             })),
-                    )
+                    ))
                     .child(
                         // Reports the measured width: a flowing column has none stored.
-                        div()
-                            .id(("flow-column-edge", index))
-                            .role(Role::Splitter)
-                            .aria_label(format!("Resize the {label} column"))
-                            .aria_orientation(Orientation::Vertical)
-                            .aria_min_numeric_value(MIN_COLUMN_WIDTH as f64)
-                            .aria_max_numeric_value(MAX_COLUMN_WIDTH as f64)
-                            .aria_numeric_value(width.round() as f64)
-                            .track_focus(&edge)
-                            .absolute()
-                            .top_0()
-                            .h_full()
-                            .w(px(8.))
-                            .right(px(-8.))
-                            .cursor_col_resize()
-                            .hover(|s| s.bg(t.wire.opacity(0.5)))
-                            .focus_visible(|s| s.bg(t.wire.opacity(0.5)))
-                            .when(tips, |this| {
-                                this.tooltip(tooltip("Drag to resize, double-click to reset"))
-                            })
-                            .on_mouse_down(
-                                MouseButton::Left,
-                                cx.listener(move |this, event: &MouseDownEvent, window, cx| {
-                                    window.prevent_default();
-                                    cx.stop_propagation();
-                                    this.resizing = Some(Resizing {
-                                        key,
-                                        from: width,
-                                        start_x: event.position.x,
-                                    });
-                                }),
-                            )
-                            .on_drag(ResizeColumn, |_, _, _, cx| cx.new(|_| NoGhost))
-                            .on_click(cx.listener(move |this, event: &gpui::ClickEvent, _, cx| {
-                                if event.click_count() == 2 {
-                                    this.reset(key, cx);
-                                }
-                            }))
-                            .on_key_down(cx.listener(move |this, event: &KeyDownEvent, _, cx| {
-                                let step = match event.keystroke.key.as_str() {
-                                    "right" => 1.,
-                                    "left" => -1.,
-                                    _ => return,
-                                };
-                                cx.stop_propagation();
-                                let step = if event.keystroke.modifiers.shift {
-                                    step * 10.
-                                } else {
-                                    step
-                                };
-                                this.resize(key, width + step, cx);
-                            })),
+                        reveal(
+                            &edge,
+                            div()
+                                .id(("flow-column-edge", index))
+                                .role(Role::Splitter)
+                                .aria_label(format!("Resize the {label} column"))
+                                .aria_orientation(Orientation::Vertical)
+                                .aria_min_numeric_value(MIN_COLUMN_WIDTH as f64)
+                                .aria_max_numeric_value(MAX_COLUMN_WIDTH as f64)
+                                .aria_numeric_value(width.round() as f64)
+                                .track_focus(&edge)
+                                .absolute()
+                                .top_0()
+                                .h_full()
+                                .w(px(8.))
+                                .right(px(-8.))
+                                .cursor_col_resize()
+                                .hover(|s| s.bg(t.wire.opacity(0.5)))
+                                .focus_visible(|s| s.bg(t.wire.opacity(0.5)))
+                                .when(tips, |this| {
+                                    this.tooltip(tooltip("Drag to resize, double-click to reset"))
+                                })
+                                .on_mouse_down(
+                                    MouseButton::Left,
+                                    cx.listener(move |this, event: &MouseDownEvent, window, cx| {
+                                        window.prevent_default();
+                                        cx.stop_propagation();
+                                        this.resizing = Some(Resizing {
+                                            key,
+                                            from: width,
+                                            start_x: event.position.x,
+                                        });
+                                    }),
+                                )
+                                .on_drag(ResizeColumn, |_, _, _, cx| cx.new(|_| NoGhost))
+                                .on_click(cx.listener(
+                                    move |this, event: &gpui::ClickEvent, _, cx| {
+                                        if event.click_count() == 2 {
+                                            this.reset(key, cx);
+                                        }
+                                    },
+                                ))
+                                .on_key_down(cx.listener(
+                                    move |this, event: &KeyDownEvent, _, cx| {
+                                        let step = match event.keystroke.key.as_str() {
+                                            "right" => 1.,
+                                            "left" => -1.,
+                                            _ => return,
+                                        };
+                                        cx.stop_propagation();
+                                        let step = if event.keystroke.modifiers.shift {
+                                            step * 10.
+                                        } else {
+                                            step
+                                        };
+                                        this.resize(key, width + step, cx);
+                                    },
+                                )),
+                        ),
                     )
             });
 
@@ -1570,6 +1586,7 @@ impl Render for FlowTable {
 
         let entity = cx.entity().downgrade();
         div()
+            .debug_selector(|| "flow-table".into())
             .flex()
             .flex_col()
             .size_full()
@@ -1601,7 +1618,8 @@ impl Render for FlowTable {
                 cx.listener(|this, _, _, cx| this.end_resize(cx)),
             )
             .child(header)
-            .child(
+            .child(reveal(
+                &self.focus,
                 div()
                     .id("flow-table")
                     .role(Role::Grid)
@@ -1645,7 +1663,7 @@ impl Render for FlowTable {
                         });
                     })
                     .child(body),
-            )
+            ))
             .children(self.menu.as_ref().map(|(menu, _)| menu.clone()))
     }
 }

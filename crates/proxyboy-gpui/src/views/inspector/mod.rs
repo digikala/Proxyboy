@@ -50,6 +50,7 @@ use crate::widgets::button::{button, ButtonSize, ButtonVariant};
 use crate::widgets::empty_state::empty_state;
 use crate::widgets::icon_button::icon_button;
 use crate::widgets::kbd::kbd;
+use crate::widgets::reveal::{reveal, stop};
 use crate::widgets::splitter::{splitter, Direction, Fixed, SplitterOptions, SplitterState};
 use crate::widgets::status_color::status_color;
 use crate::widgets::tabs::{tabs, TabsVariant};
@@ -681,6 +682,12 @@ impl Inspector {
             self.set_detail(None, cx);
             return;
         };
+        #[cfg(test)]
+        if let Some(details) = cx.try_global::<TestDetails>() {
+            let detail = details.0.get_flow(id);
+            self.set_detail(detail, cx);
+            return;
+        }
         let host = bridge::host(cx);
         let core = host.core.clone();
         let mock = host.mock.clone();
@@ -1229,24 +1236,27 @@ impl Inspector {
         self.finds[at].can_step = can_step;
         let find = &self.finds[at];
         if !find.open {
-            return div()
-                .id(("find-closed", at))
-                .flex()
-                .flex_none()
-                .items_center()
-                .gap(px(6.))
-                .font_family(assets::MONO)
-                .text_size(px(11.))
-                .text_color(t.faint)
-                .hover(|s| s.text_color(t.fg))
-                .cursor_pointer()
-                .role(gpui::Role::Button)
-                .tab_index(0)
-                .focus_visible(|s| s.shadow(crate::widgets::focus_ring(t)))
-                .on_click(cx.listener(move |this, _, window, cx| this.focus_find(pane, window, cx)))
-                .child(format!("find in {what}"))
-                .child(kbd("⌘F"))
-                .into_any_element();
+            return stop(
+                div()
+                    .id(("find-closed", at))
+                    .flex()
+                    .flex_none()
+                    .items_center()
+                    .gap(px(6.))
+                    .font_family(assets::MONO)
+                    .text_size(px(11.))
+                    .text_color(t.faint)
+                    .hover(|s| s.text_color(t.fg))
+                    .cursor_pointer()
+                    .role(gpui::Role::Button)
+                    .focus_visible(|s| s.shadow(crate::widgets::focus_ring(t)))
+                    .on_click(
+                        cx.listener(move |this, _, window, cx| this.focus_find(pane, window, cx)),
+                    )
+                    .child(format!("find in {what}"))
+                    .child(kbd("⌘F")),
+            )
+            .into_any_element();
         }
 
         let mut status = String::new();
@@ -1304,7 +1314,8 @@ impl Inspector {
                     }))
                     .w(px(110.))
                     .min_w_0()
-                    .child(
+                    .child(reveal(
+                        &input.focus_handle(cx),
                         Input::new(&input)
                             .appearance(false)
                             .bordered(false)
@@ -1314,7 +1325,7 @@ impl Inspector {
                             .font_family(assets::MONO)
                             .text_size(px(11.))
                             .text_color(t.fg),
-                    ),
+                    )),
             )
             .child(
                 div()
@@ -1669,31 +1680,32 @@ fn action(
     t: &Tokens,
     on_click: impl Fn(&mut Window, &mut App) + 'static,
 ) -> impl IntoElement {
-    div()
-        .id(id)
-        .flex()
-        .flex_none()
-        .h(px(26.))
-        .items_center()
-        .gap(px(7.))
-        .rounded(px(5.))
-        .border_1()
-        .border_color(t.strong)
-        .bg(t.raised)
-        .px(px(9.))
-        .font_family(assets::MONO)
-        .text_size(px(11.))
-        .cursor_pointer()
-        .hover(|s| s.bg(t.raised_hover))
-        .active(|s| s.bg(t.raised_active))
-        .tab_index(0)
-        .focus_visible(|s| s.shadow(crate::widgets::focus_ring(t)))
-        .on_mouse_down(gpui::MouseButton::Left, |_, window, _| {
-            window.prevent_default()
-        })
-        .on_click(move |_, window, cx| on_click(window, cx))
-        .child(div().font_weight(FontWeight::SEMIBOLD).child(verb))
-        .children(what.map(|what| div().text_color(t.faint).child(what)))
+    stop(
+        div()
+            .id(id)
+            .flex()
+            .flex_none()
+            .h(px(26.))
+            .items_center()
+            .gap(px(7.))
+            .rounded(px(5.))
+            .border_1()
+            .border_color(t.strong)
+            .bg(t.raised)
+            .px(px(9.))
+            .font_family(assets::MONO)
+            .text_size(px(11.))
+            .cursor_pointer()
+            .hover(|s| s.bg(t.raised_hover))
+            .active(|s| s.bg(t.raised_active))
+            .focus_visible(|s| s.shadow(crate::widgets::focus_ring(t)))
+            .on_mouse_down(gpui::MouseButton::Left, |_, window, _| {
+                window.prevent_default()
+            })
+            .on_click(move |_, window, cx| on_click(window, cx))
+            .child(div().font_weight(FontWeight::SEMIBOLD).child(verb))
+            .children(what.map(|what| div().text_color(t.faint).child(what))),
+    )
 }
 
 impl Inspector {
@@ -2000,6 +2012,7 @@ impl Render for Inspector {
             self.tree.update(cx, |tree, cx| tree.unmount(cx));
         }
         div()
+            .debug_selector(|| "inspector".into())
             .flex()
             .flex_col()
             .size_full()
@@ -2023,6 +2036,13 @@ impl Render for Inspector {
             .into_any_element()
     }
 }
+
+/// Where tests that show a whole window read flows from, in place of the host.
+#[cfg(test)]
+pub struct TestDetails(pub std::sync::Arc<crate::mock_traffic::Mock>);
+
+#[cfg(test)]
+impl gpui::Global for TestDetails {}
 
 #[cfg(test)]
 mod tests {

@@ -28,6 +28,8 @@ use crate::theme::{ActiveTokens as _, Tokens};
 use crate::widgets::checkbox::checkbox;
 use crate::widgets::filter_chip::filter_chip;
 use crate::widgets::icon_button::icon_button;
+use crate::widgets::reveal::stop;
+use crate::widgets::reveal::{reveal, Reveal};
 use crate::widgets::select::{Options, SelectOption};
 use crate::widgets::text_input::{input_state, text_input};
 use crate::widgets::{focus_ring, icon};
@@ -355,11 +357,15 @@ fn divider(t: &Tokens) -> gpui::Div {
 }
 
 /// The `small` select, styled as `widgets::select` styles one over a plain list.
-fn small_select<D: SelectDelegate>(state: &Entity<SelectState<D>>, t: &Tokens) -> Select<D>
+fn small_select<D: SelectDelegate + 'static>(
+    state: &Entity<SelectState<D>>,
+    t: &Tokens,
+    cx: &App,
+) -> Reveal<Select<D>>
 where
     <D::Item as gpui_component::select::SelectItem>::Value: PartialEq + Clone,
 {
-    Select::new(state)
+    let select = Select::new(state)
         .with_size(Size::Small)
         .h(px(24.))
         .px(px(6.))
@@ -368,7 +374,8 @@ where
         .bg(t.field)
         .text_color(t.fg)
         .font_family(assets::MONO)
-        .text_size(px(11.))
+        .text_size(px(11.));
+    reveal(&state.read(cx).focus_handle(cx), select)
 }
 
 impl Render for FindRow {
@@ -453,30 +460,31 @@ impl Render for FindRow {
                 let back_focus = self.back_focus.clone();
                 this.child(
                     // `text-faint hover:text-fg`, `<X size={12} />`
-                    div()
-                        .id("find-clear")
-                        .role(Role::Button)
-                        .aria_label("Clear the text")
-                        .group("find-clear")
-                        .flex_none()
-                        // A button: a press takes the focus out of the field. It goes
-                        // with the text, so the focus ends on the window, as on an
-                        // unmounted button.
-                        .tab_index(0)
-                        .focus_visible(|s| s.shadow(focus_ring(&t)))
-                        .on_click(move |_, window, cx| {
-                            set(
-                                cx,
-                                Box::new(|ui, cx| {
-                                    ui.set_text_filter(|filter| filter.text.clear(), cx)
-                                }),
-                            );
-                            window.focus(&back_focus, cx);
-                        })
-                        .child(
-                            icon("x", px(12.), t.faint)
-                                .group_hover("find-clear", |s| s.text_color(t.fg)),
-                        ),
+                    stop(
+                        div()
+                            .id("find-clear")
+                            .role(Role::Button)
+                            .aria_label("Clear the text")
+                            .group("find-clear")
+                            .flex_none()
+                            // A button: a press takes the focus out of the field. It goes
+                            // with the text, so the focus ends on the window, as on an
+                            // unmounted button.
+                            .focus_visible(|s| s.shadow(focus_ring(&t)))
+                            .on_click(move |_, window, cx| {
+                                set(
+                                    cx,
+                                    Box::new(|ui, cx| {
+                                        ui.set_text_filter(|filter| filter.text.clear(), cx)
+                                    }),
+                                );
+                                window.focus(&back_focus, cx);
+                            })
+                            .child(
+                                icon("x", px(12.), t.faint)
+                                    .group_hover("find-clear", |s| s.text_color(t.fg)),
+                            ),
+                    ),
                 )
             });
 
@@ -504,22 +512,16 @@ impl Render for FindRow {
                         }
                     }),
             )
-            .child(
-                div()
-                    .w(px(124.))
-                    .flex_none()
-                    .child(small_select(&self.field, &t).accessibility_label("Where to look")),
-            )
-            .child(
-                div()
-                    .w(px(112.))
-                    .flex_none()
-                    .child(small_select(&self.op, &t).accessibility_label("How to compare")),
-            )
+            .child(div().w(px(124.)).flex_none().child(
+                small_select(&self.field, &t, cx).inner(|s| s.accessibility_label("Where to look")),
+            ))
+            .child(div().w(px(112.)).flex_none().child(
+                small_select(&self.op, &t, cx).inner(|s| s.accessibility_label("How to compare")),
+            ))
             .child(
                 text_input(&self.text, true, false, cx)
                     .aria_label("Text to find")
-                    .suffix(suffix)
+                    .inner(|input| input.suffix(suffix))
                     .flex_1()
                     .min_w_0(),
             )
@@ -534,6 +536,7 @@ impl Render for FindRow {
         // `flex shrink-0 flex-wrap items-center gap-x-1.5 gap-y-1.5 border-b border-line
         // px-3.5 py-1.5`, `role="search" aria-label="Find flows"`
         div()
+            .debug_selector(|| "find-row".into())
             .id("find-row")
             .key_context("FindRow")
             .role(Role::Search)

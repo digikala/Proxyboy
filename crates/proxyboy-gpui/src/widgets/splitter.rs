@@ -20,6 +20,7 @@ use gpui_component::ElementExt as _;
 
 use crate::prefs::{read_stored, write_stored};
 use crate::theme::ActiveTokens as _;
+use crate::widgets::reveal::reveal;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -120,7 +121,8 @@ impl SplitterState {
             bounds: Bounds::default(),
             dragging: false,
             hovered: false,
-            focus: cx.focus_handle(),
+            // `tabIndex={0}`
+            focus: cx.focus_handle().tab_stop(true),
         }
     }
 
@@ -275,85 +277,93 @@ impl RenderOnce for Splitter {
         let separator = both.then(|| {
             let drag_state = state.clone();
             // `relative z-10 shrink-0 bg-line hover:bg-wire focus-visible:bg-wire`, 1px,
-            // with a 9px hit area around it that is drawn above both panes.
-            div()
-                .relative()
-                .flex_none()
-                .bg(if lit { t.wire } else { t.line })
-                .map(|this| {
-                    if row {
-                        this.w(px(1.)).h_full()
-                    } else {
-                        this.h(px(1.)).w_full()
-                    }
-                })
-                .child(deferred(
-                    div()
-                        .id(("splitter-divider", id.as_u64()))
-                        .role(Role::Splitter)
-                        .aria_label(if row {
-                            "Resize the side-by-side panes"
-                        } else {
-                            "Resize the stacked panes"
-                        })
-                        .aria_orientation(if row {
-                            Orientation::Vertical
-                        } else {
-                            Orientation::Horizontal
-                        })
-                        .aria_min_numeric_value(options_min as f64)
-                        .aria_max_numeric_value(options_max as f64)
-                        .aria_numeric_value(f32::from(size).round() as f64)
-                        .absolute()
-                        .map(|this| {
-                            if row {
-                                this.top_0()
-                                    .bottom_0()
-                                    .left(px(-4.))
-                                    .w(px(9.))
-                                    .cursor_col_resize()
+            // with a 9px hit area around it that is drawn later, above both panes. The
+            // focus is the line's, between the panes, so Tab reaches it in the order of
+            // the page.
+            reveal(
+                &focus,
+                div()
+                    .id(("splitter-separator", id.as_u64()))
+                    .relative()
+                    .flex_none()
+                    .bg(if lit { t.wire } else { t.line })
+                    .track_focus(&focus)
+                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                    .on_key_down(window.listener_for(
+                        &state,
+                        move |s, event: &KeyDownEvent, _, cx| {
+                            let key = event.keystroke.key.as_str();
+                            let (forward, backward) = if row {
+                                (key == "right", key == "left")
                             } else {
-                                this.left_0()
-                                    .right_0()
-                                    .top(px(-4.))
-                                    .h(px(9.))
-                                    .cursor_row_resize()
+                                (key == "down", key == "up")
+                            };
+                            if !forward && !backward {
+                                return;
                             }
-                        })
-                        .track_focus(&focus)
-                        .tab_index(0)
-                        // A press does not focus it, as the TSX's preventDefault.
-                        .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                        .on_hover(window.listener_for(&state, |s, hovered: &bool, _, cx| {
-                            s.hovered = *hovered;
+                            cx.stop_propagation();
+                            s.nudge(forward, event.keystroke.modifiers.shift);
+                            s.save(cx);
                             cx.notify();
-                        }))
-                        .on_drag(SplitDrag(id), move |_, _, _, cx| {
-                            drag_state.update(cx, |s, cx| {
-                                s.dragging = true;
-                                cx.notify();
-                            });
-                            cx.new(|_| NoGhost)
-                        })
-                        .on_key_down(window.listener_for(
-                            &state,
-                            move |s, event: &KeyDownEvent, _, cx| {
-                                let key = event.keystroke.key.as_str();
-                                let (forward, backward) = if row {
-                                    (key == "right", key == "left")
+                        },
+                    ))
+                    .map(|this| {
+                        if row {
+                            this.w(px(1.)).h_full()
+                        } else {
+                            this.h(px(1.)).w_full()
+                        }
+                    })
+                    .child(deferred(
+                        div()
+                            .id(("splitter-divider", id.as_u64()))
+                            .role(Role::Splitter)
+                            .aria_label(if row {
+                                "Resize the side-by-side panes"
+                            } else {
+                                "Resize the stacked panes"
+                            })
+                            .aria_orientation(if row {
+                                Orientation::Vertical
+                            } else {
+                                Orientation::Horizontal
+                            })
+                            .aria_min_numeric_value(options_min as f64)
+                            .aria_max_numeric_value(options_max as f64)
+                            .aria_numeric_value(f32::from(size).round() as f64)
+                            .absolute()
+                            .map(|this| {
+                                if row {
+                                    this.top_0()
+                                        .bottom_0()
+                                        .left(px(-4.))
+                                        .w(px(9.))
+                                        .cursor_col_resize()
                                 } else {
-                                    (key == "down", key == "up")
-                                };
-                                if !forward && !backward {
-                                    return;
+                                    this.left_0()
+                                        .right_0()
+                                        .top(px(-4.))
+                                        .h(px(9.))
+                                        .cursor_row_resize()
                                 }
-                                cx.stop_propagation();
-                                s.nudge(forward, event.keystroke.modifiers.shift);
-                                s.save(cx);
+                            })
+                            // A press does not focus it, as the TSX's preventDefault.
+                            .on_mouse_down(MouseButton::Left, |_, window, _| {
+                                window.prevent_default()
+                            })
+                            .on_hover(window.listener_for(&state, |s, hovered: &bool, _, cx| {
+                                s.hovered = *hovered;
                                 cx.notify();
-                            },
-                        )),
-                ))
+                            }))
+                            .on_drag(SplitDrag(id), move |_, _, _, cx| {
+                                drag_state.update(cx, |s, cx| {
+                                    s.dragging = true;
+                                    cx.notify();
+                                });
+                                cx.new(|_| NoGhost)
+                            }),
+                    )),
+            )
         });
 
         div()

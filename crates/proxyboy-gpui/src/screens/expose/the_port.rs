@@ -31,6 +31,7 @@ use crate::widgets::field::field;
 use crate::widgets::focus_ring;
 use crate::widgets::icon;
 use crate::widgets::icon_button::icon_button;
+use crate::widgets::reveal::stop;
 use crate::widgets::segmented::{segmented, SegmentedOption};
 use crate::widgets::text_input::{input_state, text_input};
 use crate::widgets::tooltip::tooltip;
@@ -770,7 +771,7 @@ impl PortForm {
             .gap(px(10.))
             .child(
                 // `flex items-center gap-1.5 self-start text-[12px] text-muted hover:text-fg`
-                div()
+                stop(div()
                     .id("expose-advanced")
                     .debug_selector(|| "expose-advanced".into())
                     .group("expose-advanced")
@@ -783,7 +784,6 @@ impl PortForm {
                     .text_size(px(12.))
                     .text_color(muted)
                     .hover(move |s| s.text_color(fg))
-                    .tab_index(0)
                     .focus_visible(move |s| s.shadow(ring.clone()))
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                     .on_click(move |_, _, cx| {
@@ -798,7 +798,7 @@ impl PortForm {
                         icon(if open { "chevron-down" } else { "chevron-right" }, px(13.), muted)
                             .group_hover("expose-advanced", move |s| s.text_color(fg)),
                     )
-                    .child("Advanced"),
+                    .child("Advanced")),
             )
             .when(open, |this| {
                 this.child(

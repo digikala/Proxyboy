@@ -445,6 +445,21 @@ pub(crate) fn refocus_when_gone(fallback: FocusHandle, window: &mut Window) {
     });
 }
 
+/// Whether the focus rests on the window itself (where Esc leaves a field to) or on
+/// nothing: not on a control of the frame such as the top bar's, which are tab stops.
+/// A screen that keeps the keyboard takes it back then, as focus rests on the page in
+/// the web UI.
+pub(crate) fn focus_rests_on_frame(window: &Window, cx: &gpui::App) -> bool {
+    let Some(focused) = window.focused(cx) else {
+        return true;
+    };
+    let on_frame = window
+        .context_stack()
+        .last()
+        .is_some_and(|context| context.contains("Window"));
+    on_frame && !focused.tab_stop
+}
+
 /// Plays ⌘F back to the focused element when it is in a code view; false elsewhere.
 fn replay_in_code_view(window: &mut Window, cx: &mut gpui::App) -> bool {
     let in_code_view = window

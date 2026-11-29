@@ -13,7 +13,7 @@ use gpui::{
 };
 use gpui_component::StyledExt as _;
 
-use super::{focus_ring, icon, tooltip::tooltip};
+use super::{focus_ring, icon, reveal::stop_if, tooltip::tooltip};
 use crate::theme::ActiveTokens as _;
 
 type OnChange = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
@@ -95,7 +95,7 @@ impl RenderOnce for Checkbox {
         let enabled = !self.disabled;
         // `inline-flex items-center gap-2 text-left align-middle`, `text-[12px]` unless
         // the caller sizes it, `opacity-50` when disabled.
-        div()
+        let checkbox = div()
             .id(self.id)
             .role(Role::CheckBox)
             .when_some(self.name, |this, name| this.aria_label(name))
@@ -110,8 +110,7 @@ impl RenderOnce for Checkbox {
             .text_size(px(12.))
             .when(!enabled, |this| this.opacity(0.5))
             .when(enabled, |this| {
-                this.tab_index(0)
-                    .focus_visible(|s| s.shadow(focus_ring(&t)))
+                this.focus_visible(|s| s.shadow(focus_ring(&t)))
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             })
             .when_some(self.on_change.filter(|_| enabled), |this, handler| {
@@ -149,6 +148,7 @@ impl RenderOnce for Checkbox {
             .when(!self.label.is_empty(), |this| {
                 // `<span>{label}</span>`
                 this.child(div().flex().items_baseline().children(self.label))
-            })
+            });
+        stop_if(enabled, checkbox)
     }
 }

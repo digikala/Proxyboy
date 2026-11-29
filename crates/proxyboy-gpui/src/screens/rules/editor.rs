@@ -12,7 +12,7 @@
 use std::rc::Rc;
 
 use gpui::{
-    point, px, App, AppContext as _, Bounds, Context, Entity, EventEmitter, Pixels, ScrollHandle,
+    point, App, AppContext as _, Bounds, Context, Entity, EventEmitter, Pixels, ScrollHandle,
     Subscription, Task,
 };
 
@@ -92,25 +92,7 @@ pub struct RuleEditor<T: RuleBase> {
 
 impl<T: RuleBase> EventEmitter<RuleEditorEvent<T>> for RuleEditor<T> {}
 
-/// The scroll offset (gpui's: 0 at the top, negative below) that shows `target` in
-/// `viewport` with the least movement.
-fn nearest(
-    viewport: Bounds<Pixels>,
-    offset: Pixels,
-    max: Pixels,
-    target: Bounds<Pixels>,
-) -> Pixels {
-    let above = viewport.top() - target.top();
-    let below = target.bottom() - viewport.bottom();
-    let y = if above > px(0.) || target.size.height > viewport.size.height {
-        offset + above
-    } else if below > px(0.) {
-        offset - below
-    } else {
-        offset
-    };
-    y.clamp(-max.max(px(0.)), px(0.))
-}
+use crate::widgets::reveal::nearest;
 
 /// The switch in the list applies by itself, so it is no unsaved edit.
 pub fn same_but_switch<T: RuleBase>(a: &T, b: &T) -> bool {
@@ -1165,6 +1147,7 @@ pub(crate) mod tests {
 
     #[test]
     fn scrolling_into_view_moves_only_as_far_as_it_takes() {
+        use gpui::px;
         let b = |y: f32, h: f32| Bounds::new(point(px(0.), px(y)), gpui::size(px(100.), px(h)));
         let view = b(100., 400.);
         // Shown already: nothing moves.

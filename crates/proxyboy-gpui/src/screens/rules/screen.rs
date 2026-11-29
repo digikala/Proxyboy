@@ -32,6 +32,8 @@ use crate::widgets::button::{button, ButtonVariant};
 use crate::widgets::focus_ring;
 use crate::widgets::kbd::kbd;
 use crate::widgets::live_chip::live_chip;
+use crate::widgets::reveal::reveal_scope;
+use crate::widgets::reveal::stop;
 use crate::widgets::rule_list::{rule_list, rule_row};
 use crate::widgets::text_input::{input_state, text_input};
 use crate::widgets::tooltip::tooltip;
@@ -178,11 +180,7 @@ impl<T: RuleBase> ScreenState<T> {
             // Out of a field with Esc the focus goes to the window; it comes back to the
             // screen, as it would rest on the page in the web UI.
             cx.on_focus_out(&focus, window, |this, _, window, cx| {
-                let on_frame = window
-                    .context_stack()
-                    .last()
-                    .is_some_and(|context| context.contains("Window"));
-                if on_frame || window.focused(cx).is_none() {
+                if crate::views::frame::focus_rests_on_frame(window, cx) {
                     window.focus(&this.focus, cx);
                 }
             }),
@@ -527,6 +525,7 @@ impl<T: RuleBase> RenderOnce for RuleScreen<T> {
         // ---- the editor, or how to start
         let main = div()
             .id("rule-main")
+            .debug_selector(|| "rule-main".into())
             .track_scroll(&scroll)
             .flex()
             .flex_col()
@@ -633,6 +632,7 @@ impl<T: RuleBase> RenderOnce for RuleScreen<T> {
                                 // at most railWidth
                                 this.child(
                                     div()
+                                        .debug_selector(|| "rule-rail".into())
                                         .flex()
                                         .flex_col()
                                         .min_w_0()
@@ -679,7 +679,14 @@ impl<T: RuleBase> RenderOnce for RuleScreen<T> {
             .flex_col()
             .flex_1()
             .min_h_0()
-            .child(div().flex().flex_1().min_h_0().child(rule_list).child(main))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .child(rule_list)
+                    .child(reveal_scope("rule-main-reveal", &scroll, main)),
+            )
             .child(status_bar(&ui, &app).hints(hints).children(self.status))
     }
 }
@@ -711,12 +718,11 @@ fn title_button<T: RuleBase>(
         .font_family(assets::MONO)
         .text_size(px(17.))
         .font_weight(FontWeight::MEDIUM)
-        .child(
+        .child(stop(
             div()
                 .id("rule-title")
                 .debug_selector(|| "rule-title".into())
                 .role(Role::Button)
-                .tab_index(0)
                 .focus_visible(move |s| s.shadow(ring))
                 .hover(move |s| s.underline().text_decoration_color(strong))
                 .tooltip(tooltip("Click to name this rule"))
@@ -727,7 +733,7 @@ fn title_button<T: RuleBase>(
                     state.update(cx, |state, cx| state.rename(window, cx))
                 })
                 .child(paragraph(runs)),
-        )
+        ))
         .into_any_element()
 }
 

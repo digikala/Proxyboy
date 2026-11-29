@@ -12,6 +12,7 @@ use crate::theme::ActiveTokens as _;
 use crate::widgets::caption::caption;
 use crate::widgets::focus_ring;
 use crate::widgets::live_chip::{live_chip, Tone};
+use crate::widgets::reveal::stop;
 use crate::widgets::tooltip::tooltip;
 
 #[derive(IntoElement)]
@@ -135,6 +136,7 @@ impl RenderOnce for LiveRules {
         // `flex shrink-0 flex-wrap items-center gap-2 border-b border-line px-3.5 py-1.5
         // font-mono text-[11px]`
         div()
+            .debug_selector(|| "live-rules".into())
             .flex()
             .flex_none()
             .flex_wrap()
@@ -161,20 +163,22 @@ impl RenderOnce for LiveRules {
             })
             .child(
                 // `ml-auto text-faint hover:text-fg`
-                div()
-                    .id("live-skipped")
-                    .role(Role::Button)
-                    .ml_auto()
-                    .text_color(t.faint)
-                    .hover(|s| s.text_color(t.fg))
-                    .tab_index(0)
-                    .focus_visible(|s| s.shadow(focus_ring(&t)))
-                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                    .on_click(move |_, _, cx| {
-                        skip_ui.update(cx, |ui, cx| ui.open_connect(Some(ConnectPart::Skip), cx))
-                    })
-                    .tooltip(tooltip("Hosts that are left encrypted"))
-                    .child(skipped_label(skipped)),
+                stop(
+                    div()
+                        .id("live-skipped")
+                        .role(Role::Button)
+                        .ml_auto()
+                        .text_color(t.faint)
+                        .hover(|s| s.text_color(t.fg))
+                        .focus_visible(|s| s.shadow(focus_ring(&t)))
+                        .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                        .on_click(move |_, _, cx| {
+                            skip_ui
+                                .update(cx, |ui, cx| ui.open_connect(Some(ConnectPart::Skip), cx))
+                        })
+                        .tooltip(tooltip("Hosts that are left encrypted"))
+                        .child(skipped_label(skipped)),
+                ),
             )
     }
 }

@@ -6,10 +6,13 @@
 //! The owner keeps the `Entity<SelectState<..>>` and subscribes to its
 //! `SelectEvent::Confirm(value)`, the `onChange` of the TSX.
 
-use gpui::{div, prelude::*, px, AnyElement, App, Context, Entity, SharedString, Window};
+use gpui::{
+    div, prelude::*, px, AnyElement, App, Context, Entity, Focusable as _, SharedString, Window,
+};
 use gpui_component::select::{Select, SelectItem, SelectState};
 use gpui_component::{IndexPath, Sizable as _, Size};
 
+use super::reveal::{reveal, Reveal};
 use crate::assets;
 use crate::theme::ActiveTokens as _;
 
@@ -73,15 +76,16 @@ pub fn select_state(
     SelectState::new(options, index, window, cx)
 }
 
-/// `disabled:opacity-50`, as the field.
+/// `disabled:opacity-50`, as the field. A scroll container around it brings it into view
+/// when the keyboard focuses it (`widgets::reveal`).
 pub fn select(
     state: &Entity<SelectState<Options>>,
     small: bool,
     disabled: bool,
     cx: &App,
-) -> Select<Options> {
+) -> Reveal<Select<Options>> {
     let t = cx.tokens();
-    Select::new(state)
+    let select = Select::new(state)
         .with_size(if small { Size::Small } else { Size::Medium })
         .disabled(disabled)
         .opacity(if disabled { 0.5 } else { 1. })
@@ -92,5 +96,14 @@ pub fn select(
         .bg(t.field)
         .text_color(t.fg)
         .font_family(assets::MONO)
-        .text_size(px(if small { 11. } else { 12. }))
+        .text_size(px(if small { 11. } else { 12. }));
+    reveal(&state.read(cx).focus_handle(cx), select)
+}
+
+impl Reveal<Select<Options>> {
+    /// `aria-label`.
+    pub fn accessibility_label(self, label: impl Into<SharedString>) -> Self {
+        let label = label.into();
+        self.inner(|select| select.accessibility_label(label))
+    }
 }

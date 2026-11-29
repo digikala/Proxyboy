@@ -22,6 +22,8 @@ use crate::widgets::caption::caption;
 use crate::widgets::filter_chip::filter_chip;
 use crate::widgets::kbd::kbd;
 use crate::widgets::level_badge::{level_color, level_name};
+use crate::widgets::reveal::reveal;
+use crate::widgets::reveal::stop;
 use crate::widgets::tooltip::tooltip;
 use crate::widgets::{focus_ring, icon};
 
@@ -144,38 +146,39 @@ fn level_chip(
     // `h-6 shrink-0 rounded-[4px] border border-strong px-[9px] font-mono text-[11px]
     // whitespace-nowrap`; lit `bg-raised font-semibold hover:bg-raised-hover` in the
     // level's colour, else `text-faint hover:text-muted`.
-    div()
-        .id(SharedString::from(format!("trace-level-{name}")))
-        .role(Role::Button)
-        .aria_toggled(if lit { Toggled::True } else { Toggled::False })
-        .flex()
-        .flex_none()
-        .items_center()
-        .h(px(24.))
-        .rounded(px(4.))
-        .border_1()
-        .border_color(t.strong)
-        .px(px(9.))
-        .font_family(assets::MONO)
-        .text_size(px(11.))
-        .whitespace_nowrap()
-        .map(|this| {
-            if lit {
-                this.bg(t.raised)
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(level_color(level, t))
-                    .hover(move |s| s.bg(lit_hover))
-            } else {
-                this.text_color(t.faint)
-                    .hover(move |s| s.text_color(faint_hover))
-            }
-        })
-        .tab_index(0)
-        .focus_visible(|s| s.shadow(focus_ring(t)))
-        .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-        .on_click(move |_, _, cx| on_click(cx))
-        .tooltip(tooltip(title))
-        .child(name)
+    stop(
+        div()
+            .id(SharedString::from(format!("trace-level-{name}")))
+            .role(Role::Button)
+            .aria_toggled(if lit { Toggled::True } else { Toggled::False })
+            .flex()
+            .flex_none()
+            .items_center()
+            .h(px(24.))
+            .rounded(px(4.))
+            .border_1()
+            .border_color(t.strong)
+            .px(px(9.))
+            .font_family(assets::MONO)
+            .text_size(px(11.))
+            .whitespace_nowrap()
+            .map(|this| {
+                if lit {
+                    this.bg(t.raised)
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(level_color(level, t))
+                        .hover(move |s| s.bg(lit_hover))
+                } else {
+                    this.text_color(t.faint)
+                        .hover(move |s| s.text_color(faint_hover))
+                }
+            })
+            .focus_visible(|s| s.shadow(focus_ring(t)))
+            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+            .on_click(move |_, _, cx| on_click(cx))
+            .tooltip(tooltip(title))
+            .child(name),
+    )
 }
 
 impl Render for TraceFilters {
@@ -220,25 +223,26 @@ impl Render for TraceFilters {
             let ui = ui.clone();
             let back_focus = self.back_focus.clone();
             // `shrink-0 text-faint hover:text-fg`, `<X size={12} />`
-            div()
-                .id("trace-filter-clear")
-                .role(Role::Button)
-                .aria_label("Clear the text filter")
-                .group("trace-filter-clear")
-                .flex_none()
-                .tab_index(0)
-                .focus_visible(|s| s.shadow(focus_ring(&t)))
-                .tooltip(tooltip("Clear (esc)"))
-                .on_click(move |_, window, cx| {
-                    ui.update(cx, |ui, cx| ui.set_trace_filter(|f| f.text.clear(), cx));
-                    // The button goes with the text; the focus does not stay on nothing.
-                    window.focus(&back_focus, cx);
-                })
-                .child(
-                    icon("x", px(12.), t.faint)
-                        .group_hover("trace-filter-clear", |s| s.text_color(t.fg)),
-                )
-                .into_any_element()
+            stop(
+                div()
+                    .id("trace-filter-clear")
+                    .role(Role::Button)
+                    .aria_label("Clear the text filter")
+                    .group("trace-filter-clear")
+                    .flex_none()
+                    .focus_visible(|s| s.shadow(focus_ring(&t)))
+                    .tooltip(tooltip("Clear (esc)"))
+                    .on_click(move |_, window, cx| {
+                        ui.update(cx, |ui, cx| ui.set_trace_filter(|f| f.text.clear(), cx));
+                        // The button goes with the text; the focus does not stay on nothing.
+                        window.focus(&back_focus, cx);
+                    })
+                    .child(
+                        icon("x", px(12.), t.faint)
+                            .group_hover("trace-filter-clear", |s| s.text_color(t.fg)),
+                    ),
+            )
+            .into_any_element()
         } else {
             kbd("⌘F").bare().into_any_element()
         };
@@ -252,7 +256,7 @@ impl Render for TraceFilters {
                 .font_family(assets::MONO)
                 .text_size(px(11.))
                 .text_color(t.fg);
-            Styled::h(input, px(22.))
+            reveal(&self.text.focus_handle(cx), Styled::h(input, px(22.)))
         };
 
         // `ml-auto flex h-6 w-[220px] max-w-full min-w-[140px] items-center gap-1.5

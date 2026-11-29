@@ -36,6 +36,7 @@ use crate::model::ui::{ConnectPart, LeaveGuard, Proceed, Ui, View};
 use crate::model::update::UpdateModel;
 use crate::theme::{choice::parse_theme_choice, ActiveTokens as _, AppTheme, THEMES};
 use crate::views::status_bar::{hint, status_bar};
+use crate::widgets::reveal::reveal_scope;
 use crate::widgets::select::{select_state, Options, SelectOption};
 use crate::widgets::text_input::input_state;
 
@@ -250,12 +251,7 @@ impl ConnectScreen {
             // Out of a field with Esc the focus goes to the window; it comes back to the
             // screen, as it would rest on the page in the web UI.
             cx.on_focus_out(&focus, window, |this, _, window, cx| {
-                // Nothing deeper than the frame's own context has the focus now.
-                let on_frame = window
-                    .context_stack()
-                    .last()
-                    .is_some_and(|context| context.contains("Window"));
-                if on_frame || window.focused(cx).is_none() {
+                if crate::views::frame::focus_rests_on_frame(window, cx) {
                     window.focus(&this.focus, cx);
                 }
             }),
@@ -783,6 +779,7 @@ impl Render for ConnectScreen {
 
         let main = div()
             .id("connect-main")
+            .debug_selector(|| "connect-main".into())
             .track_scroll(&self.scroll)
             .overflow_y_scroll()
             .flex()
@@ -839,7 +836,7 @@ impl Render for ConnectScreen {
                     },
                 )))
             })
-            .child(main)
+            .child(reveal_scope("connect-main-reveal", &self.scroll, main))
             .child(
                 status_bar(&self.ui, &self.app)
                     .hints(vec![

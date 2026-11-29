@@ -9,6 +9,7 @@ use gpui::{
 
 use crate::theme::Tokens;
 use crate::widgets::focus_ring;
+use crate::widgets::reveal::{reveal, stop, Reveal};
 
 /// What the unsaved bar was answered with.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -26,14 +27,12 @@ fn bar_button(
     focus: Option<&FocusHandle>,
     t: &Tokens,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
+) -> Reveal<Stateful<Div>> {
     let ring = focus_ring(t);
-    div()
+    let button = div()
         .id(id)
         .debug_selector(move || id.to_string())
         .role(Role::Button)
-        .when_some(focus, |this, focus| this.track_focus(focus))
-        .tab_index(0)
         .flex()
         .flex_none()
         .items_center()
@@ -61,7 +60,16 @@ fn bar_button(
         .focus_visible(move |s| s.shadow(ring))
         .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
         .on_click(on_click)
-        .child(label)
+        .child(label);
+    // A `<button>` is a tab stop; one the owner focuses tracks the owner's handle, which
+    // has to say so itself.
+    match focus {
+        Some(focus) => {
+            let focus = focus.clone().tab_stop(true);
+            reveal(&focus, button.track_focus(&focus))
+        }
+        None => stop(button),
+    }
 }
 
 /// `UnsavedBar`: `flex flex-wrap items-center gap-2 rounded-lg border border-warn/45

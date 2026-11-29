@@ -18,6 +18,7 @@ use crate::widgets::caption::caption;
 use crate::widgets::checkbox::checkbox;
 use crate::widgets::field::field;
 use crate::widgets::kbd::kbd;
+use crate::widgets::reveal::reveal;
 use crate::widgets::select::select;
 use crate::widgets::text_input::text_input;
 use crate::widgets::tooltip::tooltip;
@@ -271,7 +272,8 @@ impl ConnectScreen {
                     div()
                         .relative()
                         .child(bounds_probe(&self.skip_box))
-                        .child(
+                        .child(reveal(
+                            &self.inputs.skip.focus_handle(cx),
                             gpui_component::input::Textarea::new(&self.inputs.skip)
                                 .when_some(self.skip_height, |this, height| this.h(height))
                                 .w_full()
@@ -283,7 +285,7 @@ impl ConnectScreen {
                                 .text_size(px(12.))
                                 .line_height(gpui::relative(1.6))
                                 .text_color(t.fg),
-                        )
+                        ))
                         .child(super::parts::resize_grip(t)),
                 ),
         )

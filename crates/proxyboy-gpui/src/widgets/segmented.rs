@@ -9,7 +9,7 @@ use gpui::{
 };
 use gpui_component::StyledExt as _;
 
-use super::focus_ring;
+use super::{focus_ring, reveal::stop_if};
 use crate::theme::ActiveTokens as _;
 
 pub struct SegmentedOption<T> {
@@ -111,7 +111,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Segmented<T> {
                 // `whitespace-nowrap disabled:opacity-40`, `px-2.5` small or `px-3`,
                 // `border-l border-strong` after the first; chosen `bg-fg font-semibold
                 // text-bg`, else `text-muted hover:bg-hover hover:text-fg`.
-                div()
+                let segment = div()
                     .id(i)
                     .role(Role::Button)
                     // `aria-pressed`
@@ -142,8 +142,7 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Segmented<T> {
                     })
                     .when(!enabled, |this| this.opacity(0.4))
                     .when(enabled, |this| {
-                        this.tab_index(0)
-                            .focus_visible(|s| s.shadow(focus_ring(&t)))
+                        this.focus_visible(|s| s.shadow(focus_ring(&t)))
                             .on_mouse_down(MouseButton::Left, |_, window, _| {
                                 window.prevent_default()
                             })
@@ -151,7 +150,8 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Segmented<T> {
                                 this.on_click(move |_, window, cx| handler(&id, window, cx))
                             })
                     })
-                    .child(option.label)
+                    .child(option.label);
+                stop_if(enabled, segment)
             }))
     }
 }

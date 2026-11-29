@@ -12,9 +12,9 @@ use gpui::{
 };
 
 use super::button::{button, OnClick};
-use super::focus_ring;
 use super::kbd::kbd;
 use super::switch::switch;
+use super::{focus_ring, reveal::stop};
 use crate::assets;
 use crate::theme::ActiveTokens as _;
 
@@ -84,6 +84,7 @@ impl RenderOnce for RuleList {
         // border-line bg-panel`
         div()
             .id("rule-list")
+            .debug_selector(|| "rule-list".into())
             .role(Role::Navigation)
             .aria_label(self.title.clone())
             .flex()
@@ -264,7 +265,7 @@ impl RenderOnce for RuleRow {
                     },
                 )),
             )
-            .child(
+            .child(stop(
                 // `flex min-w-0 flex-1 flex-col gap-[3px] text-left font-mono text-[12px]`
                 div()
                     .id((self.id.clone(), "select"))
@@ -278,7 +279,6 @@ impl RenderOnce for RuleRow {
                     .gap(px(3.))
                     .font_family(assets::MONO)
                     .text_size(px(12.))
-                    .tab_index(0)
                     .focus_visible(|s| s.shadow(focus_ring(&t)))
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                     .when_some(self.on_select, |this, handler| {
@@ -303,7 +303,7 @@ impl RenderOnce for RuleRow {
                             .child(div().flex_none().mr(px(6.)).text_color(t.faint).child("→"))
                             .child(div().min_w_0().truncate().child(self.target)),
                     ),
-            )
+            ))
             .child(
                 // `font-mono text-[11px] text-faint`
                 div()

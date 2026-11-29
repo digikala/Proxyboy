@@ -10,7 +10,7 @@ use gpui::{
 use gpui_component::StyledExt as _;
 
 use super::button::OnClick;
-use super::{focus_ring, icon, tooltip::tooltip};
+use super::{focus_ring, icon, reveal::stop_if, tooltip::tooltip};
 use crate::theme::ActiveTokens as _;
 
 #[derive(IntoElement)]
@@ -81,7 +81,7 @@ impl RenderOnce for IconButton {
         // `inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[5px]
         // text-muted hover:bg-hover hover:text-fg disabled:opacity-40`, `bg-select
         // text-fg` while active.
-        div()
+        let button = div()
             .id(self.id)
             .role(Role::Button)
             .aria_label(self.label.clone())
@@ -95,7 +95,6 @@ impl RenderOnce for IconButton {
             .when(self.active, |this| this.bg(t.select))
             .when(enabled, |this| {
                 this.hover(|s| s.bg(t.hover))
-                    .tab_index(0)
                     .focus_visible(|s| s.shadow(focus_ring(&t)))
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             })
@@ -109,6 +108,7 @@ impl RenderOnce for IconButton {
                 icon(&self.icon, self.icon_size, color).when(enabled, |this| {
                     this.group_hover(group, |s| s.text_color(t.fg))
                 }),
-            )
+            );
+        stop_if(enabled, button)
     }
 }

@@ -15,7 +15,7 @@ use gpui::{
 };
 use gpui_component::StyledExt as _;
 
-use super::{focus_ring, tooltip::tooltip};
+use super::{focus_ring, reveal::stop_if, tooltip::tooltip};
 use crate::theme::ActiveTokens as _;
 
 type OnChange = Rc<dyn Fn(&bool, &mut Window, &mut App)>;
@@ -61,7 +61,7 @@ impl RenderOnce for Switch {
         let checked = self.checked;
         let enabled = !self.disabled;
         let on_change = self.on_change;
-        div()
+        let switch = div()
             .id(self.id)
             .role(Role::Switch)
             .aria_label(self.label.clone())
@@ -86,8 +86,7 @@ impl RenderOnce for Switch {
             })
             .when(!enabled, |this| this.opacity(0.5))
             .when(enabled, |this| {
-                this.tab_index(0)
-                    .focus_visible(|s| s.shadow(focus_ring(&t)))
+                this.focus_visible(|s| s.shadow(focus_ring(&t)))
                     // A click does not take the focus (WebKit), so no focus style after it.
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                     .on_click(move |_, window, cx| {
@@ -97,6 +96,7 @@ impl RenderOnce for Switch {
             })
             .tooltip(tooltip(self.label))
             .refine_style(&self.style)
-            .child(div().size(px(12.)).rounded_full().bg(t.on_signal))
+            .child(div().size(px(12.)).rounded_full().bg(t.on_signal));
+        stop_if(enabled, switch)
     }
 }

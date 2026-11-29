@@ -32,6 +32,8 @@ use crate::widgets::card::card;
 use crate::widgets::focus_ring;
 use crate::widgets::icon_button::icon_button;
 use crate::widgets::level_badge::level_badge;
+use crate::widgets::reveal::reveal_scope;
+use crate::widgets::reveal::stop;
 use crate::widgets::status_color::status_color;
 use crate::widgets::tag::tag;
 use crate::widgets::tooltip::tooltip;
@@ -67,6 +69,8 @@ pub struct TraceDetail {
     tree: Entity<JsonTree>,
     /// Whether the pointer is on the Settings link (`hover:underline`).
     settings_hover: bool,
+    /// The column's scroll, which brings what the keyboard focuses into view.
+    scroll: gpui::ScrollHandle,
     _subscriptions: Vec<Subscription>,
 }
 
@@ -91,6 +95,7 @@ impl TraceDetail {
             devices,
             tree: cx.new(|_| JsonTree::fit_content()),
             settings_hover: false,
+            scroll: gpui::ScrollHandle::new(),
             _subscriptions,
         }
     }
@@ -283,24 +288,25 @@ impl TraceDetail {
                 .then(|| tooltip(error)(window, cx))
         });
         let (ui, id) = (self.ui.clone(), before.id);
-        div()
-            .id("trace-just-before")
-            .role(Role::Button)
-            .tab_index(0)
-            .focus_visible(|s| s.shadow(focus_ring(t)))
-            .rounded(px(5.))
-            .border_1()
-            .border_color(t.strong)
-            .px(px(10.))
-            .py(px(8.))
-            .font_family(assets::MONO)
-            .text_size(px(12.))
-            .text_color(t.fg)
-            .hover(|s| s.bg(t.hover))
-            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-            .on_click(move |_, _, cx| ui.update(cx, |ui, cx| ui.open_flow(id, cx)))
-            .tooltip(tooltip("Open this flow in capture"))
-            .child(body)
+        stop(
+            div()
+                .id("trace-just-before")
+                .role(Role::Button)
+                .focus_visible(|s| s.shadow(focus_ring(t)))
+                .rounded(px(5.))
+                .border_1()
+                .border_color(t.strong)
+                .px(px(10.))
+                .py(px(8.))
+                .font_family(assets::MONO)
+                .text_size(px(12.))
+                .text_color(t.fg)
+                .hover(|s| s.bg(t.hover))
+                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                .on_click(move |_, _, cx| ui.update(cx, |ui, cx| ui.open_flow(id, cx)))
+                .tooltip(tooltip("Open this flow in capture"))
+                .child(body),
+        )
     }
 
     fn flow_detail(&self, flow: &FlowSummary, t: &Tokens, cx: &mut Context<Self>) -> gpui::Div {
@@ -462,35 +468,40 @@ impl TraceDetail {
                 this.child(
                     // The link is a `<button>`: the sentence takes the focus for it, and
                     // Enter or Space opens Settings.
-                    div()
-                        .id("trace-open-settings")
-                        .role(Role::Link)
-                        .tab_index(0)
-                        .focus_visible(|s| s.shadow(focus_ring(t)))
-                        .text_size(px(12.))
-                        .text_color(t.warn)
-                        .on_key_down(move |event: &KeyDownEvent, _, cx| {
-                            if matches!(event.keystroke.key.as_str(), "enter" | "space") {
-                                cx.stop_propagation();
-                                key(cx);
-                            }
-                        })
-                        .child(
-                            InteractiveText::new(
-                                "trace-open-settings-text",
-                                StyledText::new(text).with_highlights(vec![(link.clone(), style)]),
-                            )
-                            .on_click(vec![link], move |_, _, cx| click(cx))
-                            .on_hover(move |index, _, _, cx| {
-                                let on = index.is_some_and(|index| link_range.contains(&index));
-                                let _ = hover.update(cx, |this, cx| {
-                                    if this.settings_hover != on {
-                                        this.settings_hover = on;
-                                        cx.notify();
-                                    }
-                                });
-                            }),
-                        ),
+                    stop(
+                        div()
+                            .id("trace-open-settings")
+                            .role(Role::Link)
+                            .focus_visible(|s| s.shadow(focus_ring(t)))
+                            .text_size(px(12.))
+                            .text_color(t.warn)
+                            .on_key_down(move |event: &KeyDownEvent, _, cx| {
+                                if matches!(event.keystroke.key.as_str(), "enter" | "space") {
+                                    cx.stop_propagation();
+                                    key(cx);
+                                }
+                            })
+                            .child(
+                                InteractiveText::new(
+                                    "trace-open-settings-text",
+                                    StyledText::new(text)
+                                        .with_highlights(vec![(link.clone(), style)]),
+                                )
+                                .on_click(vec![link], move |_, _, cx| click(cx))
+                                .on_hover(
+                                    move |index, _, _, cx| {
+                                        let on =
+                                            index.is_some_and(|index| link_range.contains(&index));
+                                        let _ = hover.update(cx, |this, cx| {
+                                            if this.settings_hover != on {
+                                                this.settings_hover = on;
+                                                cx.notify();
+                                            }
+                                        });
+                                    },
+                                ),
+                            ),
+                    ),
                 )
             })
             .child(
@@ -557,8 +568,10 @@ impl Render for TraceDetail {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.tokens().clone();
         // `aria-label="Selected line"`, `flex min-h-0 flex-col gap-4 overflow-y-auto`
-        div()
+        let column = div()
             .id("trace-detail")
+            .debug_selector(|| "trace-detail".into())
+            .track_scroll(&self.scroll)
             .role(Role::Complementary)
             .aria_label("Selected line")
             .flex()
@@ -571,6 +584,7 @@ impl Render for TraceDetail {
             .child(
                 self.send_a_line(cx.entity().downgrade(), &t, cx)
                     .flex_none(),
-            )
+            );
+        reveal_scope("trace-detail-reveal", &self.scroll, column)
     }
 }

@@ -77,16 +77,37 @@ where
     F: Future + Send + 'static,
     F::Output: Send + 'static,
 {
+    // A test with a whole window runs the engine on its own thread: gpui's test
+    // scheduler allows no other.
+    #[cfg(test)]
+    if INLINE.get() {
+        let out = TEST_RUNTIME.with(|runtime| runtime.block_on(fut));
+        return futures::future::Either::Left(std::future::ready(Ok(out)));
+    }
     let (tx, rx) = oneshot::channel();
     let task = runtime().spawn(fut);
     runtime().spawn(async move {
         // Nobody waits any more when the view that asked is gone; that is fine.
         let _ = tx.send(task.await.map_err(|err| err.to_string()));
     });
-    async move {
+    let done = async move {
         rx.await
             .unwrap_or_else(|_| Err("the engine stopped".to_string()))
-    }
+    };
+    #[cfg(test)]
+    return futures::future::Either::Right(done);
+    #[cfg(not(test))]
+    done
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Set by `test_host` for the test's thread.
+    static INLINE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static TEST_RUNTIME: tokio::runtime::Runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("a runtime for tests");
 }
 
 /// `run` for an operation that fails on its own: one error for both ways of failing.
@@ -202,6 +223,35 @@ pub fn start_host(
         Host { core, mcp, mock },
         ExternalChanges { changes, devices },
     ))
+}
+
+/// A host for tests that show a whole window: the engine on a scratch folder, never
+/// started (no port is opened), with `mock` answering for flows and everything that
+/// would touch the machine, as under `--mock`.
+#[cfg(test)]
+pub fn test_host(mock: Arc<Mock>) -> Host {
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    static MADE: AtomicUsize = AtomicUsize::new(0);
+    INLINE.set(true);
+    let dir = std::env::temp_dir().join(format!(
+        "proxyboy-test-{}-{}",
+        std::process::id(),
+        MADE.fetch_add(1, Ordering::SeqCst)
+    ));
+    std::fs::create_dir_all(&dir).expect("a scratch folder");
+    let engine = Engine::new(&dir, files::load_settings(&dir), files::load_rules(&dir))
+        .expect("an engine on the scratch folder");
+    let core = Core::new(engine, dir);
+    let notify: Notify = Arc::new(|_| {});
+    let mcp = TEST_RUNTIME.with(|runtime| {
+        let _inside_runtime = runtime.enter();
+        Arc::new(McpServer::new(core.clone(), notify))
+    });
+    Host {
+        core,
+        mcp,
+        mock: Some(mock),
+    }
 }
 
 impl ExternalChanges {

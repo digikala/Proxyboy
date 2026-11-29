@@ -8,7 +8,7 @@ use gpui::{
 };
 use gpui_component::StyledExt as _;
 
-use super::{focus_ring, tooltip::tooltip};
+use super::{focus_ring, reveal::stop_if, tooltip::tooltip};
 use crate::theme::ActiveTokens as _;
 
 /// A click handler, as the widgets take it.
@@ -131,7 +131,7 @@ impl RenderOnce for Button {
         };
         let enabled = !self.disabled;
         let variant = self.variant;
-        div()
+        let button = div()
             .id(self.id)
             .role(Role::Button)
             .when_some(self.label, |this, label| this.aria_label(label))
@@ -186,8 +186,7 @@ impl RenderOnce for Button {
             // `disabled:opacity-40`
             .when(!enabled, |this| this.opacity(0.4))
             .when(enabled, |this| {
-                this.tab_index(0)
-                    .focus_visible(|s| s.shadow(focus_ring(&t)))
+                this.focus_visible(|s| s.shadow(focus_ring(&t)))
                     // A click does not take the focus (WebKit leaves it where it was), and
                     // a press on a button in the top bar is not a window move.
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
@@ -197,6 +196,7 @@ impl RenderOnce for Button {
             })
             .when_some(self.title, |this, title| this.tooltip(tooltip(title)))
             .refine_style(&self.style)
-            .children(self.children)
+            .children(self.children);
+        stop_if(enabled, button)
     }
 }

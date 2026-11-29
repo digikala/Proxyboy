@@ -10,7 +10,7 @@ use gpui::{
 use gpui_component::StyledExt as _;
 
 use super::button::OnClick;
-use super::{focus_ring, tooltip::tooltip};
+use super::{focus_ring, reveal::stop_if, tooltip::tooltip};
 use crate::assets;
 use crate::theme::ActiveTokens as _;
 
@@ -105,7 +105,8 @@ impl RenderOnce for LiveChip {
         // `inline-flex shrink-0 items-center gap-1.5 border font-mono text-[11px]
         // whitespace-nowrap`; small `rounded-[3px] px-2 py-0.5`, else `h-[22px]
         // rounded-[4px] px-2`.
-        div()
+        let clickable = self.on_click.is_some();
+        let chip = div()
             .id(self.id)
             .flex()
             .flex_none()
@@ -129,7 +130,6 @@ impl RenderOnce for LiveChip {
             .min_w_0()
             .when_some(self.on_click, |this, handler| {
                 this.role(Role::Button)
-                    .tab_index(0)
                     .focus_visible(|s| s.shadow(focus_ring(&t)))
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                     .on_click(move |event, window, cx| handler(event, window, cx))
@@ -152,6 +152,7 @@ impl RenderOnce for LiveChip {
                         .when(muted_text, |this| this.text_color(t.muted))
                         .child(text),
                 )
-            })
+            });
+        stop_if(clickable, chip)
     }
 }

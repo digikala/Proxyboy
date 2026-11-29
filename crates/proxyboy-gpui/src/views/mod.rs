@@ -10,4 +10,6 @@ pub mod inspector;
 pub mod live_rules;
 pub mod sources;
 pub mod status_bar;
+#[cfg(test)]
+mod tab_order;
 pub mod top_bar;

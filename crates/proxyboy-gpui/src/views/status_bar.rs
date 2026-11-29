@@ -21,6 +21,7 @@ use crate::model::ui::{Dialog, Ui};
 use crate::model::update::UpdateModel;
 use crate::theme::ActiveTokens as _;
 use crate::widgets::focus_ring;
+use crate::widgets::reveal::stop;
 use crate::widgets::tooltip::tooltip;
 
 type OnHint = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -98,6 +99,7 @@ impl RenderOnce for StatusBar {
         // `flex shrink-0 items-center gap-4 border-t border-line bg-panel px-3.5 py-[5px]
         // font-mono text-[11px] text-faint`
         div()
+            .debug_selector(|| "status-bar".into())
             .flex()
             .flex_none()
             .items_center()
@@ -122,7 +124,7 @@ impl RenderOnce for StatusBar {
             )
             .when(self.follow, |this| {
                 // `shrink-0 hover:text-fg`, `font-semibold text-fg` while on.
-                this.child(
+                this.child(stop(
                     div()
                         .id("status-follow")
                         // `<button aria-pressed>`
@@ -133,7 +135,6 @@ impl RenderOnce for StatusBar {
                         } else {
                             Toggled::False
                         })
-                        .tab_index(0)
                         .focus_visible(|s| s.shadow(focus_ring(&t)))
                         .flex_none()
                         .when(following, |this| {
@@ -149,7 +150,7 @@ impl RenderOnce for StatusBar {
                             ui.update(cx, |ui, cx| ui.set_follow(!following, cx))
                         })
                         .child("follow"),
-                )
+                ))
             })
             .when(system_proxy, |this| {
                 this.child(
@@ -176,17 +177,18 @@ impl RenderOnce for StatusBar {
                         let on_click = hint.on_click.clone();
                         let label: SharedString =
                             format!("{} {}", keys(hint.keys), hint.does).into();
-                        div()
-                            .id(SharedString::from(format!("hint-{}", hint.keys)))
-                            .role(Role::Button)
-                            .aria_label(label.clone())
-                            .tab_index(0)
-                            .focus_visible(|s| s.shadow(focus_ring(&t)))
-                            .flex_none()
-                            .whitespace_nowrap()
-                            .hover(|s| s.text_color(t.fg))
-                            .on_click(move |_, window, cx| on_click(window, cx))
-                            .child(label)
+                        stop(
+                            div()
+                                .id(SharedString::from(format!("hint-{}", hint.keys)))
+                                .role(Role::Button)
+                                .aria_label(label.clone())
+                                .focus_visible(|s| s.shadow(focus_ring(&t)))
+                                .flex_none()
+                                .whitespace_nowrap()
+                                .hover(|s| s.text_color(t.fg))
+                                .on_click(move |_, window, cx| on_click(window, cx))
+                                .child(label),
+                        )
                     })),
             )
             .children(update_notice(&self.ui, cx))
@@ -206,12 +208,11 @@ fn update_notice(ui: &Entity<Ui>, cx: &App) -> Option<impl IntoElement> {
     // `-my-[3px] flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border
     // border-wire bg-wire-bg py-px pl-1.5 pr-2 font-semibold text-wire hover:bg-wire
     // hover:text-panel`
-    Some(
+    Some(stop(
         div()
             .id("update-notice")
             .group("update-notice")
             .role(Role::Button)
-            .tab_index(0)
             .focus_visible(|s| s.shadow(focus_ring(&t)))
             .my(px(-3.))
             .flex()
@@ -266,7 +267,7 @@ fn update_notice(ui: &Entity<Ui>, cx: &App) -> Option<impl IntoElement> {
                     ),
             )
             .child(format!("Update to {latest}")),
-    )
+    ))
 }
 
 /// `.update-ping` of index.css: 1.6 s, four times.
