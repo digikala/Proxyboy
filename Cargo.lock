@@ -5374,7 +5374,31 @@ dependencies = [
 ]
 
 [[package]]
-name = "proxy-core"
+name = "proxyboy-app"
+version = "1.1.1"
+dependencies = [
+ "async-channel",
+ "chrono",
+ "dirs 7.0.0",
+ "futures",
+ "gpui-base",
+ "gpui-component",
+ "gpui-kit-assets",
+ "gpui-pre",
+ "gpui-pre-platform",
+ "proxyboy-core",
+ "proxyboy-host",
+ "qrcode",
+ "regex",
+ "serde_json",
+ "tokio",
+ "tree-sitter-json",
+ "tree-sitter-xml",
+ "url",
+]
+
+[[package]]
+name = "proxyboy-core"
 version = "1.1.1"
 dependencies = [
  "base64 0.22.1",
@@ -5408,14 +5432,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "proxy-host"
+name = "proxyboy-host"
 version = "1.1.1"
 dependencies = [
  "bytes",
  "http-body-util",
  "hyper",
  "hyper-util",
- "proxy-core",
+ "proxyboy-core",
  "rcgen",
  "reqwest 0.13.5",
  "rmcp",
@@ -5430,30 +5454,6 @@ dependencies = [
  "tokio-util",
  "tower-service",
  "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "proxyboy-gpui"
-version = "1.1.1"
-dependencies = [
- "async-channel",
- "chrono",
- "dirs 7.0.0",
- "futures",
- "gpui-base",
- "gpui-component",
- "gpui-kit-assets",
- "gpui-pre",
- "gpui-pre-platform",
- "proxy-core",
- "proxy-host",
- "qrcode",
- "regex",
- "serde_json",
- "tokio",
- "tree-sitter-json",
- "tree-sitter-xml",
- "url",
 ]
 
 [[package]]

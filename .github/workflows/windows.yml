@@ -25,7 +25,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: dtolnay/rust-toolchain@stable
+      # rust-toolchain.toml names the toolchain and its components; with no arguments
+      # rustup installs the one it names (rustup is on the runner).
+      - name: Install the Rust toolchain
+        run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@v2
 
