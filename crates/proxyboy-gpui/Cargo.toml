@@ -40,3 +40,11 @@ url = "2"
 
 # WP4 logic (filters, format, prefs)
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+
+# WP2 bridge: the engine and the shell logic (proxy-host, above) run on a tokio runtime
+# beside gpui's executor; results and flow batches come back over channels gpui awaits.
+tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros"] }
+futures = "0.3"
+async-channel = "2"
+# WP2: the data and Downloads folders, resolved as Tauri resolves them.
+dirs = "7"

@@ -1,0 +1,535 @@
+//! Tokio and gpui side by side. Ported from `src/lib/backend.ts` (the `Backend`
+//! interface: every operation the window asks of the host, with its doc comment),
+//! `src/lib/backend.tauri.ts`, `src-tauri/src/commands.rs` (how each operation calls
+//! `Core`) and the wiring of `src-tauri/src/lib.rs` (startup, external changes, the
+//! system proxy restored on exit).
+//!
+//! The engine, the MCP endpoint, the update check and the system integrations are tokio
+//! code; gpui has its own executor. `run` puts a future on tokio and hands back a future
+//! any executor can await, so a view does
+//!
+//! ```ignore
+//! let status = bridge::host(cx).get_status();
+//! cx.spawn(async move |this, cx| {
+//!     let Ok(status) = status.await else { return };
+//!     this.update(cx, |model, cx| { model.status = Some(status); cx.notify(); })
+//! }).detach();
+//! ```
+//!
+//! and never blocks the UI thread on the engine.
+
+use std::future::Future;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+
+use futures::channel::oneshot;
+use gpui::{App, Entity, Global, PathPromptOptions};
+use proxy_core::flow::FlowEvent;
+use proxy_core::rules::{redirect, RedirectRule};
+use proxy_core::script::ScriptLogEntry;
+use proxy_core::{DeviceList, Engine, FlowDetail, Rules, SearchScope, Settings};
+use proxy_host::files;
+use proxy_host::mcp::{Change, McpPrefs, McpServer, McpStatus, Notify};
+use proxy_host::system::{adb, simctl, system_proxy};
+use proxy_host::update::{self, UpdateCheck, UpdateDownload, UpdatePrefs};
+use proxy_host::{CaInfo, Core, ProxyStatus};
+
+use crate::model::app::AppModel;
+use crate::model::devices::Devices;
+use crate::model::flows::Flows;
+
+/// `identifier` of `src-tauri/tauri.conf.json`: the data folder's name, so both shells
+/// read and write the same files.
+const APP_IDENTIFIER: &str = "com.proxyboy.desktop";
+
+/// Set once in main before the gpui app starts.
+static RUNTIME: OnceLock<tokio::runtime::Handle> = OnceLock::new();
+
+/// Builds the multi-thread runtime the engine runs on and makes it `runtime()`. The
+/// caller keeps the returned value alive until the app ends.
+pub fn start_runtime() -> std::io::Result<tokio::runtime::Runtime> {
+    let runtime = tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .thread_name("proxyboy-engine")
+        .build()?;
+    RUNTIME
+        .set(runtime.handle().clone())
+        .expect("the runtime is started once");
+    Ok(runtime)
+}
+
+pub fn runtime() -> &'static tokio::runtime::Handle {
+    RUNTIME
+        .get()
+        .expect("bridge::start_runtime runs before anything uses the engine")
+}
+
+/// Runs an engine future on tokio; the returned future is executor-agnostic and is
+/// awaited inside `cx.spawn`. An engine future that panics comes back as an error, the
+/// way a failed command rejects in the web UI, instead of taking the window down.
+pub fn run<F>(fut: F) -> impl Future<Output = Result<F::Output, String>> + 'static
+where
+    F: Future + Send + 'static,
+    F::Output: Send + 'static,
+{
+    let (tx, rx) = oneshot::channel();
+    let task = runtime().spawn(fut);
+    runtime().spawn(async move {
+        // Nobody waits any more when the view that asked is gone; that is fine.
+        let _ = tx.send(task.await.map_err(|err| err.to_string()));
+    });
+    async move {
+        rx.await
+            .unwrap_or_else(|_| Err("the engine stopped".to_string()))
+    }
+}
+
+/// `run` for an operation that fails on its own: one error for both ways of failing.
+fn run_fallible<F, T>(fut: F) -> impl Future<Output = Result<T, String>> + 'static
+where
+    F: Future<Output = Result<T, String>> + Send + 'static,
+    T: Send + 'static,
+{
+    let done = run(fut);
+    async move { done.await? }
+}
+
+/// Where the app keeps its files: Tauri's `app_data_dir` (`~/Library/Application
+/// Support/com.proxyboy.desktop` on macOS, `%APPDATA%\com.proxyboy.desktop` on Windows).
+pub fn data_dir() -> Option<PathBuf> {
+    dirs::data_dir().map(|dir| dir.join(APP_IDENTIFIER))
+}
+
+/// The engine and the MCP endpoint, as a gpui global.
+pub struct Host {
+    pub core: Core,
+    pub mcp: Arc<McpServer>,
+}
+
+impl Global for Host {}
+
+pub fn host(cx: &App) -> &Host {
+    cx.global::<Host>()
+}
+
+/// What an agent changed, and devices that paired: fed by the `Notify` callback and the
+/// devices watch on tokio threads, read by `ExternalChanges::attach` on gpui.
+pub struct ExternalChanges {
+    changes: async_channel::Receiver<Change>,
+    devices: async_channel::Receiver<DeviceList>,
+}
+
+/// `setup` of `src-tauri/src/lib.rs`, before the window opens: puts back a system proxy
+/// left by a run that ended without cleanup, starts the engine and the MCP endpoint, and
+/// follows the paired devices. A busy port is not fatal: the window opens and shows the
+/// error. Only a data folder that cannot be used, or a root certificate that cannot be
+/// made, stops the app.
+pub fn start_host(data_dir: &Path) -> Result<(Host, ExternalChanges), String> {
+    std::fs::create_dir_all(data_dir)
+        .map_err(|err| format!("Cannot create {}: {err}", data_dir.display()))?;
+
+    // If the last run ended without cleanup, the machine still points at a dead proxy.
+    let backup = files::system_proxy_backup(data_dir);
+    if system_proxy::is_enabled(&backup) {
+        if let Err(err) = system_proxy::disable(&backup) {
+            eprintln!("could not restore the system proxy settings: {err}");
+        }
+    }
+
+    let engine = Engine::new(
+        data_dir,
+        files::load_settings(data_dir),
+        files::load_rules(data_dir),
+    )
+    .map_err(|err| err.to_string())?;
+    // Before any port opens, so a paired device is never turned away at startup.
+    engine.devices().restore(files::load_devices(data_dir));
+    runtime().block_on(engine.start());
+
+    let core = Core::new(engine, data_dir.to_path_buf());
+    // proxy_host spawns its tasks with tokio, so the watch starts inside the runtime.
+    let (devices_tx, devices) = async_channel::unbounded();
+    {
+        let _inside_runtime = runtime().enter();
+        core.keep_devices_saved(move |list| {
+            // Closed only when the app is quitting.
+            let _ = devices_tx.try_send(list.clone());
+        });
+    }
+    // The window only learns about its own changes from the operations it calls; what
+    // an agent changes has to be pushed to it.
+    let (changes_tx, changes) = async_channel::unbounded();
+    let notify: Notify = Arc::new(move |change| {
+        let _ = changes_tx.try_send(change);
+    });
+    let mcp = Arc::new(McpServer::new(core.clone(), notify));
+    // Like the proxy's port, a busy one is shown in Settings instead of being fatal.
+    runtime().block_on(mcp.apply(files::load_mcp_prefs(&core.data_dir)));
+
+    Ok((Host { core, mcp }, ExternalChanges { changes, devices }))
+}
+
+impl ExternalChanges {
+    /// Applies what arrives to the entities for the rest of the run (`onExternalChange`
+    /// of app.ts: rules and status, capture, the device list).
+    pub fn attach(self, app: Entity<AppModel>, devices: Entity<Devices>, cx: &mut App) {
+        let Self {
+            changes,
+            devices: device_lists,
+        } = self;
+        cx.spawn(async move |cx| {
+            while let Ok(change) = changes.recv().await {
+                app.update(cx, |app, cx| app.apply_change(change, cx));
+            }
+        })
+        .detach();
+        cx.spawn(async move |cx| {
+            while let Ok(list) = device_lists.recv().await {
+                devices.update(cx, |devices, cx| devices.set_list(list, cx));
+            }
+        })
+        .detach();
+    }
+}
+
+/// Streams flow and trace line events into `flows` for the rest of the run. The first
+/// batch replays everything captured so far; after a lag the whole state is sent again.
+/// `Core::subscribe_flows` batches over `BATCH_WINDOW` on tokio, so the UI side applies
+/// each batch as it comes (flows.ts's second 50 ms timer existed for IPC). Nobody else
+/// subscribes to the store.
+pub fn start_flow_stream(flows: Entity<Flows>, cx: &mut App) {
+    // Unbounded: the batching already bounds the rate, and a bounded channel would stall
+    // the engine's task while the UI is busy.
+    let (tx, rx) = async_channel::unbounded::<Vec<FlowEvent>>();
+    {
+        let _inside_runtime = runtime().enter();
+        // Sending fails once the app is quitting; the stream then ends.
+        host(cx)
+            .core
+            .subscribe_flows(move |batch| tx.try_send(batch).is_ok());
+    }
+    cx.spawn(async move |cx| {
+        while let Ok(mut events) = rx.recv().await {
+            // Whatever queued up while the UI was busy goes in the same update.
+            while let Ok(more) = rx.try_recv() {
+                events.extend(more);
+            }
+            flows.update(cx, |flows, cx| {
+                flows.apply(events);
+                cx.notify();
+            });
+        }
+    })
+    .detach();
+}
+
+/// `RunEvent::Exit` of lib.rs: leave the machine's network settings the way we found
+/// them. Registered once, in main.
+pub fn restore_system_proxy_on_quit(cx: &mut App) {
+    cx.on_app_quit(|cx| {
+        let backup = host(cx).core.system_proxy_backup();
+        if let Err(err) = system_proxy::disable(&backup) {
+            eprintln!("could not restore the system proxy settings: {err}");
+        }
+        async {}
+    })
+    .detach();
+}
+
+/// The rest of the `Backend` interface of backend.ts. `setWindowTheme` is
+/// `theme::apply`, and `setMenuState`/`onMenu` are the menu bar (WP7); `subscribeFlows`
+/// and `onExternalChange` are `start_flow_stream` and `ExternalChanges` above.
+// The views of later packages call these.
+#[allow(dead_code)]
+impl Host {
+    /// Sends a diagnostic line to the host's log (the terminal in development). Trimmed
+    /// as `frontend_log` in commands.rs trims what the web UI sends.
+    pub fn log(level: &str, message: &str) {
+        let level: String = level
+            .chars()
+            .filter(|c| c.is_ascii_alphabetic())
+            .take(8)
+            .collect();
+        let message: String = message.chars().take(2000).collect();
+        eprintln!("[ui:{level}] {message}");
+    }
+
+    pub fn get_status(&self) -> impl Future<Output = Result<ProxyStatus, String>> + 'static {
+        let core = self.core.clone();
+        run(async move { core.status().await })
+    }
+
+    pub fn get_flow(&self, id: u64) -> Option<FlowDetail> {
+        self.core.engine.store().detail(id)
+    }
+
+    /// Ids of flows whose headers or (decoded) bodies contain the text, case-insensitively.
+    pub fn search_flows(
+        &self,
+        query: String,
+        scope: SearchScope,
+    ) -> impl Future<Output = Result<Vec<u64>, String>> + 'static {
+        let core = self.core.clone();
+        run_fallible(async move { core.search_flows(query, scope).await })
+    }
+
+    /// Removes the given flows, or everything when ids is omitted.
+    pub fn clear_flows(&self, ids: Option<Vec<u64>>) {
+        self.core.engine.store().clear(ids);
+    }
+
+    pub fn set_capturing(&self, capturing: bool) {
+        self.core.engine.store().set_capturing(capturing);
+    }
+
+    pub fn get_rules(&self) -> impl Future<Output = Result<Rules, String>> + 'static {
+        let engine = self.core.engine.clone();
+        run(async move { engine.rules().await })
+    }
+
+    pub fn save_rules(
+        &self,
+        rules: Rules,
+    ) -> impl Future<Output = Result<ProxyStatus, String>> + 'static {
+        let core = self.core.clone();
+        run_fallible(async move { core.save_rules(rules).await })
+    }
+
+    /// Reads a mock file as text.
+    pub fn read_text_file(
+        &self,
+        path: String,
+    ) -> impl Future<Output = Result<String, String>> + 'static {
+        run_fallible(files::read_text_file(path))
+    }
+
+    /// One file chosen in the system's open panel, or None when it was cancelled.
+    pub fn pick_file(cx: &App) -> impl Future<Output = Result<Option<String>, String>> + 'static {
+        Self::pick(cx, false)
+    }
+
+    /// One folder chosen in the system's open panel, or None when it was cancelled.
+    pub fn pick_directory(
+        cx: &App,
+    ) -> impl Future<Output = Result<Option<String>, String>> + 'static {
+        Self::pick(cx, true)
+    }
+
+    /// backend.tauri.ts: `open({ multiple: false, directory })`.
+    fn pick(
+        cx: &App,
+        directory: bool,
+    ) -> impl Future<Output = Result<Option<String>, String>> + 'static {
+        let picked = cx.prompt_for_paths(PathPromptOptions {
+            files: !directory,
+            directories: directory,
+            multiple: false,
+            prompt: None,
+        });
+        async move {
+            let paths = picked
+                .await
+                .map_err(|_| "The file dialog closed unexpectedly".to_string())?
+                .map_err(|err| err.to_string())?;
+            Ok(paths
+                .and_then(|paths| paths.into_iter().next())
+                .map(|path| path.to_string_lossy().into_owned()))
+        }
+    }
+
+    /// Writes editor content into the managed mocks folder and returns its path.
+    pub fn write_mock_file(
+        &self,
+        rule_id: String,
+        content: String,
+        extension: String,
+    ) -> impl Future<Output = Result<String, String>> + 'static {
+        let core = self.core.clone();
+        run_fallible(async move { core.write_mock_file(&rule_id, &content, &extension).await })
+    }
+
+    /// Where a redirect would send a request for `url`, worked out by the engine with the
+    /// code its pipeline uses. The rule need not be saved. Fails when `url` is not a URL.
+    pub fn preview_redirect(&self, rule: &RedirectRule, url: &str) -> Result<String, String> {
+        redirect::preview(rule, url)
+    }
+
+    /// The pairing token and the devices paired to use exposed ports.
+    pub fn get_devices(&self) -> DeviceList {
+        self.core.engine.devices().snapshot()
+    }
+
+    /// Takes a device off the list and returns the list as it is now.
+    pub fn remove_device(&self, ip: &str) -> Result<DeviceList, String> {
+        self.core.remove_device(ip)
+    }
+
+    /// Makes a new token, so earlier QR codes stop working. Paired devices stay paired.
+    pub fn reset_pairing_token(&self) -> DeviceList {
+        self.core.reset_pairing_token()
+    }
+
+    /// Console output of scripts newer than `after` (a sequence number; 0 for all that is kept).
+    pub fn get_script_logs(&self, after: u64) -> Vec<ScriptLogEntry> {
+        self.core.engine.script_logs(after)
+    }
+
+    pub fn clear_script_logs(&self) {
+        self.core.engine.clear_script_logs();
+    }
+
+    pub fn get_settings(&self) -> impl Future<Output = Result<Settings, String>> + 'static {
+        let engine = self.core.engine.clone();
+        run(async move { engine.settings().await })
+    }
+
+    pub fn save_settings(
+        &self,
+        settings: Settings,
+    ) -> impl Future<Output = Result<ProxyStatus, String>> + 'static {
+        let core = self.core.clone();
+        run_fallible(async move { core.save_settings(settings).await })
+    }
+
+    pub fn get_ca_info(&self) -> impl Future<Output = Result<CaInfo, String>> + 'static {
+        let core = self.core.clone();
+        run(async move { core.ca_info().await })
+    }
+
+    /// Adds the root certificate to the login keychain and marks it trusted (macOS asks for a password).
+    pub fn install_ca_on_mac(&self) -> impl Future<Output = Result<CaInfo, String>> + 'static {
+        let core = self.core.clone();
+        run_fallible(async move { core.install_ca_on_mac().await })
+    }
+
+    pub fn reveal_ca(&self) -> impl Future<Output = Result<(), String>> + 'static {
+        let core = self.core.clone();
+        run_fallible(async move { core.reveal_ca().await })
+    }
+
+    pub fn set_system_proxy(
+        &self,
+        enabled: bool,
+    ) -> impl Future<Output = Result<ProxyStatus, String>> + 'static {
+        let core = self.core.clone();
+        run_fallible(async move { core.set_system_proxy(enabled).await })
+    }
+
+    pub fn list_android_devices(
+        &self,
+    ) -> impl Future<Output = Result<Vec<adb::AndroidDevice>, String>> + 'static {
+        run_fallible(adb::list_devices())
+    }
+
+    pub fn set_android_proxy(
+        &self,
+        serial: String,
+        enabled: bool,
+    ) -> impl Future<Output = Result<Vec<adb::AndroidDevice>, String>> + 'static {
+        let core = self.core.clone();
+        run_fallible(async move { core.set_android_proxy(&serial, enabled).await })
+    }
+
+    pub fn install_ca_on_android(
+        &self,
+        serial: String,
+    ) -> impl Future<Output = Result<String, String>> + 'static {
+        let core = self.core.clone();
+        run_fallible(async move { core.install_ca_on_android(&serial).await })
+    }
+
+    pub fn list_ios_simulators(
+        &self,
+    ) -> impl Future<Output = Result<Vec<simctl::IosSimulator>, String>> + 'static {
+        run_fallible(simctl::list_booted())
+    }
+
+    pub fn install_ca_on_ios_simulator(
+        &self,
+        udid: String,
+    ) -> impl Future<Output = Result<(), String>> + 'static {
+        let core = self.core.clone();
+        run_fallible(async move { core.install_ca_on_ios_simulator(&udid).await })
+    }
+
+    /// The crate's version is the app's version: Tauri read it from tauri.conf.json, and
+    /// WP23 keeps the two in step until the cutover removes that file.
+    pub fn get_app_version(&self) -> &'static str {
+        env!("CARGO_PKG_VERSION")
+    }
+
+    pub fn get_update_prefs(&self) -> UpdatePrefs {
+        self.core.update_prefs()
+    }
+
+    /// Saves the update preferences and returns them as stored. Does not touch the proxy.
+    pub fn save_update_prefs(&self, prefs: UpdatePrefs) -> Result<UpdatePrefs, String> {
+        self.core.save_update_prefs(prefs)
+    }
+
+    /// Asks the given endpoint for the latest release. Fails with a readable message.
+    pub fn check_for_update(
+        &self,
+        endpoint: String,
+    ) -> impl Future<Output = Result<UpdateCheck, String>> + 'static {
+        let version = self.get_app_version();
+        run_fallible(async move { update::check(&endpoint, version, update::machine_arch()).await })
+    }
+
+    /// Downloads the zip into the Downloads folder and returns the path of the saved file.
+    pub fn download_update(
+        &self,
+        download: UpdateDownload,
+    ) -> impl Future<Output = Result<String, String>> + 'static {
+        run_fallible(async move {
+            // Tauri's `download_dir`, with its message when there is none.
+            let downloads = dirs::download_dir()
+                .ok_or("Cannot find the Downloads folder: unknown path".to_string())?;
+            let saved = update::download(&download, &downloads).await?;
+            Ok(saved.to_string_lossy().into_owned())
+        })
+    }
+
+    /// Shows a downloaded zip in Finder.
+    pub fn reveal_downloaded_update(
+        &self,
+        path: String,
+    ) -> impl Future<Output = Result<(), String>> + 'static {
+        run_fallible(async move { update::reveal_downloaded_update(&path).await })
+    }
+
+    pub fn get_mcp_status(&self) -> impl Future<Output = Result<McpStatus, String>> + 'static {
+        let mcp = self.mcp.clone();
+        run(async move { mcp.status().await })
+    }
+
+    /// Saves whether agents may connect and starts or stops the endpoint. Does not touch the proxy.
+    pub fn save_mcp_prefs(
+        &self,
+        prefs: McpPrefs,
+    ) -> impl Future<Output = Result<McpStatus, String>> + 'static {
+        let core = self.core.clone();
+        let mcp = self.mcp.clone();
+        run_fallible(async move { core.save_mcp_prefs(&mcp, prefs).await })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_engine_future_that_panics_comes_back_as_an_error() {
+        // Kept alive for the test; the only test that starts the runtime.
+        let _runtime = start_runtime().unwrap();
+        let answered = futures::executor::block_on(run(async { 7 }));
+        assert_eq!(answered, Ok(7));
+        let failed = futures::executor::block_on(run_fallible(async {
+            Err::<(), _>("refused".to_string())
+        }));
+        assert_eq!(failed, Err("refused".to_string()));
+        let panicked: Result<(), String> =
+            futures::executor::block_on(run(async { panic!("boom") }));
+        assert!(panicked.unwrap_err().contains("boom"));
+    }
+}
