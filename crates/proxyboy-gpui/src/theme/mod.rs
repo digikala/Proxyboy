@@ -386,56 +386,6 @@ fn map_colors(c: &mut ThemeColor, t: &Tokens) {
 mod tests {
     use super::*;
 
-    /// The palettes were generated from src/index.css; until the cutover removes it,
-    /// they must not drift from it. A token a theme block leaves out keeps dark's value.
-    #[test]
-    fn palettes_match_index_css() {
-        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../../src/index.css");
-        let Ok(css) = std::fs::read_to_string(path) else {
-            return;
-        };
-        let block = |selector: &str| -> Vec<(String, u32)> {
-            let start = css.find(selector).expect("theme block");
-            let open = start + css[start..].find('{').unwrap();
-            let close = open + css[open..].find('}').unwrap();
-            css[open + 1..close]
-                .lines()
-                .filter_map(|line| {
-                    let line = line.trim().strip_prefix("--color-")?;
-                    let (name, value) = line.split_once(':')?;
-                    let hex = value.trim().trim_end_matches(';').strip_prefix('#')?;
-                    let hex = if hex.len() == 6 {
-                        format!("{hex}ff")
-                    } else {
-                        hex.to_string()
-                    };
-                    Some((
-                        name.replace('-', "_"),
-                        u32::from_str_radix(&hex, 16).unwrap(),
-                    ))
-                })
-                .collect()
-        };
-        let field = |p: &Palette, name: &str| -> u32 {
-            palette_field(p, name).unwrap_or_else(|| panic!("no token {name}"))
-        };
-        let dark = block("@theme");
-        assert_eq!(dark.len(), 37);
-        for (name, value) in &dark {
-            assert_eq!(field(&palettes::DARK, name), *value, "dark {name}");
-        }
-        for info in &THEMES[1..] {
-            let own = block(&format!(":root[data-theme=\"{}\"]", info.key));
-            for (name, value) in &dark {
-                let want = own
-                    .iter()
-                    .find(|(n, _)| n == name)
-                    .map_or(*value, |(_, v)| *v);
-                assert_eq!(field(info.palette, name), want, "{} {name}", info.key);
-            }
-        }
-    }
-
     /// The signal rule in gpui-component's colours: nothing it might draw on its own
     /// (a primary button, a success alert, a chart) is lime.
     #[test]
@@ -462,48 +412,5 @@ mod tests {
                 );
             }
         }
-    }
-
-    fn palette_field(p: &Palette, name: &str) -> Option<u32> {
-        Some(match name {
-            "bg" => p.bg,
-            "panel" => p.panel,
-            "sidebar" => p.sidebar,
-            "raised" => p.raised,
-            "raised_hover" => p.raised_hover,
-            "raised_active" => p.raised_active,
-            "field" => p.field,
-            "menu" => p.menu,
-            "select" => p.select,
-            "stripe" => p.stripe,
-            "hover" => p.hover,
-            "tint" => p.tint,
-            "inset" => p.inset,
-            "line" => p.line,
-            "strong" => p.strong,
-            "fg" => p.fg,
-            "muted" => p.muted,
-            "faint" => p.faint,
-            "signal" => p.signal,
-            "on_signal" => p.on_signal,
-            "signal_fg" => p.signal_fg,
-            "signal_dot" => p.signal_dot,
-            "signal_bg" => p.signal_bg,
-            "signal_line" => p.signal_line,
-            "wire" => p.wire,
-            "wire_bg" => p.wire_bg,
-            "script" => p.script,
-            "warn" => p.warn,
-            "err" => p.err,
-            "err_bg" => p.err_bg,
-            "switch_off" => p.switch_off,
-            "mark" => p.mark,
-            "mark_dim" => p.mark_dim,
-            "on_mark" => p.on_mark,
-            "scroll" => p.scroll,
-            "scroll_hover" => p.scroll_hover,
-            "scrim" => p.scrim,
-            _ => return None,
-        })
     }
 }

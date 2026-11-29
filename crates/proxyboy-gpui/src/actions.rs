@@ -51,7 +51,7 @@ actions!(
 );
 
 /// An item of the menu bar that runs a command (`menuAction` in src/lib/menu.ts), by the
-/// id `src-tauri/src/menu.rs` gives it; theme items are `theme:<id>`. One action for all
+/// id `src-tauri/src/menu.rs` gave it; theme items are `theme:<id>`. One action for all
 /// of them, so the menu and `logic::menu` cannot drift apart; the accelerators of
 /// menu.rs are bindings of this action with its id.
 #[derive(Clone, PartialEq, Debug, Action)]

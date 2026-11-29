@@ -1,6 +1,6 @@
 //! The Proxyboy shell logic that has no UI: the engine's state and the files it is saved
 //! to, the flow stream, the MCP endpoint, the update check and the integrations with the
-//! host machine. The Tauri shell and the GPUI app both build on it.
+//! host machine. The GPUI app builds on it.
 
 pub mod core;
 pub mod files;

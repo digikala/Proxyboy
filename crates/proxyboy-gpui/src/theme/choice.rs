@@ -60,7 +60,6 @@ pub fn save_theme_choice(prefs: &mut Prefs, choice: ThemeChoice) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::theme::palettes;
 
     #[test]
     fn choices_are_the_themes_then_system() {
@@ -116,81 +115,5 @@ mod tests {
             ThemeChoice::System
         );
         let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    // theme.test.ts: the two cases below read index.html and index.css, which the cutover
-    // removes; they are skipped when the files are not there.
-
-    fn root_file(name: &str) -> Option<String> {
-        std::fs::read_to_string(format!("{}/../../{name}", env!("CARGO_MANIFEST_DIR"))).ok()
-    }
-
-    #[test]
-    fn index_html_accepts_the_same_ids_before_first_paint() {
-        let Some(html) = root_file("index.html") else {
-            return;
-        };
-        let end = html.find("].indexOf(theme)").expect("the id list");
-        let start = html[..end].rfind('[').expect("the id list");
-        let ids: Vec<String> = html[start + 1..end]
-            .split(',')
-            .map(|s| s.trim().replace('\'', ""))
-            .collect();
-        let want: Vec<&str> = THEMES.iter().map(|t| t.key).collect();
-        assert_eq!(ids, want);
-    }
-
-    #[test]
-    fn every_theme_past_dark_sets_every_token_the_base_sets_and_its_color_scheme() {
-        let Some(css) = root_file("src/index.css") else {
-            return;
-        };
-        // The token names a block of index.css sets.
-        let tokens = |block: &str| -> Vec<String> {
-            let mut names = Vec::new();
-            let bytes = block.as_bytes();
-            for (i, _) in block.match_indices(':') {
-                let mut start = i;
-                while start > 0
-                    && (bytes[start - 1].is_ascii_alphanumeric()
-                        || bytes[start - 1] == b'-'
-                        || bytes[start - 1] == b'_')
-                {
-                    start -= 1;
-                }
-                if block[start..i].starts_with("--") {
-                    names.push(block[start..i].to_string());
-                }
-            }
-            names
-        };
-        let body = |open: &str| -> String {
-            let at = css
-                .find(open)
-                .unwrap_or_else(|| panic!("no block for {open}"));
-            let rest = &css[at + open.len()..];
-            rest[..rest.find("\n}").expect("block end")].to_string()
-        };
-        let mut base = tokens(&body("@theme {"));
-        base.retain(|n| n != "--font-sans" && n != "--font-mono");
-        for t in THEMES
-            .iter()
-            .filter(|t| t.id != ThemeId::Dark && t.id != ThemeId::Light)
-        {
-            let block = body(&format!(":root[data-theme=\"{}\"] {{", t.key));
-            let own = tokens(&block);
-            let missing: Vec<_> = base.iter().filter(|n| !own.contains(n)).collect();
-            assert!(missing.is_empty(), "{}: {missing:?}", t.key);
-            let scheme = match t.base {
-                ThemeBase::Dark => "dark",
-                ThemeBase::Light => "light",
-            };
-            assert!(
-                block.contains(&format!("color-scheme: {scheme};")),
-                "{}",
-                t.key
-            );
-        }
-        let _ = palettes::DARK;
     }
 }

@@ -16,7 +16,7 @@ pub struct ThemeItem {
     pub label: String,
 }
 
-/// What the menu shows that can change. Mirrors `MenuState` in src-tauri/src/menu.rs.
+/// What the menu shows that can change (`MenuState` of the Tauri shell's menu.rs).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MenuState {
     /// None until the proxy's status is known.
@@ -244,43 +244,14 @@ pub fn is_checked(id: &str, state: &MenuState) -> Option<bool> {
 mod tests {
     use super::*;
     use crate::logic::command::parse_command;
-    use regex::Regex;
-    use std::collections::{BTreeMap, BTreeSet};
+    use std::collections::BTreeSet;
 
-    /// `src-tauri/src/menu.rs`, until the cutover removes it. The cases that compare with
-    /// it are skipped when the file is not there.
-    fn rust_source() -> Option<String> {
-        std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../src-tauri/src/menu.rs"
-        ))
-        .ok()
-    }
-
-    /// The `id` module of menu.rs, as const name → id.
-    fn rust_ids(rust: &str) -> BTreeMap<String, String> {
-        let start = rust.find("pub mod id {").expect("id module");
-        let block = &rust[start..start + rust[start..].find("\n}").expect("end")];
-        Regex::new(r#"pub const ([A-Z_]+): &str = "([^"]+)";"#)
-            .unwrap()
-            .captures_iter(block)
-            .map(|m| (m[1].to_string(), m[2].to_string()))
+    /// Item id → the accelerator the menu bar gives it.
+    fn accelerators() -> Vec<(&'static str, &'static str)> {
+        MENU_ITEMS
+            .iter()
+            .filter_map(|item| Some((item.id, item.accelerator?)))
             .collect()
-    }
-
-    /// Item id → the accelerator menu.rs gives it.
-    fn rust_accelerators(rust: &str) -> BTreeMap<String, String> {
-        let ids = rust_ids(rust);
-        let mut found = BTreeMap::new();
-        let plain = Regex::new(r#"id::([A-Z_]+), "[^"]*", Some\("([^"]+)"\)"#).unwrap();
-        let built =
-            Regex::new(r#"with_id\(id::([A-Z_]+), "[^"]*"\)\.accelerator\("([^"]+)"\)"#).unwrap();
-        for re in [plain, built] {
-            for m in re.captures_iter(rust) {
-                found.insert(ids[&m[1]].clone(), m[2].to_string());
-            }
-        }
-        found
     }
 
     fn now() -> MenuContext {
@@ -297,22 +268,6 @@ mod tests {
 
     mod menu_ids {
         use super::*;
-
-        #[test]
-        fn match_the_ids_menu_rs_builds_the_menu_with() {
-            let Some(rust) = rust_source() else { return };
-            let theirs: BTreeSet<String> = rust_ids(&rust).into_values().collect();
-            let ours: BTreeSet<String> = menu_ids().into_iter().map(String::from).collect();
-            assert_eq!(theirs, ours);
-        }
-
-        #[test]
-        fn name_theme_items_the_way_menu_rs_reads_them() {
-            let Some(rust) = rust_source() else { return };
-            assert!(rust.contains(&format!(
-                "const THEME_PREFIX: &str = \"{THEME_ITEM_PREFIX}\";"
-            )));
-        }
 
         #[test]
         fn each_do_something() {
@@ -443,14 +398,13 @@ mod tests {
 
         #[test]
         fn play_back_the_very_key_the_menu_shows_for_them() {
-            let Some(rust) = rust_source() else { return };
-            let accelerators = rust_accelerators(&rust);
+            let accelerators = accelerators();
             for id in menu_ids() {
                 let Some(MenuAction::Key(k)) = menu_action(id, &now()) else {
                     continue;
                 };
                 assert_eq!(
-                    accelerators.get(id).map(String::as_str),
+                    accelerators.iter().find(|(i, _)| *i == id).map(|(_, a)| *a),
                     Some(format!("CmdOrCtrl+{}", k.to_uppercase()).as_str()),
                     "{id}"
                 );
@@ -459,8 +413,7 @@ mod tests {
 
         #[test]
         fn leave_the_keys_of_text_editing_to_the_fields() {
-            let Some(rust) = rust_source() else { return };
-            let taken: Vec<String> = rust_accelerators(&rust).into_values().collect();
+            let taken: Vec<&str> = accelerators().into_iter().map(|(_, a)| a).collect();
             assert!(taken.len() > 10);
             for keys in [
                 "CmdOrCtrl+Backspace",
@@ -469,33 +422,10 @@ mod tests {
                 "CmdOrCtrl+Left",
                 "CmdOrCtrl+Right",
             ] {
-                assert!(!taken.iter().any(|t| t == keys), "{keys}");
+                assert!(!taken.contains(&keys), "{keys}");
             }
-            let unique: BTreeSet<&String> = taken.iter().collect();
+            let unique: BTreeSet<&str> = taken.iter().copied().collect();
             assert_eq!(unique.len(), taken.len());
-        }
-    }
-
-    // The labels and accelerators of this module's table are the ones menu.rs builds with.
-    #[test]
-    fn the_table_of_items_is_what_menu_rs_builds() {
-        let Some(rust) = rust_source() else { return };
-        let accelerators = rust_accelerators(&rust);
-        let ids = rust_ids(&rust);
-        for item in MENU_ITEMS {
-            assert_eq!(
-                accelerators.get(item.id).map(String::as_str),
-                item.accelerator,
-                "{}",
-                item.id
-            );
-            let name = ids
-                .iter()
-                .find(|(_, id)| id.as_str() == item.id)
-                .map(|(name, _)| name.clone())
-                .expect("id");
-            let quoted = format!("id::{name}, \"{}\"", item.label);
-            assert!(rust.contains(&quoted), "{} {}", item.id, item.label);
         }
     }
 

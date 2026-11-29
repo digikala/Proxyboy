@@ -4,7 +4,7 @@
 //! serves it at `/api/latest`) for the latest release and its change log and, when the
 //! release is newer than the running version, downloads the app zip into the Downloads
 //! folder. The zip may be hosted on any
-//! site; the endpoint only gives the link. Nothing here needs Tauri state, so the tests
+//! site; the endpoint only gives the link. Nothing here needs the window's state, so the tests
 //! drive it against a local server.
 //!
 //! The app downloads the zip itself instead of handing the link to a browser: the app is
