@@ -6,6 +6,10 @@
 //! (`AppTheme`), read in `render` through `cx.tokens()`. Applying one also restyles
 //! gpui-component's own `Theme` and tells the native window whether it is dark or light.
 
+#[allow(dead_code)]
+pub mod choice;
+#[allow(dead_code)]
+pub mod code;
 mod palettes;
 
 pub use palettes::{Palette, Tokens};

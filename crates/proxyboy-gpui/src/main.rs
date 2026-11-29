@@ -3,6 +3,10 @@
 //! frame). WP0 spike: the frame is placeholders; the engine is not started yet (WP2).
 
 mod assets;
+#[allow(dead_code)]
+mod logic;
+#[allow(dead_code)]
+mod prefs;
 mod theme;
 mod views;
 
