@@ -1,8 +1,12 @@
 //! The HTTP client used to reach origin servers.
 
 use crate::body::ProxyBody;
-use hudsucker::rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
-use hudsucker::rustls::crypto::{aws_lc_rs, verify_tls12_signature, verify_tls13_signature, CryptoProvider};
+use hudsucker::rustls::client::danger::{
+    HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier,
+};
+use hudsucker::rustls::crypto::{
+    aws_lc_rs, verify_tls12_signature, verify_tls13_signature, CryptoProvider,
+};
 use hudsucker::rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use hudsucker::rustls::{ClientConfig, DigitallySignedStruct, Error as TlsError, SignatureScheme};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
@@ -24,9 +28,13 @@ pub type UpstreamClient = Client<HttpsConnector<HttpConnector>, ProxyBody>;
 pub fn build_client(ignore_cert_errors: bool) -> Result<UpstreamClient, TlsError> {
     let provider = Arc::new(aws_lc_rs::default_provider());
     let verifier: Arc<dyn ServerCertVerifier> = if ignore_cert_errors {
-        Arc::new(AcceptAnyCertificate { provider: Arc::clone(&provider) })
+        Arc::new(AcceptAnyCertificate {
+            provider: Arc::clone(&provider),
+        })
     } else {
-        Arc::new(rustls_platform_verifier::Verifier::new(Arc::clone(&provider))?)
+        Arc::new(rustls_platform_verifier::Verifier::new(Arc::clone(
+            &provider,
+        ))?)
     };
     let tls = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()?
@@ -39,10 +47,17 @@ pub fn build_client(ignore_cert_errors: bool) -> Result<UpstreamClient, TlsError
     http.set_connect_timeout(Some(Duration::from_secs(20)));
     http.set_nodelay(true);
 
-    let connector = HttpsConnectorBuilder::new().with_tls_config(tls).https_or_http().enable_http1().wrap_connector(http);
+    let connector = HttpsConnectorBuilder::new()
+        .with_tls_config(tls)
+        .https_or_http()
+        .enable_http1()
+        .wrap_connector(http);
 
     let mut builder = Client::builder(TokioExecutor::new());
-    builder.pool_idle_timeout(Duration::from_secs(60)).http1_title_case_headers(false).http1_preserve_header_case(true);
+    builder
+        .pool_idle_timeout(Duration::from_secs(60))
+        .http1_title_case_headers(false)
+        .http1_preserve_header_case(true);
     Ok(builder.build(connector))
 }
 
@@ -64,15 +79,37 @@ impl ServerCertVerifier for AcceptAnyCertificate {
         Ok(ServerCertVerified::assertion())
     }
 
-    fn verify_tls12_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, TlsError> {
-        verify_tls12_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, TlsError> {
+        verify_tls12_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
     }
 
-    fn verify_tls13_signature(&self, message: &[u8], cert: &CertificateDer<'_>, dss: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, TlsError> {
-        verify_tls13_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        dss: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, TlsError> {
+        verify_tls13_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.provider.signature_verification_algorithms.supported_schemes()
+        self.provider
+            .signature_verification_algorithms
+            .supported_schemes()
     }
 }

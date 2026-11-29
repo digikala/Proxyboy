@@ -124,7 +124,10 @@ globalThis.__run = async (inputJson) => {
 ///
 /// `input` is `{ phase, context, url, request, response }`.
 pub fn run(code: &str, phase: Phase, input: &Value, timeout: Duration) -> RunOutput {
-    let failed = |message: String| RunOutput { result: Err(message), logs: Vec::new() };
+    let failed = |message: String| RunOutput {
+        result: Err(message),
+        logs: Vec::new(),
+    };
 
     let runtime = match Runtime::new() {
         Ok(runtime) => runtime,
@@ -168,7 +171,10 @@ pub fn run(code: &str, phase: Phase, input: &Value, timeout: Duration) -> RunOut
     let text = match raw {
         Ok(text) => text,
         Err(_) if timed_out.load(Ordering::Relaxed) => {
-            return failed(format!("The script ran longer than {} seconds and was stopped", timeout.as_secs_f32()));
+            return failed(format!(
+                "The script ran longer than {} seconds and was stopped",
+                timeout.as_secs_f32()
+            ));
         }
         Err(message) => return failed(message.trim().to_string()),
     };
@@ -178,12 +184,24 @@ pub fn run(code: &str, phase: Phase, input: &Value, timeout: Duration) -> RunOut
     };
     let logs = parsed["logs"]
         .as_array()
-        .map(|entries| entries.iter().filter_map(|e| Some((e[0].as_str()?.to_string(), e[1].as_str()?.to_string()))).collect())
+        .map(|entries| {
+            entries
+                .iter()
+                .filter_map(|e| Some((e[0].as_str()?.to_string(), e[1].as_str()?.to_string())))
+                .collect()
+        })
         .unwrap_or_default();
     let result = if parsed["ok"] == true {
-        Ok(Outcome { value: parsed["value"].take(), body_changed: parsed["bodyChanged"] == true, shared_state: parsed["sharedState"].take() })
+        Ok(Outcome {
+            value: parsed["value"].take(),
+            body_changed: parsed["bodyChanged"] == true,
+            shared_state: parsed["sharedState"].take(),
+        })
     } else {
-        Err(parsed["error"].as_str().unwrap_or("The script failed").to_string())
+        Err(parsed["error"]
+            .as_str()
+            .unwrap_or("The script failed")
+            .to_string())
     };
     RunOutput { result, logs }
 }
@@ -193,13 +211,18 @@ pub fn run(code: &str, phase: Phase, input: &Value, timeout: Duration) -> RunOut
 /// "invalid property name (line 1, column 22)".
 fn describe_load_error(report: &str) -> String {
     let mut lines = report.lines();
-    let message = lines.next().unwrap_or("").trim_start_matches("Error:").trim();
+    let message = lines
+        .next()
+        .unwrap_or("")
+        .trim_start_matches("Error:")
+        .trim();
     // The frame is written "at eval_script:1:22" or "at <eval> (eval_script:2:1)".
     let position = lines.find_map(|line| {
         let at = &line[line.find("eval_script:")? + "eval_script:".len()..];
         let (row, rest) = at.split_once(':')?;
         let column: String = rest.chars().take_while(char::is_ascii_digit).collect();
-        (!row.is_empty() && row.chars().all(|c| c.is_ascii_digit()) && !column.is_empty()).then(|| (row.to_string(), column))
+        (!row.is_empty() && row.chars().all(|c| c.is_ascii_digit()) && !column.is_empty())
+            .then(|| (row.to_string(), column))
     });
     match position {
         Some((line, column)) => format!("{message} (line {line}, column {column})"),
@@ -229,7 +252,9 @@ fn is_json_type(content_type: &str) -> bool {
 /// Converts a decoded (not content-encoded) body into what the script sees.
 pub fn body_to_value(body: &[u8], content_type: Option<&str>) -> (Value, BodyKind) {
     let content_type = content_type.unwrap_or("").to_ascii_lowercase();
-    let Ok(text) = std::str::from_utf8(body) else { return (Value::Null, BodyKind::Binary) };
+    let Ok(text) = std::str::from_utf8(body) else {
+        return (Value::Null, BodyKind::Binary);
+    };
     if is_json_type(&content_type) {
         if let Ok(value) = serde_json::from_str::<Value>(text) {
             return (value, BodyKind::Json);
@@ -272,10 +297,13 @@ pub fn headers_to_value(headers: &HeaderMap) -> Value {
 
 /// Rebuilds headers from the script's object. Errors name the offending header.
 pub fn value_to_headers(value: &Value) -> Result<HeaderMap, String> {
-    let Some(fields) = value.as_object() else { return Err("headers must be an object".to_string()) };
+    let Some(fields) = value.as_object() else {
+        return Err("headers must be an object".to_string());
+    };
     let mut headers = HeaderMap::new();
     for (name, value) in fields {
-        let header = HeaderName::try_from(name.as_str()).map_err(|_| format!("\"{name}\" is not a valid header name"))?;
+        let header = HeaderName::try_from(name.as_str())
+            .map_err(|_| format!("\"{name}\" is not a valid header name"))?;
         let values: Vec<&Value> = match value {
             Value::Array(values) => values.iter().collect(),
             single => vec![single],
@@ -287,7 +315,9 @@ pub fn value_to_headers(value: &Value) -> Result<HeaderMap, String> {
                 Value::Null => continue,
                 other => other.to_string(),
             };
-            let value = HeaderValue::try_from(text.as_str()).map_err(|_| format!("The value of header \"{name}\" contains characters that are not allowed"))?;
+            let value = HeaderValue::try_from(text.as_str()).map_err(|_| {
+                format!("The value of header \"{name}\" contains characters that are not allowed")
+            })?;
             headers.append(header.clone(), value);
         }
     }
@@ -305,7 +335,9 @@ pub fn value_to_query(value: &Value) -> Option<String> {
     (!query.is_empty()).then_some(query)
 }
 
-fn pairs_to_value<'a>(pairs: impl Iterator<Item = (std::borrow::Cow<'a, str>, std::borrow::Cow<'a, str>)>) -> Value {
+fn pairs_to_value<'a>(
+    pairs: impl Iterator<Item = (std::borrow::Cow<'a, str>, std::borrow::Cow<'a, str>)>,
+) -> Value {
     let mut out = Map::new();
     for (key, value) in pairs {
         let value = Value::String(value.into_owned());
@@ -352,7 +384,13 @@ fn expand_home_in(path: &str, home: Option<&std::path::Path>) -> std::path::Path
     let rest = if path == "~" {
         Some("")
     } else {
-        path.strip_prefix("~/").or_else(|| if cfg!(windows) { path.strip_prefix("~\\") } else { None })
+        path.strip_prefix("~/").or_else(|| {
+            if cfg!(windows) {
+                path.strip_prefix("~\\")
+            } else {
+                None
+            }
+        })
     };
     match (rest, home) {
         (Some(rest), Some(home)) => home.join(rest),
@@ -386,7 +424,15 @@ pub struct ScriptConsole {
 }
 
 impl ScriptConsole {
-    pub fn push(&self, rule_id: &str, rule_name: &str, phase: Phase, url: &str, level: &str, mut message: String) {
+    pub fn push(
+        &self,
+        rule_id: &str,
+        rule_name: &str,
+        phase: Phase,
+        url: &str,
+        level: &str,
+        mut message: String,
+    ) {
         if let Some((cut, _)) = message.char_indices().nth(MAX_LOG_MESSAGE_CHARS) {
             let dropped = message[cut..].chars().count();
             message.truncate(cut);
@@ -396,7 +442,10 @@ impl ScriptConsole {
         inner.1 += 1;
         let entry = ScriptLogEntry {
             seq: inner.1,
-            time: SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0),
+            time: SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map(|d| d.as_millis() as u64)
+                .unwrap_or(0),
             level: level.to_string(),
             rule_id: rule_id.to_string(),
             rule_name: rule_name.to_string(),
@@ -412,7 +461,14 @@ impl ScriptConsole {
 
     /// Entries with a sequence number above `after`, oldest first.
     pub fn since(&self, after: u64) -> Vec<ScriptLogEntry> {
-        self.inner.lock().unwrap().0.iter().filter(|entry| entry.seq > after).cloned().collect()
+        self.inner
+            .lock()
+            .unwrap()
+            .0
+            .iter()
+            .filter(|entry| entry.seq > after)
+            .cloned()
+            .collect()
     }
 
     pub fn clear(&self) {
@@ -421,7 +477,13 @@ impl ScriptConsole {
 }
 
 /// The input object handed to the runner.
-pub fn input(phase: Phase, context: Value, url: &str, request: Value, response: Option<Value>) -> Value {
+pub fn input(
+    phase: Phase,
+    context: Value,
+    url: &str,
+    request: Value,
+    response: Option<Value>,
+) -> Value {
     json!({ "phase": phase, "context": context, "url": url, "request": request, "response": response })
 }
 
@@ -432,14 +494,23 @@ mod tests {
     #[test]
     fn a_leading_tilde_is_the_home_folder() {
         let home = std::path::Path::new("/Users/me");
-        assert_eq!(expand_home_in("~/mocks/a.json", Some(home)), home.join("mocks/a.json"));
+        assert_eq!(
+            expand_home_in("~/mocks/a.json", Some(home)),
+            home.join("mocks/a.json")
+        );
         assert_eq!(expand_home_in("~", Some(home)), home.join(""));
         // Not the home folder: another user's, a tilde further in, a plain path.
         for path in ["~other/a.json", "/tmp/~/a.json", "a.json", ""] {
-            assert_eq!(expand_home_in(path, Some(home)), std::path::PathBuf::from(path));
+            assert_eq!(
+                expand_home_in(path, Some(home)),
+                std::path::PathBuf::from(path)
+            );
         }
         // Without a home folder the path is used as written.
-        assert_eq!(expand_home_in("~/a.json", None), std::path::PathBuf::from("~/a.json"));
+        assert_eq!(
+            expand_home_in("~/a.json", None),
+            std::path::PathBuf::from("~/a.json")
+        );
     }
 
     /// Windows writes paths with either slash.
@@ -447,8 +518,14 @@ mod tests {
     #[test]
     fn a_tilde_and_a_backslash_is_the_home_folder_on_windows() {
         let home = std::path::Path::new(r"C:\Users\me");
-        assert_eq!(expand_home_in(r"~\mocks\a.json", Some(home)), home.join(r"mocks\a.json"));
-        assert_eq!(expand_home_in("~/mocks/a.json", Some(home)), home.join("mocks/a.json"));
+        assert_eq!(
+            expand_home_in(r"~\mocks\a.json", Some(home)),
+            home.join(r"mocks\a.json")
+        );
+        assert_eq!(
+            expand_home_in("~/mocks/a.json", Some(home)),
+            home.join("mocks/a.json")
+        );
     }
 
     /// The system knows the home folder even where `HOME` is not set, as on Windows.
@@ -468,7 +545,13 @@ mod tests {
     }
 
     fn run_request(code: &str) -> RunOutput {
-        let input = input(Phase::Request, json!({ "sharedState": {} }), "https://api.example.com/v1/users?page=2", request(), None);
+        let input = input(
+            Phase::Request,
+            json!({ "sharedState": {} }),
+            "https://api.example.com/v1/users?page=2",
+            request(),
+            None,
+        );
         run(code, Phase::Request, &input, Duration::from_secs(2))
     }
 
@@ -500,7 +583,10 @@ mod tests {
                  return request;
                }"#,
         );
-        assert_eq!(out.logs, vec![("log".to_string(), "application/json true".to_string())]);
+        assert_eq!(
+            out.logs,
+            vec![("log".to_string(), "application/json true".to_string())]
+        );
         let outcome = out.result.unwrap();
         assert_eq!(outcome.value["headers"], json!({ "accept": "text/plain" }));
         assert!(!outcome.body_changed, "the body was not touched");
@@ -508,7 +594,9 @@ mod tests {
 
     #[test]
     fn a_handler_that_forgets_to_return_still_applies_its_edits() {
-        let out = run_request(r#"function onRequest(context, url, request) { request.method = "POST"; }"#);
+        let out = run_request(
+            r#"function onRequest(context, url, request) { request.method = "POST"; }"#,
+        );
         assert_eq!(out.result.unwrap().value["method"], "POST");
     }
 
@@ -522,15 +610,26 @@ mod tests {
                  return request;
                }"#,
         );
-        assert_eq!(out.logs[0], ("log".to_string(), "url is https://api.example.com/v1/users?page=2".to_string()));
-        assert_eq!(out.logs[1], ("warn".to_string(), "{\n  \"a\": 1\n}".to_string()));
+        assert_eq!(
+            out.logs[0],
+            (
+                "log".to_string(),
+                "url is https://api.example.com/v1/users?page=2".to_string()
+            )
+        );
+        assert_eq!(
+            out.logs[1],
+            ("warn".to_string(), "{\n  \"a\": 1\n}".to_string())
+        );
         assert_eq!(out.logs[2].0, "error");
         assert!(out.logs[2].1.starts_with("Error: careful"));
     }
 
     #[test]
     fn thrown_errors_are_reported_and_logs_before_them_are_kept() {
-        let out = run_request(r#"function onRequest() { console.log("before"); throw new TypeError("nope"); }"#);
+        let out = run_request(
+            r#"function onRequest() { console.log("before"); throw new TypeError("nope"); }"#,
+        );
         assert_eq!(out.result.unwrap_err(), "TypeError: nope");
         assert_eq!(out.logs, vec![("log".to_string(), "before".to_string())]);
     }
@@ -540,34 +639,65 @@ mod tests {
         let message = run_request("function onRequest( {").result.unwrap_err();
         assert_eq!(message, "invalid property name (line 1, column 22)");
         // An error thrown while the script loads points at its line too.
-        let message = run_request("const a = 1;\nundefinedFunction();").result.unwrap_err();
-        assert!(message.contains("undefinedFunction") && message.contains("(line 2, column"), "{message}");
+        let message = run_request("const a = 1;\nundefinedFunction();")
+            .result
+            .unwrap_err();
+        assert!(
+            message.contains("undefinedFunction") && message.contains("(line 2, column"),
+            "{message}"
+        );
     }
 
     #[test]
     fn a_missing_handler_is_named() {
-        assert_eq!(run_request("const x = 1;").result.unwrap_err(), "Error: The script does not define onRequest()");
+        assert_eq!(
+            run_request("const x = 1;").result.unwrap_err(),
+            "Error: The script does not define onRequest()"
+        );
     }
 
     #[test]
     fn an_endless_loop_is_stopped_by_the_time_limit() {
-        let input = input(Phase::Request, json!({}), "https://a.example/", request(), None);
+        let input = input(
+            Phase::Request,
+            json!({}),
+            "https://a.example/",
+            request(),
+            None,
+        );
         let started = Instant::now();
-        let out = run("function onRequest() { while (true) {} }", Phase::Request, &input, Duration::from_millis(200));
+        let out = run(
+            "function onRequest() { while (true) {} }",
+            Phase::Request,
+            &input,
+            Duration::from_millis(200),
+        );
         assert!(started.elapsed() < Duration::from_secs(3));
-        assert_eq!(out.result.unwrap_err(), "The script ran longer than 0.2 seconds and was stopped");
+        assert_eq!(
+            out.result.unwrap_err(),
+            "The script ran longer than 0.2 seconds and was stopped"
+        );
     }
 
     #[test]
     fn a_promise_that_never_settles_is_an_error_not_a_hang() {
         let out = run_request("async function onRequest() { await new Promise(() => {}); }");
-        assert!(out.result.unwrap_err().starts_with("onRequest() never finished"));
+        assert!(out
+            .result
+            .unwrap_err()
+            .starts_with("onRequest() never finished"));
     }
 
     #[test]
     fn response_handler_sees_both_objects_and_shared_state_comes_back() {
         let response = json!({ "statusCode": 200, "headers": { "content-type": "application/json" }, "body": { "items": [1, 2] } });
-        let input = input(Phase::Response, json!({ "sharedState": { "count": 1 } }), "https://api.example.com/x", request(), Some(response));
+        let input = input(
+            Phase::Response,
+            json!({ "sharedState": { "count": 1 } }),
+            "https://api.example.com/x",
+            request(),
+            Some(response),
+        );
         let out = run(
             r#"async function onResponse(context, url, request, response) {
                  context.sharedState.count += 1;
@@ -588,19 +718,40 @@ mod tests {
 
     #[test]
     fn bodies_convert_by_content_type() {
-        assert_eq!(body_to_value(br#"{"a":1}"#, Some("application/json; charset=utf-8")), (json!({ "a": 1 }), BodyKind::Json));
-        assert_eq!(body_to_value(b"a=1&b=x+y&a=2", Some("application/x-www-form-urlencoded")), (json!({ "a": ["1", "2"], "b": "x y" }), BodyKind::Form));
-        assert_eq!(body_to_value(b"hello", Some("text/plain")), (json!("hello"), BodyKind::Text));
+        assert_eq!(
+            body_to_value(br#"{"a":1}"#, Some("application/json; charset=utf-8")),
+            (json!({ "a": 1 }), BodyKind::Json)
+        );
+        assert_eq!(
+            body_to_value(b"a=1&b=x+y&a=2", Some("application/x-www-form-urlencoded")),
+            (json!({ "a": ["1", "2"], "b": "x y" }), BodyKind::Form)
+        );
+        assert_eq!(
+            body_to_value(b"hello", Some("text/plain")),
+            (json!("hello"), BodyKind::Text)
+        );
         // Mislabelled JSON stays text rather than failing.
-        assert_eq!(body_to_value(b"not json", Some("application/json")), (json!("not json"), BodyKind::Text));
-        assert_eq!(body_to_value(&[0xff, 0x00], Some("image/png")), (Value::Null, BodyKind::Binary));
+        assert_eq!(
+            body_to_value(b"not json", Some("application/json")),
+            (json!("not json"), BodyKind::Text)
+        );
+        assert_eq!(
+            body_to_value(&[0xff, 0x00], Some("image/png")),
+            (Value::Null, BodyKind::Binary)
+        );
     }
 
     #[test]
     fn edited_bodies_are_written_back_in_their_original_form() {
-        assert_eq!(value_to_body(&json!({ "a": 1 }), BodyKind::Json), br#"{"a":1}"#);
+        assert_eq!(
+            value_to_body(&json!({ "a": 1 }), BodyKind::Json),
+            br#"{"a":1}"#
+        );
         // Field order is kept as the script left it.
-        assert_eq!(value_to_body(&json!({ "b": "x y", "a": ["1", "2"] }), BodyKind::Form), b"b=x+y&a=1&a=2");
+        assert_eq!(
+            value_to_body(&json!({ "b": "x y", "a": ["1", "2"] }), BodyKind::Form),
+            b"b=x+y&a=1&a=2"
+        );
         assert_eq!(value_to_body(&json!("plain"), BodyKind::Json), b"plain");
         assert!(value_to_body(&Value::Null, BodyKind::Text).is_empty());
     }
@@ -612,7 +763,10 @@ mod tests {
         headers.append("set-cookie", HeaderValue::from_static("b=2"));
         headers.insert("content-type", HeaderValue::from_static("text/plain"));
         let value = headers_to_value(&headers);
-        assert_eq!(value, json!({ "set-cookie": ["a=1", "b=2"], "content-type": "text/plain" }));
+        assert_eq!(
+            value,
+            json!({ "set-cookie": ["a=1", "b=2"], "content-type": "text/plain" })
+        );
         let back = value_to_headers(&value).unwrap();
         assert_eq!(back.get_all("set-cookie").iter().count(), 2);
         assert_eq!(back["content-type"], "text/plain");
@@ -620,8 +774,13 @@ mod tests {
 
     #[test]
     fn bad_headers_are_rejected_with_the_name() {
-        assert_eq!(value_to_headers(&json!({ "bad name": "x" })).unwrap_err(), "\"bad name\" is not a valid header name");
-        assert!(value_to_headers(&json!({ "x": "line\nbreak" })).unwrap_err().contains("\"x\""));
+        assert_eq!(
+            value_to_headers(&json!({ "bad name": "x" })).unwrap_err(),
+            "\"bad name\" is not a valid header name"
+        );
+        assert!(value_to_headers(&json!({ "x": "line\nbreak" }))
+            .unwrap_err()
+            .contains("\"x\""));
         // Numbers are written as text; null removes.
         let headers = value_to_headers(&json!({ "x-count": 3, "x-gone": null })).unwrap();
         assert_eq!(headers["x-count"], "3");
@@ -639,26 +798,70 @@ mod tests {
     #[test]
     fn very_long_console_messages_are_cut() {
         let console = ScriptConsole::default();
-        console.push("r", "Rule", Phase::Request, "u", "log", "é".repeat(MAX_LOG_MESSAGE_CHARS + 5));
+        console.push(
+            "r",
+            "Rule",
+            Phase::Request,
+            "u",
+            "log",
+            "é".repeat(MAX_LOG_MESSAGE_CHARS + 5),
+        );
         let message = &console.since(0)[0].message;
-        assert!(message.ends_with("… (5 more characters not shown)"), "{}", &message[message.len() - 60..]);
-        assert_eq!(message.chars().filter(|c| *c == 'é').count(), MAX_LOG_MESSAGE_CHARS);
+        assert!(
+            message.ends_with("… (5 more characters not shown)"),
+            "{}",
+            &message[message.len() - 60..]
+        );
+        assert_eq!(
+            message.chars().filter(|c| *c == 'é').count(),
+            MAX_LOG_MESSAGE_CHARS
+        );
         // A message at the limit is left alone.
-        console.push("r", "Rule", Phase::Request, "u", "log", "x".repeat(MAX_LOG_MESSAGE_CHARS));
+        console.push(
+            "r",
+            "Rule",
+            Phase::Request,
+            "u",
+            "log",
+            "x".repeat(MAX_LOG_MESSAGE_CHARS),
+        );
         assert_eq!(console.since(1)[0].message.len(), MAX_LOG_MESSAGE_CHARS);
     }
 
     #[test]
     fn console_keeps_order_and_answers_since() {
         let console = ScriptConsole::default();
-        console.push("r", "Rule", Phase::Request, "https://a.example/", "log", "one".into());
-        console.push("r", "Rule", Phase::Response, "https://a.example/", "error", "two".into());
+        console.push(
+            "r",
+            "Rule",
+            Phase::Request,
+            "https://a.example/",
+            "log",
+            "one".into(),
+        );
+        console.push(
+            "r",
+            "Rule",
+            Phase::Response,
+            "https://a.example/",
+            "error",
+            "two".into(),
+        );
         let all = console.since(0);
-        assert_eq!(all.iter().map(|e| (e.seq, e.message.as_str())).collect::<Vec<_>>(), vec![(1, "one"), (2, "two")]);
+        assert_eq!(
+            all.iter()
+                .map(|e| (e.seq, e.message.as_str()))
+                .collect::<Vec<_>>(),
+            vec![(1, "one"), (2, "two")]
+        );
         assert_eq!(console.since(1).len(), 1);
         console.clear();
         assert!(console.since(0).is_empty());
         console.push("r", "Rule", Phase::Request, "u", "log", "three".into());
-        assert_eq!(console.since(0)[0].seq, 3, "sequence numbers keep counting after a clear");
+        assert_eq!(
+            console.since(0)[0].seq,
+            3,
+            "sequence numbers keep counting after a clear"
+        );
     }
 }

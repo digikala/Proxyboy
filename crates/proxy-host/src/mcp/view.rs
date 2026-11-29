@@ -2,7 +2,7 @@
 //! so one large response cannot fill the agent's context.
 
 use proxy_core::flow::{BodyData, FlowDetail, FlowState, FlowSummary, FlowTag};
-use proxy_core::{TraceLine, TraceLevel};
+use proxy_core::{TraceLevel, TraceLine};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -72,7 +72,10 @@ pub struct Matching {
 }
 
 fn lowered(text: &Option<String>) -> Option<String> {
-    text.as_deref().map(str::trim).filter(|t| !t.is_empty()).map(str::to_lowercase)
+    text.as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .map(str::to_lowercase)
 }
 
 impl FlowFilter {
@@ -114,17 +117,32 @@ impl Matching {
         if flow.id <= self.after_id {
             return false;
         }
-        if self.host.as_ref().is_some_and(|host| !flow.host.to_lowercase().contains(host)) {
+        if self
+            .host
+            .as_ref()
+            .is_some_and(|host| !flow.host.to_lowercase().contains(host))
+        {
             return false;
         }
-        if self.url.as_ref().is_some_and(|url| !flow.url.to_lowercase().contains(url)) {
+        if self
+            .url
+            .as_ref()
+            .is_some_and(|url| !flow.url.to_lowercase().contains(url))
+        {
             return false;
         }
-        if self.method.as_ref().is_some_and(|method| !flow.method.eq_ignore_ascii_case(method)) {
+        if self
+            .method
+            .as_ref()
+            .is_some_and(|method| !flow.method.eq_ignore_ascii_case(method))
+        {
             return false;
         }
         // The name shown for the client, or the address it connected from, whatever its port.
-        if self.client.as_ref().is_some_and(|client| flow.client.to_lowercase() != *client && flow.client_addr.rsplit_once(':').map(|(ip, _port)| ip) != Some(client.as_str())) {
+        if self.client.as_ref().is_some_and(|client| {
+            flow.client.to_lowercase() != *client
+                && flow.client_addr.rsplit_once(':').map(|(ip, _port)| ip) != Some(client.as_str())
+        }) {
             return false;
         }
         if self.tag.is_some_and(|tag| !flow.tags.contains(&tag)) {
@@ -135,7 +153,9 @@ impl Matching {
             Some(StatusFilter::Failed) => flow.state == FlowState::Failed,
             Some(StatusFilter::Pending) => flow.state == FlowState::Pending,
             Some(StatusFilter::Code(code)) => flow.status == Some(code),
-            Some(StatusFilter::Class(class)) => flow.status.is_some_and(|status| status / 100 == class),
+            Some(StatusFilter::Class(class)) => {
+                flow.status.is_some_and(|status| status / 100 == class)
+            }
         }
     }
 }
@@ -196,7 +216,11 @@ pub fn rows(flows: &[FlowSummary]) -> Vec<FlowRow<'_>> {
 
 /// The newest `limit` flows the filter accepts, newest first, and how many it accepted in all.
 /// `flows` is oldest first, as the store returns it.
-pub fn newest_matching<'a>(flows: &'a [FlowSummary], matching: &Matching, limit: usize) -> (Vec<&'a FlowSummary>, usize) {
+pub fn newest_matching<'a>(
+    flows: &'a [FlowSummary],
+    matching: &Matching,
+    limit: usize,
+) -> (Vec<&'a FlowSummary>, usize) {
     let mut matched = 0;
     let mut picked = Vec::new();
     for flow in flows.iter().rev().filter(|flow| matching.accepts(flow)) {
@@ -238,9 +262,18 @@ impl TraceLineFilter {
             Some("info") => TraceLevel::Info,
             Some("warn") => TraceLevel::Warn,
             Some("error") => TraceLevel::Error,
-            Some(other) => return Err(format!("Unknown level \"{other}\": use debug, info, warn or error")),
+            Some(other) => {
+                return Err(format!(
+                    "Unknown level \"{other}\": use debug, info, warn or error"
+                ))
+            }
         };
-        Ok(TraceLineMatching { after_id: self.after_id.unwrap_or(0), level, tag: lowered(&self.tag), contains: lowered(&self.contains) })
+        Ok(TraceLineMatching {
+            after_id: self.after_id.unwrap_or(0),
+            level,
+            tag: lowered(&self.tag),
+            contains: lowered(&self.contains),
+        })
     }
 }
 
@@ -249,10 +282,21 @@ impl TraceLineMatching {
         if line.id <= self.after_id || line.level < self.level {
             return false;
         }
-        if self.tag.as_ref().is_some_and(|tag| !line.tag.as_ref().is_some_and(|own| own.to_lowercase() == *tag)) {
+        if self.tag.as_ref().is_some_and(|tag| {
+            !line
+                .tag
+                .as_ref()
+                .is_some_and(|own| own.to_lowercase() == *tag)
+        }) {
             return false;
         }
-        self.contains.as_ref().is_none_or(|text| line.message.to_lowercase().contains(text) || line.data.as_ref().is_some_and(|data| data.to_string().to_lowercase().contains(text)))
+        self.contains.as_ref().is_none_or(|text| {
+            line.message.to_lowercase().contains(text)
+                || line
+                    .data
+                    .as_ref()
+                    .is_some_and(|data| data.to_string().to_lowercase().contains(text))
+        })
     }
 }
 
@@ -274,7 +318,15 @@ pub struct TraceLineRow<'a> {
 
 impl<'a> From<&'a TraceLine> for TraceLineRow<'a> {
     fn from(line: &'a TraceLine) -> Self {
-        Self { id: line.id, time: line.time, level: line.level, tag: line.tag.as_deref(), message: &line.message, data: line.data.as_ref(), client: &line.client }
+        Self {
+            id: line.id,
+            time: line.time,
+            level: line.level,
+            tag: line.tag.as_deref(),
+            message: &line.message,
+            data: line.data.as_ref(),
+            client: &line.client,
+        }
     }
 }
 
@@ -305,12 +357,21 @@ pub fn newest<T>(mut items: Vec<T>, limit: usize) -> (Vec<T>, usize) {
 
 /// Trace lines and flows with an id above `after_id`, in the order they happened.
 /// Ids come from one sequence, so sorting by id is sorting by arrival.
-pub fn trace<'a>(flows: &'a [FlowSummary], lines: &'a [TraceLine], after_id: u64) -> Vec<TraceRow<'a>> {
+pub fn trace<'a>(
+    flows: &'a [FlowSummary],
+    lines: &'a [TraceLine],
+    after_id: u64,
+) -> Vec<TraceRow<'a>> {
     let mut rows: Vec<TraceRow<'a>> = flows
         .iter()
         .filter(|flow| flow.id > after_id)
         .map(|flow| TraceRow::Flow(flow.into()))
-        .chain(lines.iter().filter(|line| line.id > after_id).map(|line| TraceRow::Line(line.into())))
+        .chain(
+            lines
+                .iter()
+                .filter(|line| line.id > after_id)
+                .map(|line| TraceRow::Line(line.into())),
+        )
         .collect();
     rows.sort_by_key(TraceRow::id);
     rows
@@ -375,7 +436,12 @@ mod tests {
     use proxy_core::flow::FlowSource;
 
     fn flow(id: u64, method: &str, url: &str, status: Option<u16>) -> FlowSummary {
-        let host = url.split("://").nth(1).and_then(|rest| rest.split('/').next()).unwrap_or_default().to_string();
+        let host = url
+            .split("://")
+            .nth(1)
+            .and_then(|rest| rest.split('/').next())
+            .unwrap_or_default()
+            .to_string();
         FlowSummary {
             id,
             method: method.into(),
@@ -386,7 +452,11 @@ mod tests {
             client: "curl".into(),
             client_addr: "127.0.0.1:5000".into(),
             status,
-            state: if status.is_some() { FlowState::Completed } else { FlowState::Pending },
+            state: if status.is_some() {
+                FlowState::Completed
+            } else {
+                FlowState::Pending
+            },
             started_at: 1_000 + id,
             duration_ms: status.map(|_| 12),
             request_size: 0,
@@ -459,7 +529,15 @@ mod tests {
         assert!(!filter(|f| f.status = Some("failed".into())).accepts(&waiting));
 
         for wrong in ["9xx", "abc", "20x"] {
-            assert!(FlowFilter { status: Some(wrong.into()), ..Default::default() }.compile().is_err(), "{wrong}");
+            assert!(
+                FlowFilter {
+                    status: Some(wrong.into()),
+                    ..Default::default()
+                }
+                .compile()
+                .is_err(),
+                "{wrong}"
+            );
         }
     }
 
@@ -478,7 +556,9 @@ mod tests {
 
     #[test]
     fn the_newest_come_first_and_the_total_is_counted_past_the_limit() {
-        let flows: Vec<_> = (1..=5).map(|id| flow(id, "GET", "https://a.test/", Some(200))).collect();
+        let flows: Vec<_> = (1..=5)
+            .map(|id| flow(id, "GET", "https://a.test/", Some(200)))
+            .collect();
         let (picked, matched) = newest_matching(&flows, &filter(|_| {}), 2);
         assert_eq!(picked.iter().map(|f| f.id).collect::<Vec<_>>(), [5, 4]);
         assert_eq!(matched, 5);
@@ -490,7 +570,12 @@ mod tests {
         let row = serde_json::to_value(FlowRow::from(&plain)).unwrap();
         assert_eq!(row["id"], 1);
         assert_eq!(row["state"], "completed");
-        assert!(row.get("tags").is_none() && row.get("ruleIds").is_none() && row.get("error").is_none() && row.get("isWebsocket").is_none());
+        assert!(
+            row.get("tags").is_none()
+                && row.get("ruleIds").is_none()
+                && row.get("error").is_none()
+                && row.get("isWebsocket").is_none()
+        );
 
         let mut tagged = flow(2, "GET", "https://a.test/", None);
         tagged.tags = vec![FlowTag::Script];
@@ -503,7 +588,12 @@ mod tests {
     }
 
     fn text_body(text: &str) -> BodyData {
-        BodyData { text: Some(text.into()), base64: None, size: text.len() as u64, truncated: false }
+        BodyData {
+            text: Some(text.into()),
+            base64: None,
+            size: text.len() as u64,
+            truncated: false,
+        }
     }
 
     #[test]
@@ -535,12 +625,20 @@ mod tests {
 
     #[test]
     fn binary_and_capture_truncated_bodies_say_so() {
-        let binary = BodyData { text: None, base64: Some("AAEC".into()), size: 3, truncated: false };
+        let binary = BodyData {
+            text: None,
+            base64: Some("AAEC".into()),
+            size: 3,
+            truncated: false,
+        };
         let page = body_page(&binary, 0, 100);
         assert_eq!(page["binary"], true);
         assert!(page.get("text").is_none());
 
-        let cut = BodyData { truncated: true, ..text_body("abc") };
+        let cut = BodyData {
+            truncated: true,
+            ..text_body("abc")
+        };
         assert_eq!(body_page(&cut, 0, 100)["captureTruncated"], true);
     }
 }

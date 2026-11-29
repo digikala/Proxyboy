@@ -50,8 +50,16 @@ where
     } else {
         let stderr = String::from_utf8_lossy(&output.stderr);
         let stdout = String::from_utf8_lossy(&output.stdout);
-        let message = if stderr.trim().is_empty() { stdout.trim() } else { stderr.trim() };
-        Err(if message.is_empty() { format!("{program} failed ({})", output.status) } else { message.to_string() })
+        let message = if stderr.trim().is_empty() {
+            stdout.trim()
+        } else {
+            stderr.trim()
+        };
+        Err(if message.is_empty() {
+            format!("{program} failed ({})", output.status)
+        } else {
+            message.to_string()
+        })
     }
 }
 
@@ -65,7 +73,13 @@ pub async fn reveal(path: &Path) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        run("/usr/bin/open", [OsStr::new("-R"), path.as_os_str()], Duration::from_secs(10)).await.map(|_| ())
+        run(
+            "/usr/bin/open",
+            [OsStr::new("-R"), path.as_os_str()],
+            Duration::from_secs(10),
+        )
+        .await
+        .map(|_| ())
     }
 }
 
@@ -77,7 +91,9 @@ pub async fn open_url(url: &str) -> Result<(), String> {
     }
     #[cfg(not(windows))]
     {
-        run("/usr/bin/open", [url], Duration::from_secs(10)).await.map(|_| ())
+        run("/usr/bin/open", [url], Duration::from_secs(10))
+            .await
+            .map(|_| ())
     }
 }
 
@@ -85,7 +101,10 @@ pub async fn open_url(url: &str) -> Result<(), String> {
 /// with 1 even when it did what was asked.
 #[cfg(windows)]
 async fn explorer(arg: &OsStr) -> Result<(), String> {
-    let status = Command::new("explorer.exe").arg(arg).kill_on_drop(true).status();
+    let status = Command::new("explorer.exe")
+        .arg(arg)
+        .kill_on_drop(true)
+        .status();
     match tokio::time::timeout(Duration::from_secs(10), status).await {
         Ok(Ok(_)) => Ok(()),
         Ok(Err(err)) => Err(format!("Could not run File Explorer: {err}")),

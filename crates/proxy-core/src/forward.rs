@@ -27,7 +27,10 @@ struct Handler {
 
 impl HttpHandler for Handler {
     async fn handle_request(&mut self, ctx: &HttpContext, req: Request<Body>) -> RequestOrResponse {
-        let context = RequestContext { client_addr: ctx.client_addr, exposed: None };
+        let context = RequestContext {
+            client_addr: ctx.client_addr,
+            exposed: None,
+        };
 
         // CONNECT and WebSocket upgrades go back to hudsucker, which tunnels or relays them.
         if req.method() == Method::CONNECT {
@@ -45,11 +48,15 @@ impl HttpHandler for Handler {
         }
 
         let response = self.pipeline.handle(req, context).await;
-        RequestOrResponse::Response(response.map(|body| Body::from(body.map_err(hudsucker::Error::from).boxed())))
+        RequestOrResponse::Response(
+            response.map(|body| Body::from(body.map_err(hudsucker::Error::from).boxed())),
+        )
     }
 
     async fn should_intercept_connect(&mut self, _ctx: &HttpContext, req: &Request<Body>) -> bool {
-        !req.uri().host().is_some_and(|host| self.pipeline.is_ssl_excluded(host))
+        !req.uri()
+            .host()
+            .is_some_and(|host| self.pipeline.is_ssl_excluded(host))
     }
 }
 
@@ -65,7 +72,10 @@ impl ForwardHandle {
         if let Some(shutdown) = self.shutdown.take() {
             let _ = shutdown.send(());
         }
-        if tokio::time::timeout(Duration::from_secs(2), &mut self.task).await.is_err() {
+        if tokio::time::timeout(Duration::from_secs(2), &mut self.task)
+            .await
+            .is_err()
+        {
             self.task.abort();
         }
     }
@@ -78,12 +88,20 @@ impl Drop for ForwardHandle {
 }
 
 /// Starts the forward proxy on an already bound listener.
-pub fn spawn(listener: TcpListener, ca: &CertificateAuthority, pipeline: Arc<Pipeline>) -> Result<ForwardHandle, String> {
+pub fn spawn(
+    listener: TcpListener,
+    ca: &CertificateAuthority,
+    pipeline: Arc<Pipeline>,
+) -> Result<ForwardHandle, String> {
     let issuer = ca.issuer().map_err(|e| e.to_string())?;
     let (shutdown, stopped) = oneshot::channel::<()>();
     let proxy = Proxy::builder()
         .with_listener(listener)
-        .with_ca(RcgenAuthority::new(issuer, CERT_CACHE_SIZE, aws_lc_rs::default_provider()))
+        .with_ca(RcgenAuthority::new(
+            issuer,
+            CERT_CACHE_SIZE,
+            aws_lc_rs::default_provider(),
+        ))
         .with_rustls_connector(aws_lc_rs::default_provider())
         .with_http_handler(Handler { pipeline })
         .with_graceful_shutdown(async {
@@ -97,5 +115,8 @@ pub fn spawn(listener: TcpListener, ca: &CertificateAuthority, pipeline: Arc<Pip
             tracing::error!("forward proxy stopped: {err}");
         }
     });
-    Ok(ForwardHandle { shutdown: Some(shutdown), task })
+    Ok(ForwardHandle {
+        shutdown: Some(shutdown),
+        task,
+    })
 }

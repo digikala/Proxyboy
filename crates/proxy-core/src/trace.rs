@@ -113,14 +113,18 @@ pub fn parse(query: Option<&str>, body: &[u8]) -> Result<NewTraceLine, String> {
     }
 
     line.level = level.as_deref().map(TraceLevel::parse).unwrap_or_default();
-    line.tag = line.tag.map(|tag| tag.trim().chars().take(MAX_TAG_CHARS).collect::<String>()).filter(|tag| !tag.is_empty());
+    line.tag = line
+        .tag
+        .map(|tag| tag.trim().chars().take(MAX_TAG_CHARS).collect::<String>())
+        .filter(|tag| !tag.is_empty());
     if line.message.trim().is_empty() && line.data.is_none() {
         return Err(USAGE.to_string());
     }
     if let Some((cut, _)) = line.message.char_indices().nth(MAX_MESSAGE_CHARS) {
         let dropped = line.message[cut..].chars().count();
         line.message.truncate(cut);
-        line.message.push_str(&format!("\n… ({dropped} more characters not shown)"));
+        line.message
+            .push_str(&format!("\n… ({dropped} more characters not shown)"));
     }
     Ok(line)
 }
@@ -141,12 +145,22 @@ mod tests {
     #[test]
     fn plain_text_is_the_message() {
         let line = parse(None, b"feature flag is on\n").unwrap();
-        assert_eq!(line, NewTraceLine { message: "feature flag is on".into(), ..NewTraceLine::default() });
+        assert_eq!(
+            line,
+            NewTraceLine {
+                message: "feature flag is on".into(),
+                ..NewTraceLine::default()
+            }
+        );
     }
 
     #[test]
     fn json_with_a_message_is_taken_apart() {
-        let line = parse(None, br#"{"message":"cart loaded","level":"warning","tag":" cart ","data":{"items":3}}"#).unwrap();
+        let line = parse(
+            None,
+            br#"{"message":"cart loaded","level":"warning","tag":" cart ","data":{"items":3}}"#,
+        )
+        .unwrap();
         assert_eq!(line.message, "cart loaded");
         assert_eq!(line.level, TraceLevel::Warn);
         assert_eq!(line.tag.as_deref(), Some("cart"));
@@ -180,13 +194,26 @@ mod tests {
     #[test]
     fn the_query_string_fills_in_what_the_body_leaves_out() {
         let line = parse(Some("level=error&tag=checkout"), b"payment failed").unwrap();
-        assert_eq!((line.message.as_str(), line.level, line.tag.as_deref()), ("payment failed", TraceLevel::Error, Some("checkout")));
+        assert_eq!(
+            (line.message.as_str(), line.level, line.tag.as_deref()),
+            ("payment failed", TraceLevel::Error, Some("checkout"))
+        );
 
         let from_query = parse(Some("message=hello%20there&level=debug"), b"").unwrap();
-        assert_eq!((from_query.message.as_str(), from_query.level), ("hello there", TraceLevel::Debug));
+        assert_eq!(
+            (from_query.message.as_str(), from_query.level),
+            ("hello there", TraceLevel::Debug)
+        );
 
-        let body_wins = parse(Some("level=debug&tag=a"), br#"{"message":"m","level":"error","tag":"b"}"#).unwrap();
-        assert_eq!((body_wins.level, body_wins.tag.as_deref()), (TraceLevel::Error, Some("b")));
+        let body_wins = parse(
+            Some("level=debug&tag=a"),
+            br#"{"message":"m","level":"error","tag":"b"}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            (body_wins.level, body_wins.tag.as_deref()),
+            (TraceLevel::Error, Some("b"))
+        );
     }
 
     #[test]

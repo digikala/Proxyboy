@@ -63,8 +63,15 @@ impl ClientNames {
         let names = Arc::clone(self);
         let store = Arc::clone(store);
         tokio::spawn(async move {
-            let name = lookup(addr.port()).await.unwrap_or_else(|| LOCAL_FALLBACK.to_string());
-            let waiting = match names.cache.lock().unwrap().insert(addr, Entry::Known(name.clone())) {
+            let name = lookup(addr.port())
+                .await
+                .unwrap_or_else(|| LOCAL_FALLBACK.to_string());
+            let waiting = match names
+                .cache
+                .lock()
+                .unwrap()
+                .insert(addr, Entry::Known(name.clone()))
+            {
                 Some(Entry::Pending(waiting)) => waiting,
                 _ => Vec::new(),
             };
@@ -80,17 +87,30 @@ impl ClientNames {
 /// Asks Windows which process owns the local TCP port.
 #[cfg(windows)]
 async fn lookup(port: u16) -> Option<String> {
-    tokio::task::spawn_blocking(move || crate::windows::process_on_port(port)).await.ok()?.map(friendly_name)
+    tokio::task::spawn_blocking(move || crate::windows::process_on_port(port))
+        .await
+        .ok()?
+        .map(friendly_name)
 }
 
 /// Asks `lsof` which process owns the local TCP port.
 #[cfg(not(windows))]
 async fn lookup(port: u16) -> Option<String> {
     let command = tokio::process::Command::new("/usr/sbin/lsof")
-        .args(["-nP", "+c", "0", &format!("-iTCP:{port}"), "-sTCP:ESTABLISHED", "-Fcn"])
+        .args([
+            "-nP",
+            "+c",
+            "0",
+            &format!("-iTCP:{port}"),
+            "-sTCP:ESTABLISHED",
+            "-Fcn",
+        ])
         .kill_on_drop(true)
         .output();
-    let output = tokio::time::timeout(Duration::from_secs(3), command).await.ok()?.ok()?;
+    let output = tokio::time::timeout(Duration::from_secs(3), command)
+        .await
+        .ok()?
+        .ok()?;
     parse_lsof(&String::from_utf8_lossy(&output.stdout), port).map(friendly_name)
 }
 
@@ -137,7 +157,13 @@ mod tests {
     #[test]
     fn remote_clients_are_named_by_address() {
         let names = ClientNames::default();
-        assert_eq!(names.name_for("192.168.1.44:50000".parse().unwrap()), "192.168.1.44");
-        assert_eq!(names.name_for("127.0.0.1:50000".parse().unwrap()), LOCAL_FALLBACK);
+        assert_eq!(
+            names.name_for("192.168.1.44:50000".parse().unwrap()),
+            "192.168.1.44"
+        );
+        assert_eq!(
+            names.name_for("127.0.0.1:50000".parse().unwrap()),
+            LOCAL_FALLBACK
+        );
     }
 }

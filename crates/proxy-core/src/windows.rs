@@ -6,14 +6,19 @@
 use std::net::Ipv4Addr;
 use std::path::Path;
 
-use windows_sys::Win32::Foundation::{CloseHandle, ERROR_BUFFER_OVERFLOW, ERROR_INSUFFICIENT_BUFFER, NO_ERROR};
+use windows_sys::Win32::Foundation::{
+    CloseHandle, ERROR_BUFFER_OVERFLOW, ERROR_INSUFFICIENT_BUFFER, NO_ERROR,
+};
 use windows_sys::Win32::NetworkManagement::IpHelper::{
-    GetAdaptersAddresses, GetExtendedTcpTable, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER, GAA_FLAG_SKIP_MULTICAST, IP_ADAPTER_ADDRESSES_LH,
-    MIB_TCPROW_OWNER_PID, MIB_TCPTABLE_OWNER_PID, TCP_TABLE_OWNER_PID_CONNECTIONS,
+    GetAdaptersAddresses, GetExtendedTcpTable, GAA_FLAG_SKIP_ANYCAST, GAA_FLAG_SKIP_DNS_SERVER,
+    GAA_FLAG_SKIP_MULTICAST, IP_ADAPTER_ADDRESSES_LH, MIB_TCPROW_OWNER_PID, MIB_TCPTABLE_OWNER_PID,
+    TCP_TABLE_OWNER_PID_CONNECTIONS,
 };
 use windows_sys::Win32::NetworkManagement::Ndis::IfOperStatusUp;
 use windows_sys::Win32::Networking::WinSock::{AF_INET, SOCKADDR_IN};
-use windows_sys::Win32::System::Threading::{OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION};
+use windows_sys::Win32::System::Threading::{
+    OpenProcess, QueryFullProcessImageNameW, PROCESS_QUERY_LIMITED_INFORMATION,
+};
 
 /// Interface types of `IP_ADAPTER_ADDRESSES::IfType` (the IANA ifType numbers).
 pub const IF_TYPE_ETHERNET: u32 = 6;
@@ -44,7 +49,15 @@ pub fn adapters() -> Vec<Adapter> {
     let mut filled = false;
     for _ in 0..4 {
         // SAFETY: `buffer` is writable for `size` bytes and aligned for the structure.
-        let result = unsafe { GetAdaptersAddresses(AF_INET as u32, flags, std::ptr::null(), buffer.as_mut_ptr().cast(), &mut size) };
+        let result = unsafe {
+            GetAdaptersAddresses(
+                AF_INET as u32,
+                flags,
+                std::ptr::null(),
+                buffer.as_mut_ptr().cast(),
+                &mut size,
+            )
+        };
         if result == NO_ERROR {
             filled = true;
             break;
@@ -83,9 +96,15 @@ pub fn adapters() -> Vec<Adapter> {
                 if (*socket).sa_family != AF_INET {
                     continue;
                 }
-                Ipv4Addr::from(u32::from_be((*(socket as *const SOCKADDR_IN)).sin_addr.S_un.S_addr))
+                Ipv4Addr::from(u32::from_be(
+                    (*(socket as *const SOCKADDR_IN)).sin_addr.S_un.S_addr,
+                ))
             };
-            found.push(Adapter { ip, name: name.clone(), if_type: adapter.IfType });
+            found.push(Adapter {
+                ip,
+                name: name.clone(),
+                if_type: adapter.IfType,
+            });
         }
     }
     found
@@ -121,7 +140,16 @@ fn pid_on_port(port: u16) -> Option<u32> {
     for _ in 0..4 {
         // SAFETY: `buffer` is writable for `size` bytes (none on the first call, which
         // only asks for the size) and aligned for the table.
-        let result = unsafe { GetExtendedTcpTable(buffer.as_mut_ptr().cast(), &mut size, 0, AF_INET as u32, TCP_TABLE_OWNER_PID_CONNECTIONS, 0) };
+        let result = unsafe {
+            GetExtendedTcpTable(
+                buffer.as_mut_ptr().cast(),
+                &mut size,
+                0,
+                AF_INET as u32,
+                TCP_TABLE_OWNER_PID_CONNECTIONS,
+                0,
+            )
+        };
         if result == NO_ERROR {
             filled = !buffer.is_empty();
             break;
@@ -139,10 +167,18 @@ fn pid_on_port(port: u16) -> Option<u32> {
 
     let table = buffer.as_ptr() as *const MIB_TCPTABLE_OWNER_PID;
     // SAFETY: Windows wrote a table with `dwNumEntries` rows into `buffer`.
-    let rows: &[MIB_TCPROW_OWNER_PID] = unsafe { std::slice::from_raw_parts((*table).table.as_ptr(), (*table).dwNumEntries as usize) };
+    let rows: &[MIB_TCPROW_OWNER_PID] = unsafe {
+        std::slice::from_raw_parts((*table).table.as_ptr(), (*table).dwNumEntries as usize)
+    };
     let own = std::process::id();
     // The port is in network byte order in the low 16 bits.
-    rows.iter().find(|row| u16::from_be(row.dwLocalPort as u16) == port && row.dwOwningPid != own && row.dwOwningPid != 0).map(|row| row.dwOwningPid)
+    rows.iter()
+        .find(|row| {
+            u16::from_be(row.dwLocalPort as u16) == port
+                && row.dwOwningPid != own
+                && row.dwOwningPid != 0
+        })
+        .map(|row| row.dwOwningPid)
 }
 
 fn process_name(pid: u32) -> Option<String> {
@@ -160,6 +196,8 @@ fn process_name(pid: u32) -> Option<String> {
             return None;
         }
         let path = String::from_utf16_lossy(&path[..len as usize]);
-        Path::new(&path).file_stem().map(|name| name.to_string_lossy().into_owned())
+        Path::new(&path)
+            .file_stem()
+            .map(|name| name.to_string_lossy().into_owned())
     }
 }

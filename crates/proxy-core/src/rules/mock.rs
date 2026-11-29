@@ -15,12 +15,22 @@ pub struct LocalResponse {
 
 impl LocalResponse {
     fn text(status: u16, message: String) -> Self {
-        Self { status, reason: None, headers: vec![("content-type".into(), "text/plain; charset=utf-8".into())], body: message.into_bytes() }
+        Self {
+            status,
+            reason: None,
+            headers: vec![("content-type".into(), "text/plain; charset=utf-8".into())],
+            body: message.into_bytes(),
+        }
     }
 }
 
 /// Headers the proxy recomputes for a mocked response.
-const DROPPED_HEADERS: [&str; 4] = ["content-length", "transfer-encoding", "content-encoding", "connection"];
+const DROPPED_HEADERS: [&str; 4] = [
+    "content-length",
+    "transfer-encoding",
+    "content-encoding",
+    "connection",
+];
 
 /// Parses "HTTP message format": status line, headers, blank line, body.
 /// Returns `None` when the data does not start with an HTTP status line.
@@ -39,18 +49,28 @@ pub fn parse_http_message(raw: &[u8]) -> Option<LocalResponse> {
     if !(100..=999).contains(&status) {
         return None;
     }
-    let reason = status_line.next().map(|r| r.trim().to_string()).filter(|r| !r.is_empty());
+    let reason = status_line
+        .next()
+        .map(|r| r.trim().to_string())
+        .filter(|r| !r.is_empty());
 
     let mut headers = Vec::new();
     for line in lines {
-        let Some((name, value)) = line.split_once(':') else { continue };
+        let Some((name, value)) = line.split_once(':') else {
+            continue;
+        };
         let name = name.trim();
         if name.is_empty() || DROPPED_HEADERS.iter().any(|d| d.eq_ignore_ascii_case(name)) {
             continue;
         }
         headers.push((name.to_string(), value.trim().to_string()));
     }
-    Some(LocalResponse { status, reason, headers, body: raw[body_start..].to_vec() })
+    Some(LocalResponse {
+        status,
+        reason,
+        headers,
+        body: raw[body_start..].to_vec(),
+    })
 }
 
 /// Returns (end of head, start of body) for the first blank line.
@@ -71,7 +91,13 @@ fn find_blank_line(raw: &[u8]) -> Option<(usize, usize)> {
 }
 
 pub fn content_type_for(path: &Path) -> &'static str {
-    match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
+    match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
         "json" => "application/json; charset=utf-8",
         "html" | "htm" => "text/html; charset=utf-8",
         "xml" => "application/xml; charset=utf-8",
@@ -108,7 +134,10 @@ pub async fn respond(rule: &MockRule, request_path: &str) -> LocalResponse {
             };
             match resolve_in_directory(Path::new(path), &prefix, request_path) {
                 Some(file) => from_file(&file, false).await,
-                None => LocalResponse::text(403, format!("Proxyboy mock: {request_path} points outside {path}")),
+                None => LocalResponse::text(
+                    403,
+                    format!("Proxyboy mock: {request_path} points outside {path}"),
+                ),
             }
         }
     }
@@ -116,7 +145,11 @@ pub async fn respond(rule: &MockRule, request_path: &str) -> LocalResponse {
 
 async fn from_file(path: &Path, allow_http_message: bool) -> LocalResponse {
     let mut path = path.to_path_buf();
-    if tokio::fs::metadata(&path).await.map(|m| m.is_dir()).unwrap_or(false) {
+    if tokio::fs::metadata(&path)
+        .await
+        .map(|m| m.is_dir())
+        .unwrap_or(false)
+    {
         path.push("index.html");
     }
     match tokio::fs::read(&path).await {
@@ -126,12 +159,21 @@ async fn from_file(path: &Path, allow_http_message: bool) -> LocalResponse {
                     return response;
                 }
             }
-            LocalResponse { status: 200, reason: None, headers: vec![("content-type".into(), content_type_for(&path).into())], body: data }
+            LocalResponse {
+                status: 200,
+                reason: None,
+                headers: vec![("content-type".into(), content_type_for(&path).into())],
+                body: data,
+            }
         }
-        Err(err) if err.kind() == std::io::ErrorKind::NotFound => {
-            LocalResponse::text(404, format!("Proxyboy mock: file not found: {}", path.display()))
-        }
-        Err(err) => LocalResponse::text(500, format!("Proxyboy mock: cannot read {}: {err}", path.display())),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => LocalResponse::text(
+            404,
+            format!("Proxyboy mock: file not found: {}", path.display()),
+        ),
+        Err(err) => LocalResponse::text(
+            500,
+            format!("Proxyboy mock: cannot read {}: {err}", path.display()),
+        ),
     }
 }
 
@@ -140,7 +182,9 @@ fn resolve_in_directory(dir: &Path, prefix: &str, request_path: &str) -> Option<
     // The prefix's own last segment is a file-name stem, not a folder: for the pattern
     // ".../static/js/app?.js" files resolve relative to ".../static/js/".
     let folder = &prefix[..prefix.rfind('/').map(|i| i + 1).unwrap_or(0)];
-    let relative = request_path.strip_prefix(folder).unwrap_or(request_path.trim_start_matches('/'));
+    let relative = request_path
+        .strip_prefix(folder)
+        .unwrap_or(request_path.trim_start_matches('/'));
     let decoded = percent_decode(relative);
     let mut out = dir.to_path_buf();
     for component in Path::new(decoded.trim_start_matches('/')).components() {
@@ -160,7 +204,9 @@ fn percent_decode(input: &str) -> String {
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%' && i + 2 < bytes.len() {
-            let hex = std::str::from_utf8(&bytes[i + 1..i + 3]).ok().and_then(|h| u8::from_str_radix(h, 16).ok());
+            let hex = std::str::from_utf8(&bytes[i + 1..i + 3])
+                .ok()
+                .and_then(|h| u8::from_str_radix(h, 16).ok());
             if let Some(value) = hex {
                 out.push(value);
                 i += 3;
@@ -184,7 +230,13 @@ mod tests {
         let parsed = parse_http_message(raw).unwrap();
         assert_eq!(parsed.status, 201);
         assert_eq!(parsed.reason.as_deref(), Some("Created"));
-        assert_eq!(parsed.headers, vec![("content-type".to_string(), "application/json".to_string()), ("X-Trace".to_string(), "abc".to_string())]);
+        assert_eq!(
+            parsed.headers,
+            vec![
+                ("content-type".to_string(), "application/json".to_string()),
+                ("X-Trace".to_string(), "abc".to_string())
+            ]
+        );
         assert_eq!(parsed.body, b"{\"id\": 7}\n");
     }
 
@@ -215,16 +267,31 @@ mod tests {
     #[test]
     fn directory_lookup_is_relative_to_the_pattern_prefix() {
         let dir = Path::new("/srv/mock");
-        assert_eq!(resolve_in_directory(dir, "/assets/", "/assets/js/app.js"), Some(PathBuf::from("/srv/mock/js/app.js")));
-        assert_eq!(resolve_in_directory(dir, "/static/js/app", "/static/js/app1.js"), Some(PathBuf::from("/srv/mock/app1.js")));
-        assert_eq!(resolve_in_directory(dir, "/", "/a%20b.json"), Some(PathBuf::from("/srv/mock/a b.json")));
+        assert_eq!(
+            resolve_in_directory(dir, "/assets/", "/assets/js/app.js"),
+            Some(PathBuf::from("/srv/mock/js/app.js"))
+        );
+        assert_eq!(
+            resolve_in_directory(dir, "/static/js/app", "/static/js/app1.js"),
+            Some(PathBuf::from("/srv/mock/app1.js"))
+        );
+        assert_eq!(
+            resolve_in_directory(dir, "/", "/a%20b.json"),
+            Some(PathBuf::from("/srv/mock/a b.json"))
+        );
     }
 
     #[test]
     fn directory_lookup_rejects_traversal() {
         let dir = Path::new("/srv/mock");
-        assert_eq!(resolve_in_directory(dir, "/assets/", "/assets/../../etc/passwd"), None);
-        assert_eq!(resolve_in_directory(dir, "/assets/", "/assets/%2e%2e/secret"), None);
+        assert_eq!(
+            resolve_in_directory(dir, "/assets/", "/assets/../../etc/passwd"),
+            None
+        );
+        assert_eq!(
+            resolve_in_directory(dir, "/assets/", "/assets/%2e%2e/secret"),
+            None
+        );
     }
 
     #[tokio::test]
@@ -238,7 +305,10 @@ mod tests {
             enabled: true,
             matcher: Matcher::default(),
             delay_ms: 0,
-            target: MockTarget::File { path: file.to_string_lossy().into_owned(), managed: false },
+            target: MockTarget::File {
+                path: file.to_string_lossy().into_owned(),
+                managed: false,
+            },
         };
         let response = respond(&rule, "/anything").await;
         assert_eq!(response.status, 200);
@@ -254,10 +324,15 @@ mod tests {
             enabled: true,
             matcher: Matcher::default(),
             delay_ms: 0,
-            target: MockTarget::File { path: "/nonexistent/proxyboy/x.json".into(), managed: false },
+            target: MockTarget::File {
+                path: "/nonexistent/proxyboy/x.json".into(),
+                managed: false,
+            },
         };
         let response = respond(&rule, "/").await;
         assert_eq!(response.status, 404);
-        assert!(String::from_utf8(response.body).unwrap().contains("/nonexistent/proxyboy/x.json"));
+        assert!(String::from_utf8(response.body)
+            .unwrap()
+            .contains("/nonexistent/proxyboy/x.json"));
     }
 }

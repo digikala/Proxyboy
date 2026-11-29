@@ -3,13 +3,13 @@
 //! Reading tools go straight to the engine. Writing tools go through [`Core`], the same
 //! path the window's commands take, and then tell the window what changed.
 
-use super::view::{self, FlowFilter, TraceLineFilter, RuleKind};
+use super::view::{self, FlowFilter, RuleKind, TraceLineFilter};
 use super::{Change, Notify};
 use crate::core::Core;
 use proxy_core::flow::{FlowEvent, FlowState, FlowSummary};
-use proxy_core::rules::matcher::{CompiledMatcher, Matcher};
-use proxy_core::rules::{MockRule, MockTarget, RedirectRule, ExposedPort, ScriptRule};
 use proxy_core::pipeline::{INTERNAL_HOST, TRACE_PATH};
+use proxy_core::rules::matcher::{CompiledMatcher, Matcher};
+use proxy_core::rules::{ExposedPort, MockRule, MockTarget, RedirectRule, ScriptRule};
 use proxy_core::SearchScope;
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{Implementation, ServerCapabilities, ServerConfig};
@@ -239,12 +239,18 @@ rule_entry!(MockRule, RedirectRule, ExposedPort, ScriptRule);
 /// A short id in the shape the window uses for its own rules: 12 hex characters.
 fn new_id() -> String {
     static COUNTER: AtomicU64 = AtomicU64::new(0);
-    let nanos = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
     let mut hasher = Sha256::new();
     hasher.update(nanos.to_le_bytes());
     hasher.update(COUNTER.fetch_add(1, Ordering::Relaxed).to_le_bytes());
     hasher.update(std::process::id().to_le_bytes());
-    hasher.finalize()[..6].iter().map(|byte| format!("{byte:02x}")).collect()
+    hasher.finalize()[..6]
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
 }
 
 fn no_such_rule(id: &str) -> String {
@@ -254,7 +260,12 @@ fn no_such_rule(id: &str) -> String {
 /// Puts a rule into its list and returns it as stored, and whether it is new. A rule
 /// without an id is new and goes first, so it wins over older rules matching the same
 /// request. A rule with an id replaces the one that has it.
-fn place<R: RuleEntry>(list: &mut Vec<R>, mut rule: R, enabled: Option<bool>, fallback_name: &str) -> Result<(R, bool), String> {
+fn place<R: RuleEntry>(
+    list: &mut Vec<R>,
+    mut rule: R,
+    enabled: Option<bool>,
+    fallback_name: &str,
+) -> Result<(R, bool), String> {
     let id = rule.id().trim().to_string();
     if id.is_empty() {
         rule.set_id(new_id());
@@ -265,7 +276,10 @@ fn place<R: RuleEntry>(list: &mut Vec<R>, mut rule: R, enabled: Option<bool>, fa
         list.insert(0, rule.clone());
         return Ok((rule, true));
     }
-    let existing = list.iter_mut().find(|r| r.id() == id).ok_or_else(|| no_such_rule(&id))?;
+    let existing = list
+        .iter_mut()
+        .find(|r| r.id() == id)
+        .ok_or_else(|| no_such_rule(&id))?;
     rule.set_id(id);
     rule.set_enabled(enabled.unwrap_or(existing.enabled()));
     if rule.name().trim().is_empty() {
@@ -285,7 +299,10 @@ fn remove<R: RuleEntry>(list: &mut Vec<R>, id: &str) -> Result<(), String> {
 }
 
 fn switch<R: RuleEntry>(list: &mut [R], id: &str, enabled: bool) -> Result<(), String> {
-    list.iter_mut().find(|rule| rule.id() == id).ok_or_else(|| no_such_rule(id))?.set_enabled(enabled);
+    list.iter_mut()
+        .find(|rule| rule.id() == id)
+        .ok_or_else(|| no_such_rule(id))?
+        .set_enabled(enabled);
     Ok(())
 }
 
@@ -296,9 +313,16 @@ fn checked_matcher(mut matcher: Matcher) -> Result<Matcher, String> {
         return Err("matcher.url is required: the URL pattern this rule applies to".to_string());
     }
     let method = matcher.method.trim();
-    matcher.method = if method.is_empty() || method.eq_ignore_ascii_case("any") { "ANY".to_string() } else { method.to_ascii_uppercase() };
+    matcher.method = if method.is_empty() || method.eq_ignore_ascii_case("any") {
+        "ANY".to_string()
+    } else {
+        method.to_ascii_uppercase()
+    };
     if !CompiledMatcher::new(&matcher).is_usable() {
-        return Err(format!("matcher.url \"{}\" is not a valid pattern for this mode", matcher.url));
+        return Err(format!(
+            "matcher.url \"{}\" is not a valid pattern for this mode",
+            matcher.url
+        ));
     }
     Ok(matcher)
 }
@@ -339,9 +363,15 @@ impl ProxyboyTools {
     }
 
     /// Saves the edited rules and tells the window.
-    async fn commit(&self, edit: crate::core::RulesEdit<'_>) -> Result<crate::core::ProxyStatus, String> {
+    async fn commit(
+        &self,
+        edit: crate::core::RulesEdit<'_>,
+    ) -> Result<crate::core::ProxyStatus, String> {
         let (rules, status) = edit.commit().await?;
-        (self.notify)(Change::Rules { rules, status: status.clone() });
+        (self.notify)(Change::Rules {
+            rules,
+            status: status.clone(),
+        });
         Ok(status)
     }
 }
@@ -362,7 +392,10 @@ impl ProxyboyTools {
         out["lastFlowId"] = json!(self.store().last_id());
         out["traceLineCount"] = json!(self.store().trace_line_count());
         out["acceptTraceLines"] = json!(self.core.engine.settings().await.accept_trace_lines);
-        out["traceUrl"] = json!(format!("http://127.0.0.1:{}{TRACE_PATH}", status.engine.port));
+        out["traceUrl"] = json!(format!(
+            "http://127.0.0.1:{}{TRACE_PATH}",
+            status.engine.port
+        ));
         out["traceUrlViaProxy"] = json!(format!("http://{INTERNAL_HOST}{TRACE_PATH}"));
         out["rules"] = json!({
             "mocks": { "enabled": rules.mocks_enabled, "count": rules.mocks.len() },
@@ -379,11 +412,16 @@ impl ProxyboyTools {
     )]
     async fn list_flows(&self, Parameters(args): Parameters<ListFlowsArgs>) -> ToolResult {
         let matching = args.filter.compile()?;
-        let limit = args.limit.unwrap_or(DEFAULT_LIST_LIMIT).clamp(1, MAX_LIST_LIMIT);
+        let limit = args
+            .limit
+            .unwrap_or(DEFAULT_LIST_LIMIT)
+            .clamp(1, MAX_LIST_LIMIT);
         let flows = self.store().snapshot();
         let (picked, matched) = view::newest_matching(&flows, &matching, limit);
         let rows: Vec<view::FlowRow<'_>> = picked.into_iter().map(view::FlowRow::from).collect();
-        to_json(&json!({ "captured": flows.len(), "matched": matched, "returned": rows.len(), "flows": rows }))
+        to_json(
+            &json!({ "captured": flows.len(), "matched": matched, "returned": rows.len(), "flows": rows }),
+        )
     }
 
     #[tool(
@@ -394,10 +432,20 @@ impl ProxyboyTools {
         let store = Arc::clone(self.store());
         let id = args.id;
         // Bodies are decompressed here, which is too slow for an async worker.
-        let detail = tokio::task::spawn_blocking(move || store.detail(id)).await.map_err(|e| e.to_string())?;
+        let detail = tokio::task::spawn_blocking(move || store.detail(id))
+            .await
+            .map_err(|e| e.to_string())?;
         let detail = detail.ok_or_else(|| format!("There is no captured flow with id {id}. It may have been cleared, or dropped to make room for newer ones."))?;
-        let max_chars = args.max_body_chars.unwrap_or(DEFAULT_BODY_CHARS).clamp(1, MAX_BODY_CHARS);
-        to_json(&view::detail(&detail, args.bodies.unwrap_or(true), args.body_offset.unwrap_or(0), max_chars))
+        let max_chars = args
+            .max_body_chars
+            .unwrap_or(DEFAULT_BODY_CHARS)
+            .clamp(1, MAX_BODY_CHARS);
+        to_json(&view::detail(
+            &detail,
+            args.bodies.unwrap_or(true),
+            args.body_offset.unwrap_or(0),
+            max_chars,
+        ))
     }
 
     #[tool(
@@ -408,13 +456,26 @@ impl ProxyboyTools {
         if args.query.trim().is_empty() {
             return Err("query is required: the text to look for".to_string());
         }
-        let limit = args.limit.unwrap_or(DEFAULT_LIST_LIMIT).clamp(1, MAX_LIST_LIMIT);
+        let limit = args
+            .limit
+            .unwrap_or(DEFAULT_LIST_LIMIT)
+            .clamp(1, MAX_LIST_LIMIT);
         let scope = args.scope.unwrap_or(SearchScope::Any);
         let store = Arc::clone(self.store());
         let query = args.query;
-        let ids: HashSet<u64> = tokio::task::spawn_blocking(move || store.search(&query, scope)).await.map_err(|e| e.to_string())?.into_iter().collect();
+        let ids: HashSet<u64> = tokio::task::spawn_blocking(move || store.search(&query, scope))
+            .await
+            .map_err(|e| e.to_string())?
+            .into_iter()
+            .collect();
         let flows = self.store().snapshot();
-        let rows: Vec<view::FlowRow<'_>> = flows.iter().rev().filter(|flow| ids.contains(&flow.id)).take(limit).map(view::FlowRow::from).collect();
+        let rows: Vec<view::FlowRow<'_>> = flows
+            .iter()
+            .rev()
+            .filter(|flow| ids.contains(&flow.id))
+            .take(limit)
+            .map(view::FlowRow::from)
+            .collect();
         to_json(&json!({ "matched": ids.len(), "returned": rows.len(), "flows": rows }))
     }
 
@@ -426,13 +487,26 @@ impl ProxyboyTools {
         let store = Arc::clone(self.store());
         let mut matching = args.filter.compile()?;
         let wanted = args.count.unwrap_or(1).clamp(1, MAX_LIST_LIMIT);
-        let deadline = Instant::now() + Duration::from_secs(args.timeout_seconds.unwrap_or(DEFAULT_WAIT).clamp(1, MAX_WAIT));
+        let deadline = Instant::now()
+            + Duration::from_secs(
+                args.timeout_seconds
+                    .unwrap_or(DEFAULT_WAIT)
+                    .clamp(1, MAX_WAIT),
+            );
         if args.filter.after_id.is_none() {
             matching.set_after_id(store.last_id());
         }
 
-        let finished = |flow: &FlowSummary| flow.state != FlowState::Pending && matching.accepts(flow);
-        let collect = || -> BTreeMap<u64, FlowSummary> { store.snapshot().into_iter().filter(|flow| finished(flow)).map(|flow| (flow.id, flow)).collect() };
+        let finished =
+            |flow: &FlowSummary| flow.state != FlowState::Pending && matching.accepts(flow);
+        let collect = || -> BTreeMap<u64, FlowSummary> {
+            store
+                .snapshot()
+                .into_iter()
+                .filter(|flow| finished(flow))
+                .map(|flow| (flow.id, flow))
+                .collect()
+        };
 
         // Subscribe before looking so nothing falls in between.
         let mut events = store.subscribe();
@@ -460,8 +534,13 @@ impl ProxyboyTools {
             }
         }
         let flows: Vec<FlowSummary> = done.into_values().collect();
-        let last = flows.last().map(|flow| flow.id).unwrap_or(matching.after_id());
-        to_json(&json!({ "timedOut": timed_out, "returned": flows.len(), "lastFlowId": last, "flows": view::rows(&flows) }))
+        let last = flows
+            .last()
+            .map(|flow| flow.id)
+            .unwrap_or(matching.after_id());
+        to_json(
+            &json!({ "timedOut": timed_out, "returned": flows.len(), "lastFlowId": last, "flows": view::rows(&flows) }),
+        )
     }
 
     #[tool(
@@ -490,12 +569,26 @@ impl ProxyboyTools {
         name = "list_trace_lines",
         annotations(title = "List trace lines", read_only_hint = true)
     )]
-    async fn list_trace_lines(&self, Parameters(args): Parameters<ListTraceLinesArgs>) -> ToolResult {
+    async fn list_trace_lines(
+        &self,
+        Parameters(args): Parameters<ListTraceLinesArgs>,
+    ) -> ToolResult {
         let matching = args.filter.compile()?;
         let lines = self.store().trace_lines();
-        let matched: Vec<view::TraceLineRow<'_>> = lines.iter().filter(|line| matching.accepts(line)).map(view::TraceLineRow::from).collect();
-        let (rows, skipped) = view::newest(matched, args.limit.unwrap_or(DEFAULT_LOG_LIMIT).clamp(1, MAX_TRACE_LINE_LIMIT));
-        to_json(&json!({ "kept": lines.len(), "skippedOlder": skipped, "returned": rows.len(), "lines": rows }))
+        let matched: Vec<view::TraceLineRow<'_>> = lines
+            .iter()
+            .filter(|line| matching.accepts(line))
+            .map(view::TraceLineRow::from)
+            .collect();
+        let (rows, skipped) = view::newest(
+            matched,
+            args.limit
+                .unwrap_or(DEFAULT_LOG_LIMIT)
+                .clamp(1, MAX_TRACE_LINE_LIMIT),
+        );
+        to_json(
+            &json!({ "kept": lines.len(), "skippedOlder": skipped, "returned": rows.len(), "lines": rows }),
+        )
     }
 
     #[tool(
@@ -507,14 +600,26 @@ impl ProxyboyTools {
         let after_id = args.after_id.unwrap_or(0);
         let flows = self.store().snapshot();
         let lines = self.store().trace_lines();
-        let (rows, skipped) = view::newest(view::trace(&flows, &lines, after_id), args.limit.unwrap_or(DEFAULT_LOG_LIMIT).clamp(1, MAX_TRACE_LIMIT));
+        let (rows, skipped) = view::newest(
+            view::trace(&flows, &lines, after_id),
+            args.limit
+                .unwrap_or(DEFAULT_LOG_LIMIT)
+                .clamp(1, MAX_TRACE_LIMIT),
+        );
         let last = rows.last().map(view::TraceRow::id).unwrap_or(after_id);
-        to_json(&json!({ "skippedOlder": skipped, "returned": rows.len(), "lastId": last, "entries": rows }))
+        to_json(
+            &json!({ "skippedOlder": skipped, "returned": rows.len(), "lastId": last, "entries": rows }),
+        )
     }
 
     #[tool(
         description = "Pauses or resumes recording. While paused, traffic still passes through the proxy and rules still apply; it is just not added to the list.",
-        annotations(title = "Pause or resume capture", read_only_hint = false, destructive_hint = false, idempotent_hint = true)
+        annotations(
+            title = "Pause or resume capture",
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true
+        )
     )]
     async fn set_capturing(&self, Parameters(args): Parameters<SetCapturingArgs>) -> ToolResult {
         self.store().set_capturing(args.capturing);
@@ -524,24 +629,41 @@ impl ProxyboyTools {
 
     #[tool(
         description = "Removes captured flows and trace lines from the list: the given ids, or everything when ids is left out. This cannot be undone; the user loses them in the app too.",
-        annotations(title = "Clear captured flows", read_only_hint = false, destructive_hint = true)
+        annotations(
+            title = "Clear captured flows",
+            read_only_hint = false,
+            destructive_hint = true
+        )
     )]
     async fn clear_flows(&self, Parameters(args): Parameters<ClearFlowsArgs>) -> ToolResult {
         let count = || (self.store().len(), self.store().trace_line_count());
         let before = count();
         self.store().clear(args.ids);
         let left = count();
-        to_json(&json!({ "removed": (before.0 + before.1).saturating_sub(left.0 + left.1), "captured": left.0, "traceLines": left.1 }))
+        to_json(
+            &json!({ "removed": (before.0 + before.1).saturating_sub(left.0 + left.1), "captured": left.0, "traceLines": left.1 }),
+        )
     }
 
     #[tool(
         description = "Creates or replaces a mock: matching requests are answered from local content instead of the server. Give the response as `content`, or point at a file or directory. Leave `id` out to create; with an `id` the rule is replaced as a whole (the target is kept when none is given).",
         name = "save_mock",
-        annotations(title = "Save a mock", read_only_hint = false, destructive_hint = false)
+        annotations(
+            title = "Save a mock",
+            read_only_hint = false,
+            destructive_hint = false
+        )
     )]
     async fn save_mock(&self, Parameters(args): Parameters<MockArgs>) -> ToolResult {
         let matcher = checked_matcher(args.matcher)?;
-        let given = [args.content.is_some(), args.file_path.is_some(), args.directory_path.is_some()].iter().filter(|given| **given).count();
+        let given = [
+            args.content.is_some(),
+            args.file_path.is_some(),
+            args.directory_path.is_some(),
+        ]
+        .iter()
+        .filter(|given| **given)
+        .count();
         if given > 1 {
             return Err("Give only one of content, filePath and directoryPath".to_string());
         }
@@ -556,22 +678,37 @@ impl ProxyboyTools {
         let rule_id = if id.is_empty() { new_id() } else { id };
 
         let target = if let Some(content) = &args.content {
-            let path = self.core.write_mock_file(&rule_id, content, extension_for(content)).await?;
-            MockTarget::File { path, managed: true }
+            let path = self
+                .core
+                .write_mock_file(&rule_id, content, extension_for(content))
+                .await?;
+            MockTarget::File {
+                path,
+                managed: true,
+            }
         } else if let Some(path) = args.file_path.as_deref().map(str::trim) {
             if !std::path::Path::new(path).is_file() {
                 return Err(format!("filePath \"{path}\" is not an existing file"));
             }
-            MockTarget::File { path: path.to_string(), managed: false }
+            MockTarget::File {
+                path: path.to_string(),
+                managed: false,
+            }
         } else if let Some(path) = args.directory_path.as_deref().map(str::trim) {
             if !std::path::Path::new(path).is_dir() {
-                return Err(format!("directoryPath \"{path}\" is not an existing directory"));
+                return Err(format!(
+                    "directoryPath \"{path}\" is not an existing directory"
+                ));
             }
-            MockTarget::Directory { path: path.to_string() }
+            MockTarget::Directory {
+                path: path.to_string(),
+            }
         } else {
             match &existing {
                 Some(rule) => rule.target.clone(),
-                None => return Err("A new mock needs content, filePath or directoryPath".to_string()),
+                None => {
+                    return Err("A new mock needs content, filePath or directoryPath".to_string())
+                }
             }
         };
 
@@ -581,8 +718,17 @@ impl ProxyboyTools {
             ("", None) => matcher.url.clone(),
             (name, _) => name.to_string(),
         };
-        let enabled = args.enabled.unwrap_or(existing.as_ref().is_none_or(|rule| rule.enabled));
-        let rule = MockRule { id: rule_id, name, enabled, matcher, delay_ms: args.delay_ms, target };
+        let enabled = args
+            .enabled
+            .unwrap_or(existing.as_ref().is_none_or(|rule| rule.enabled));
+        let rule = MockRule {
+            id: rule_id,
+            name,
+            enabled,
+            matcher,
+            delay_ms: args.delay_ms,
+            target,
+        };
         match edit.rules.mocks.iter_mut().find(|r| r.id == rule.id) {
             Some(slot) => *slot = rule.clone(),
             None => edit.rules.mocks.insert(0, rule.clone()),
@@ -594,17 +740,34 @@ impl ProxyboyTools {
     #[tool(
         description = "Creates or replaces a redirect: matching requests are sent to a different scheme, host, port, path or query; empty fields keep the original value. When the matcher covers everything below a path (its URL ends in `*`, or includeSubpaths is set), toPath replaces that path and the rest of the request path is kept: `/v1/*` with toPath `/v2/` sends `/v1/users` to `/v2/users`. Leave `id` out to create; with an `id` the rule is replaced as a whole.",
         name = "save_redirect",
-        annotations(title = "Save a redirect", read_only_hint = false, destructive_hint = false)
+        annotations(
+            title = "Save a redirect",
+            read_only_hint = false,
+            destructive_hint = false
+        )
     )]
-    async fn save_redirect(&self, Parameters(args): Parameters<RuleArgs<RedirectRule>>) -> ToolResult {
+    async fn save_redirect(
+        &self,
+        Parameters(args): Parameters<RuleArgs<RedirectRule>>,
+    ) -> ToolResult {
         let mut rule = args.rule;
         rule.matcher = checked_matcher(rule.matcher)?;
-        if rule.to_scheme.trim().is_empty() && rule.to_host.trim().is_empty() && rule.to_port.is_none() && rule.to_path.trim().is_empty() && rule.to_query.trim().is_empty() {
+        if rule.to_scheme.trim().is_empty()
+            && rule.to_host.trim().is_empty()
+            && rule.to_port.is_none()
+            && rule.to_path.trim().is_empty()
+            && rule.to_query.trim().is_empty()
+        {
             return Err("Give at least one of toScheme, toHost, toPort, toPath and toQuery: the rule would change nothing".to_string());
         }
         let fallback_name = rule.matcher.url.clone();
         let mut edit = self.core.edit_rules().await;
-        let (rule, created) = place(&mut edit.rules.redirects, rule, args.enabled, &fallback_name)?;
+        let (rule, created) = place(
+            &mut edit.rules.redirects,
+            rule,
+            args.enabled,
+            &fallback_name,
+        )?;
         self.commit(edit).await?;
         to_json(&json!({ "created": created, "rule": rule }))
     }
@@ -612,13 +775,19 @@ impl ProxyboyTools {
     #[tool(
         description = "Creates or replaces a script: JavaScript that changes matching traffic. Define `async function onRequest(context, url, request)` returning the request (fields: method, scheme, host, port, path, queries, headers, body) and/or `async function onResponse(context, url, request, response)` returning the response (fields: statusCode, headers, body, or bodyFilePath to answer with a file). JSON and form bodies are objects, other text is a string. Set runOnRequest / runOnResponse for the functions to call; answerWithoutServer skips the server and lets onResponse build the whole answer from an empty 200. context.sharedState is kept between calls. console output and errors go to get_script_logs. No network, timers or imports; a call is stopped after 5 seconds. Leave `id` out to create; with an `id` the rule is replaced as a whole.",
         name = "save_script",
-        annotations(title = "Save a script", read_only_hint = false, destructive_hint = false)
+        annotations(
+            title = "Save a script",
+            read_only_hint = false,
+            destructive_hint = false
+        )
     )]
     async fn save_script(&self, Parameters(args): Parameters<RuleArgs<ScriptRule>>) -> ToolResult {
         let mut rule = args.rule;
         rule.matcher = checked_matcher(rule.matcher)?;
         if rule.code.trim().is_empty() {
-            return Err("code is required: the JavaScript defining onRequest and/or onResponse".to_string());
+            return Err(
+                "code is required: the JavaScript defining onRequest and/or onResponse".to_string(),
+            );
         }
         if !(rule.run_on_request || rule.run_on_response || rule.answer_without_server) {
             return Err("Set runOnRequest, runOnResponse or answerWithoutServer: otherwise the script is never called".to_string());
@@ -633,9 +802,16 @@ impl ProxyboyTools {
     #[tool(
         description = "Creates or replaces an exposed port: a local port that forwards every request to a remote host, so a client needs no proxy setting or certificate. TLS is used for remote port 443 or when forceSsl is set. `targets` adds more remote servers on the same port, chosen per request by the targetHeader (default X-Proxyboy-Target). With `anyDomain` the port serves any server and needs no remoteHost: the client names the server at the start of the path, as in http://<this Mac>:<localPort>/https://api.example.com/v1/users. `pairedOnly` limits the port to this Mac and to devices the user has paired with the QR code in the app; set it on an anyDomain port unless the user wants it open to the whole network. The answer includes the listener: its `error` says when the port could not be opened. Leave `id` out to create; with an `id` the rule is replaced as a whole.",
         name = "save_exposed_port",
-        annotations(title = "Save an exposed port", read_only_hint = false, destructive_hint = false)
+        annotations(
+            title = "Save an exposed port",
+            read_only_hint = false,
+            destructive_hint = false
+        )
     )]
-    async fn save_exposed_port(&self, Parameters(args): Parameters<RuleArgs<ExposedPort>>) -> ToolResult {
+    async fn save_exposed_port(
+        &self,
+        Parameters(args): Parameters<RuleArgs<ExposedPort>>,
+    ) -> ToolResult {
         let mut rule = args.rule;
         rule.remote_host = rule.remote_host.trim().to_string();
         if rule.local_port == 0 {
@@ -645,19 +821,39 @@ impl ProxyboyTools {
             return Err("remoteHost and remotePort are required: where requests are forwarded to. Or set anyDomain, and each request names its server in the path".to_string());
         }
         if rule.local_port == self.core.engine.settings().await.port {
-            return Err(format!("Port {} is the proxy's own port; choose another localPort", rule.local_port));
+            return Err(format!(
+                "Port {} is the proxy's own port; choose another localPort",
+                rule.local_port
+            ));
         }
-        let fallback_name = if rule.any_domain { format!("Any domain on port {}", rule.local_port) } else { format!("{}:{}", rule.remote_host, rule.remote_port) };
+        let fallback_name = if rule.any_domain {
+            format!("Any domain on port {}", rule.local_port)
+        } else {
+            format!("{}:{}", rule.remote_host, rule.remote_port)
+        };
         let mut edit = self.core.edit_rules().await;
-        let (rule, created) = place(&mut edit.rules.exposed_ports, rule, args.enabled, &fallback_name)?;
+        let (rule, created) = place(
+            &mut edit.rules.exposed_ports,
+            rule,
+            args.enabled,
+            &fallback_name,
+        )?;
         let status = self.commit(edit).await?;
-        let listener = status.engine.exposed_listeners.iter().find(|listener| listener.rule_id == rule.id);
+        let listener = status
+            .engine
+            .exposed_listeners
+            .iter()
+            .find(|listener| listener.rule_id == rule.id);
         to_json(&json!({ "created": created, "rule": rule, "listener": listener }))
     }
 
     #[tool(
         description = "Removes one rule for good. A mock's managed content is deleted with it.",
-        annotations(title = "Delete a rule", read_only_hint = false, destructive_hint = true)
+        annotations(
+            title = "Delete a rule",
+            read_only_hint = false,
+            destructive_hint = true
+        )
     )]
     async fn delete_rule(&self, Parameters(args): Parameters<DeleteRuleArgs>) -> ToolResult {
         let mut edit = self.core.edit_rules().await;
@@ -674,12 +870,25 @@ impl ProxyboyTools {
 
     #[tool(
         description = "Switches one rule on or off without changing it, or, without an id, the whole kind: all mocks, all redirects, all exposed ports or all scripts.",
-        annotations(title = "Enable or disable rules", read_only_hint = false, destructive_hint = false, idempotent_hint = true)
+        annotations(
+            title = "Enable or disable rules",
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true
+        )
     )]
-    async fn set_rule_enabled(&self, Parameters(args): Parameters<SetRuleEnabledArgs>) -> ToolResult {
+    async fn set_rule_enabled(
+        &self,
+        Parameters(args): Parameters<SetRuleEnabledArgs>,
+    ) -> ToolResult {
         let mut edit = self.core.edit_rules().await;
         let rules = &mut edit.rules;
-        match args.id.as_deref().map(str::trim).filter(|id| !id.is_empty()) {
+        match args
+            .id
+            .as_deref()
+            .map(str::trim)
+            .filter(|id| !id.is_empty())
+        {
             Some(id) => match args.kind {
                 RuleKind::Mock => switch(&mut rules.mocks, id, args.enabled),
                 RuleKind::Redirect => switch(&mut rules.redirects, id, args.enabled),
@@ -706,7 +915,9 @@ impl ProxyboyTools {
 impl ServerHandler for ProxyboyTools {
     fn get_info(&self) -> ServerConfig {
         ServerConfig::new(ServerCapabilities::builder().enable_tools().build())
-            .with_server_info(Implementation::new(SERVER_NAME, env!("CARGO_PKG_VERSION")).with_title("Proxyboy"))
+            .with_server_info(
+                Implementation::new(SERVER_NAME, env!("CARGO_PKG_VERSION")).with_title("Proxyboy"),
+            )
             .with_instructions(INSTRUCTIONS)
     }
 }
@@ -716,7 +927,13 @@ mod tests {
     use super::*;
 
     fn remote(id: &str, name: &str, enabled: bool) -> RedirectRule {
-        RedirectRule { id: id.into(), name: name.into(), enabled, to_host: "staging.test".into(), ..Default::default() }
+        RedirectRule {
+            id: id.into(),
+            name: name.into(),
+            enabled,
+            to_host: "staging.test".into(),
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -726,7 +943,10 @@ mod tests {
         assert!(created && rule.enabled);
         assert_eq!(rule.id.len(), 12);
         assert_eq!(rule.name, "api.test/*");
-        assert_eq!(list.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(), [rule.id.as_str(), "old"]);
+        assert_eq!(
+            list.iter().map(|r| r.id.as_str()).collect::<Vec<_>>(),
+            [rule.id.as_str(), "old"]
+        );
 
         let (off, _) = place(&mut list, remote("", "Off", true), Some(false), "x").unwrap();
         assert!(!off.enabled, "an explicit false is kept");
@@ -760,11 +980,31 @@ mod tests {
 
     #[test]
     fn matchers_are_checked_and_their_method_tidied() {
-        let ok = checked_matcher(Matcher { url: " api.test/* ".into(), method: "post".into(), ..Default::default() }).unwrap();
-        assert_eq!((ok.url.as_str(), ok.method.as_str()), ("api.test/*", "POST"));
-        assert_eq!(checked_matcher(Matcher { url: "a.test".into(), ..Default::default() }).unwrap().method, "ANY");
+        let ok = checked_matcher(Matcher {
+            url: " api.test/* ".into(),
+            method: "post".into(),
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(
+            (ok.url.as_str(), ok.method.as_str()),
+            ("api.test/*", "POST")
+        );
+        assert_eq!(
+            checked_matcher(Matcher {
+                url: "a.test".into(),
+                ..Default::default()
+            })
+            .unwrap()
+            .method,
+            "ANY"
+        );
         assert!(checked_matcher(Matcher::default()).is_err());
-        let bad_regex = Matcher { url: "(".into(), mode: proxy_core::rules::matcher::MatchMode::Regex, ..Default::default() };
+        let bad_regex = Matcher {
+            url: "(".into(),
+            mode: proxy_core::rules::matcher::MatchMode::Regex,
+            ..Default::default()
+        };
         assert!(checked_matcher(bad_regex).is_err());
     }
 
@@ -787,10 +1027,13 @@ mod tests {
 
     #[test]
     fn rule_arguments_take_enabled_separately_from_the_rule() {
-        let args: RuleArgs<RedirectRule> = serde_json::from_value(json!({ "matcher": { "url": "a.test/*" }, "toHost": "b.test" })).unwrap();
+        let args: RuleArgs<RedirectRule> =
+            serde_json::from_value(json!({ "matcher": { "url": "a.test/*" }, "toHost": "b.test" }))
+                .unwrap();
         assert_eq!(args.enabled, None);
         assert_eq!(args.rule.to_host, "b.test");
-        let args: RuleArgs<RedirectRule> = serde_json::from_value(json!({ "enabled": false, "toHost": "b.test" })).unwrap();
+        let args: RuleArgs<RedirectRule> =
+            serde_json::from_value(json!({ "enabled": false, "toHost": "b.test" })).unwrap();
         assert_eq!(args.enabled, Some(false));
     }
 }

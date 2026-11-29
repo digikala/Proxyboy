@@ -1,23 +1,30 @@
 //! The path every proxied request takes, shared by the forward proxy and the exposed ports:
 //! record it, run scripts, apply mocks and redirects, forward upstream, record the response.
 
-use crate::trace::{self, MAX_TRACE_BODY};
-use crate::body::{collect_capped, collect_limited, empty_body, full_body, BodyEnd, Collected, ProxyBody, TeeBody, DEFAULT_BODY_CAP};
+use crate::body::{
+    collect_capped, collect_limited, empty_body, full_body, BodyEnd, Collected, ProxyBody, TeeBody,
+    DEFAULT_BODY_CAP,
+};
 use crate::client_info::ClientNames;
 use crate::devices::DeviceAccess;
-use crate::flow::{decode_content, CapturedBody, Flow, FlowSource, FlowState, FlowSummary, FlowTag, Header};
-use crate::rules::redirect::Target;
+use crate::flow::{
+    decode_content, CapturedBody, Flow, FlowSource, FlowState, FlowSummary, FlowTag, Header,
+};
 use crate::rules::path_target::{self, parse_host_spec};
+use crate::rules::redirect::Target;
 use crate::rules::{mock, redirect, CompiledRules, ExposedPort, Route, Rules, ScriptRule};
 use crate::script::{self, BodyKind, Phase, ScriptConsole};
 use crate::store::FlowStore;
+use crate::trace::{self, MAX_TRACE_BODY};
 use crate::upstream::UpstreamClient;
 use bytes::Bytes;
 use http_body_util::BodyExt;
 use hyper::body::Body;
 use hyper::header::{
-    HeaderMap, HeaderName, HeaderValue, ACCEPT, ACCESS_CONTROL_ALLOW_HEADERS, ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_MAX_AGE, ACCESS_CONTROL_REQUEST_HEADERS,
-    CACHE_CONTROL, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE, COOKIE, HOST, LOCATION, SET_COOKIE,
+    HeaderMap, HeaderName, HeaderValue, ACCEPT, ACCESS_CONTROL_ALLOW_HEADERS,
+    ACCESS_CONTROL_ALLOW_METHODS, ACCESS_CONTROL_ALLOW_ORIGIN, ACCESS_CONTROL_MAX_AGE,
+    ACCESS_CONTROL_REQUEST_HEADERS, CACHE_CONTROL, CONTENT_ENCODING, CONTENT_LENGTH, CONTENT_TYPE,
+    COOKIE, HOST, LOCATION, SET_COOKIE,
 };
 use hyper::http::request::Parts;
 use hyper::{Method, Request, Response, StatusCode, Version};
@@ -44,8 +51,17 @@ pub fn is_internal_host(host: &str) -> bool {
 }
 
 /// Per-connection headers that must not be forwarded.
-const HOP_BY_HOP: [&str; 9] =
-    ["connection", "proxy-connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailer", "transfer-encoding", "upgrade"];
+const HOP_BY_HOP: [&str; 9] = [
+    "connection",
+    "proxy-connection",
+    "keep-alive",
+    "proxy-authenticate",
+    "proxy-authorization",
+    "te",
+    "trailer",
+    "transfer-encoding",
+    "upgrade",
+];
 
 /// Where a request entered the engine.
 #[derive(Clone)]
@@ -86,12 +102,22 @@ pub struct Pipeline {
 }
 
 impl Pipeline {
-    pub fn new(store: Arc<FlowStore>, client: UpstreamClient, ca_pem: String, devices: Arc<DeviceAccess>) -> Self {
+    pub fn new(
+        store: Arc<FlowStore>,
+        client: UpstreamClient,
+        ca_pem: String,
+        devices: Arc<DeviceAccess>,
+    ) -> Self {
         Self {
             store,
             rules: RwLock::new(Arc::new(CompiledRules::default())),
             client: RwLock::new(client),
-            config: RwLock::new(Arc::new(Config { ssl_exclude: Vec::new(), proxy_port: 0, body_cap: DEFAULT_BODY_CAP, accept_trace_lines: true })),
+            config: RwLock::new(Arc::new(Config {
+                ssl_exclude: Vec::new(),
+                proxy_port: 0,
+                body_cap: DEFAULT_BODY_CAP,
+                accept_trace_lines: true,
+            })),
             clients: Arc::new(ClientNames::default()),
             devices,
             ca_pem,
@@ -114,20 +140,39 @@ impl Pipeline {
     }
 
     pub fn configure(&self, ssl_exclude: &[String], proxy_port: u16, accept_trace_lines: bool) {
-        let ssl_exclude = ssl_exclude.iter().filter_map(|pattern| host_pattern(pattern)).collect();
+        let ssl_exclude = ssl_exclude
+            .iter()
+            .filter_map(|pattern| host_pattern(pattern))
+            .collect();
         let body_cap = self.config.read().unwrap().body_cap;
-        *self.config.write().unwrap() = Arc::new(Config { ssl_exclude, proxy_port, body_cap, accept_trace_lines });
+        *self.config.write().unwrap() = Arc::new(Config {
+            ssl_exclude,
+            proxy_port,
+            body_cap,
+            accept_trace_lines,
+        });
     }
 
     /// Hosts on the exclude list are tunnelled without being decrypted.
     pub fn is_ssl_excluded(&self, host: &str) -> bool {
-        self.config.read().unwrap().ssl_exclude.iter().any(|pattern| pattern.is_match(host))
+        self.config
+            .read()
+            .unwrap()
+            .ssl_exclude
+            .iter()
+            .any(|pattern| pattern.is_match(host))
     }
 
     /// Notes a CONNECT tunnel that is passed through undecrypted.
     pub fn record_tunnel(&self, authority: &str, ctx: &RequestContext) {
         let (host, port) = split_host_port(authority);
-        let target = Target { scheme: "https".into(), host, port, path: String::new(), query: None };
+        let target = Target {
+            scheme: "https".into(),
+            host,
+            port,
+            path: String::new(),
+            query: None,
+        };
         let mut flow = self.new_flow("CONNECT", &target, Version::HTTP_11, &HeaderMap::new(), ctx);
         flow.summary.state = FlowState::Completed;
         flow.summary.status = Some(200);
@@ -140,8 +185,16 @@ impl Pipeline {
     /// follows its server when the requests around it are sent elsewhere (a dev server's
     /// reload and debugger sockets, for one). Frames are relayed by the proxy but not captured.
     pub fn route_websocket(&self, parts: &mut Parts, ctx: &RequestContext) {
-        let Some(original) = forward_target(parts) else { return };
-        let mut flow = self.new_flow(parts.method.as_str(), &original, parts.version, &parts.headers, ctx);
+        let Some(original) = forward_target(parts) else {
+            return;
+        };
+        let mut flow = self.new_flow(
+            parts.method.as_str(),
+            &original,
+            parts.version,
+            &parts.headers,
+            ctx,
+        );
         flow.summary.is_websocket = true;
         flow.summary.state = FlowState::Completed;
         flow.summary.status = Some(101);
@@ -154,7 +207,12 @@ impl Pipeline {
         if let Some(rule) = rules.find_redirect(parts.method.as_str(), &[&url, &ws_url]) {
             let mut target = redirect::apply(rule, &original);
             // The relay tells plain from TLS by http/https, as for any other request.
-            target.scheme = if matches!(target.scheme.as_str(), "https" | "wss") { "https" } else { "http" }.to_string();
+            target.scheme = if matches!(target.scheme.as_str(), "https" | "wss") {
+                "https"
+            } else {
+                "http"
+            }
+            .to_string();
             if let Ok(uri) = target.url().parse::<hyper::Uri>() {
                 parts.uri = uri;
                 if !rule.preserve_host {
@@ -178,22 +236,34 @@ impl Pipeline {
         let started = Instant::now();
         let config = Arc::clone(&self.config.read().unwrap());
         let (parts, body) = req.into_parts();
-        let body: ProxyBody = body.map_err(|e| std::io::Error::other(e.to_string())).boxed();
+        let body: ProxyBody = body
+            .map_err(|e| std::io::Error::other(e.to_string()))
+            .boxed();
 
         let Some(rule) = ctx.exposed.clone() else {
             return match forward_target(&parts) {
                 Some(target) if !is_internal(&target, config.proxy_port) => {
-                    let routed = Routed { original: target.clone(), default_target: target };
-                    self.proxy(parts, body, routed, &ctx, &config, started).await
+                    let routed = Routed {
+                        original: target.clone(),
+                        default_target: target,
+                    };
+                    self.proxy(parts, body, routed, &ctx, &config, started)
+                        .await
                 }
-                _ => self.internal_page(parts.uri.path(), "", &parts, body, &ctx, &config).await,
+                _ => {
+                    self.internal_page(parts.uri.path(), "", &parts, body, &ctx, &config)
+                        .await
+                }
             };
         };
 
         // A exposed port can serve several remote servers. The request says which
         // one: with the selector header, or on an any-domain port at the start of its path.
         let original = exposed_client_target(&parts, &rule);
-        let wanted = parts.headers.get(rule.target_header_name()).and_then(|v| v.to_str().ok());
+        let wanted = parts
+            .headers
+            .get(rule.target_header_name())
+            .and_then(|v| v.to_str().ok());
         let route = rule.route(wanted, &original.path);
 
         // Pairing is the one thing a device may ask for before it is allowed in.
@@ -211,7 +281,13 @@ impl Pipeline {
         }
 
         let refuse = |listed: &Target, message: String| {
-            let mut flow = self.new_flow(parts.method.as_str(), listed, parts.version, &parts.headers, &ctx);
+            let mut flow = self.new_flow(
+                parts.method.as_str(),
+                listed,
+                parts.version,
+                &parts.headers,
+                &ctx,
+            );
             flow.summary.touched_by(FlowTag::Expose, &rule.id);
             flow.requested_url = Some(original.url());
             let flow_id = self.insert(flow, &ctx);
@@ -221,28 +297,71 @@ impl Pipeline {
             Ok(Route::Internal { path }) => {
                 // Links always use the new prefix, which works for a client that came by the old one.
                 let base = format!("/{INTERNAL_HOST}");
-                return self.internal_page(&path, &base, &parts, body, &ctx, &config).await;
+                return self
+                    .internal_page(&path, &base, &parts, body, &ctx, &config)
+                    .await;
             }
-            Ok(Route::Server { remote, path, prefix }) => (remote, path, prefix),
+            Ok(Route::Server {
+                remote,
+                path,
+                prefix,
+            }) => (remote, path, prefix),
             // The client named a target this port does not have. Guessing would send the
             // request to the wrong server, so refuse and say what is accepted.
             Err(message) if rule.any_domain => return refuse(&original, message),
             Err(message) => {
                 let remote = rule.default_remote();
-                let listed = Target { scheme: remote.scheme.to_string(), host: remote.host, port: Some(remote.port), path: original.path.clone(), query: original.query.clone() };
+                let listed = Target {
+                    scheme: remote.scheme.to_string(),
+                    host: remote.host,
+                    port: Some(remote.port),
+                    path: original.path.clone(),
+                    query: original.query.clone(),
+                };
                 return refuse(&listed, message);
             }
         };
-        let default_target = Target { scheme: remote.scheme.to_string(), host: remote.host, port: Some(remote.port), path, query: original.query.clone() };
-        if rule.any_domain && loops_back(&default_target, &original, rule.local_port, config.proxy_port) {
-            let message = format!("{} is this port of Proxyboy itself, so the request would go round in a circle", default_target.authority());
+        let default_target = Target {
+            scheme: remote.scheme.to_string(),
+            host: remote.host,
+            port: Some(remote.port),
+            path,
+            query: original.query.clone(),
+        };
+        if rule.any_domain
+            && loops_back(
+                &default_target,
+                &original,
+                rule.local_port,
+                config.proxy_port,
+            )
+        {
+            let message = format!(
+                "{} is this port of Proxyboy itself, so the request would go round in a circle",
+                default_target.authority()
+            );
             return refuse(&default_target, message);
         }
 
         // A client that named the server in the path believes it is talking to this port,
         // so redirects and cookies have to be put in those terms on the way back.
-        let view = prefix.map(|prefix| ClientView { prefix, seen: default_target.clone() });
-        let mut response = self.proxy(parts, body, Routed { original, default_target }, &ctx, &config, started).await;
+        let view = prefix.map(|prefix| ClientView {
+            prefix,
+            seen: default_target.clone(),
+        });
+        let mut response = self
+            .proxy(
+                parts,
+                body,
+                Routed {
+                    original,
+                    default_target,
+                },
+                &ctx,
+                &config,
+                started,
+            )
+            .await;
         if let Some(view) = view {
             view.apply(response.headers_mut());
         }
@@ -274,23 +393,41 @@ impl Pipeline {
             let mut response = Response::new(full_body(format!(
                 "<!doctype html><meta name=viewport content=\"width=device-width\"><title>Proxyboy</title><body style=\"font:16px -apple-system,sans-serif;margin:40px\">{page}"
             )));
-            response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
+            response.headers_mut().insert(
+                CONTENT_TYPE,
+                HeaderValue::from_static("text/html; charset=utf-8"),
+            );
             response
         } else {
             let mut response = Response::new(full_body(reply.to_string()));
-            response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+            response
+                .headers_mut()
+                .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
             response
         };
         *response.status_mut() = status;
         // The address holds the token: keep it out of caches.
-        response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        response
+            .headers_mut()
+            .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
         response
     }
 
     /// Records the request, runs scripts, applies mocks and redirects, forwards it
     /// and records the response.
-    async fn proxy(&self, parts: Parts, body: ProxyBody, routed: Routed, ctx: &RequestContext, config: &Config, started: Instant) -> Response<ProxyBody> {
-        let Routed { original, default_target } = routed;
+    async fn proxy(
+        &self,
+        parts: Parts,
+        body: ProxyBody,
+        routed: Routed,
+        ctx: &RequestContext,
+        config: &Config,
+        started: Instant,
+    ) -> Response<ProxyBody> {
+        let Routed {
+            original,
+            default_target,
+        } = routed;
         let client_url = original.url();
         let default_url = default_target.url();
         let candidates: [&str; 2] = [&client_url, &default_url];
@@ -308,14 +445,23 @@ impl Pipeline {
         if let Some(rule) = script_rule.as_ref().filter(|rule| rule.run_on_request) {
             match collect_limited(body, script::BODY_LIMIT).await {
                 Collected::Whole(raw) => {
-                    let edited = self.script_request(rule, &mut parts, &default_target, &default_url, raw, ctx).await;
+                    let edited = self
+                        .script_request(rule, &mut parts, &default_target, &default_url, raw, ctx)
+                        .await;
                     body = full_body(edited.body);
                     scripted_target = edited.target;
                     request_for_script = Some(edited.value);
                 }
                 Collected::TooLarge(rest) => {
                     body = rest;
-                    self.console.push(&rule.id, &rule.name, Phase::Request, &default_url, "warn", "The request body is larger than 20 MB, so onRequest was skipped".into());
+                    self.console.push(
+                        &rule.id,
+                        &rule.name,
+                        Phase::Request,
+                        &default_url,
+                        "warn",
+                        "The request body is larger than 20 MB, so onRequest was skipped".into(),
+                    );
                 }
                 Collected::Failed(err) => {
                     body = empty_body();
@@ -326,7 +472,13 @@ impl Pipeline {
 
         // The flow is listed under the URL of the real server. For a request on an exposed
         // port that is the remote URL; the local one the client used is kept alongside.
-        let mut flow = self.new_flow(parts.method.as_str(), &default_target, parts.version, &parts.headers, ctx);
+        let mut flow = self.new_flow(
+            parts.method.as_str(),
+            &default_target,
+            parts.version,
+            &parts.headers,
+            ctx,
+        );
         if let Some(rule) = &ctx.exposed {
             flow.summary.touched_by(FlowTag::Expose, &rule.id);
             flow.requested_url = Some(client_url.clone());
@@ -343,7 +495,11 @@ impl Pipeline {
         if let Some((rule, matched)) = rules.find_mock(parts.method.as_str(), &candidates) {
             // A folder rule maps the path of the URL it was written for: the client's, or
             // the server's when that one matched (they differ on an any-domain port).
-            let request_path = if matched == 0 { &original.path } else { &default_target.path };
+            let request_path = if matched == 0 {
+                &original.path
+            } else {
+                &default_target.path
+            };
             flow.summary.touched_by(FlowTag::Mock, &rule.id);
             let flow_id = self.insert(flow, ctx);
             let request_body = collect_capped(body, config.body_cap).await;
@@ -357,7 +513,10 @@ impl Pipeline {
         // ---- Redirect: pick a different destination.
         let mut target = scripted_target.unwrap_or(default_target);
         // On an any-domain port the client's Host is this Mac, which no server wants to see.
-        let mut preserve_host = ctx.exposed.as_ref().is_some_and(|rule| rule.preserve_host && !rule.any_domain);
+        let mut preserve_host = ctx
+            .exposed
+            .as_ref()
+            .is_some_and(|rule| rule.preserve_host && !rule.any_domain);
         if let Some(rule) = rules.find_redirect(parts.method.as_str(), &candidates) {
             target = redirect::apply(rule, &target);
             preserve_host = rule.preserve_host;
@@ -385,44 +544,98 @@ impl Pipeline {
         };
 
         // ---- Get a response: from the server, or an empty one for a script that answers without the server.
-        let without_server = script_rule.as_ref().is_some_and(|rule| rule.answer_without_server);
-        let (response_parts, mut response_body): (hyper::http::response::Parts, ProxyBody) = if without_server {
-            // Nothing is sent anywhere, but the request body is still read so it shows in the flow.
-            let _ = body.collect().await;
-            (Response::new(()).into_parts().0, empty_body())
-        } else {
-            let host_header = if preserve_host { original_host(&parts, &original) } else { target.authority() };
-            // The selector header is addressed to the proxy, not to the server behind it.
-            let selectors = ctx.exposed.as_ref().map(|rule| vec![rule.target_header_name()]).unwrap_or_default();
-            let upstream_request = match build_upstream_request(&parts, &upstream_url, &host_header, &selectors, body) {
-                Ok(request) => request,
-                Err(message) => return self.fail(flow_id, started, StatusCode::BAD_GATEWAY, message),
+        let without_server = script_rule
+            .as_ref()
+            .is_some_and(|rule| rule.answer_without_server);
+        let (response_parts, mut response_body): (hyper::http::response::Parts, ProxyBody) =
+            if without_server {
+                // Nothing is sent anywhere, but the request body is still read so it shows in the flow.
+                let _ = body.collect().await;
+                (Response::new(()).into_parts().0, empty_body())
+            } else {
+                let host_header = if preserve_host {
+                    original_host(&parts, &original)
+                } else {
+                    target.authority()
+                };
+                // The selector header is addressed to the proxy, not to the server behind it.
+                let selectors = ctx
+                    .exposed
+                    .as_ref()
+                    .map(|rule| vec![rule.target_header_name()])
+                    .unwrap_or_default();
+                let upstream_request = match build_upstream_request(
+                    &parts,
+                    &upstream_url,
+                    &host_header,
+                    &selectors,
+                    body,
+                ) {
+                    Ok(request) => request,
+                    Err(message) => {
+                        return self.fail(flow_id, started, StatusCode::BAD_GATEWAY, message)
+                    }
+                };
+                let client = self.client.read().unwrap().clone();
+                let response = match client.request(upstream_request).await {
+                    Ok(response) => response,
+                    Err(err) => {
+                        let message = describe_upstream_error(&target, &error_chain(&err));
+                        return self.fail(flow_id, started, StatusCode::BAD_GATEWAY, message);
+                    }
+                };
+                let (mut response_parts, response_body) = response.into_parts();
+                strip_hop_by_hop(&mut response_parts.headers);
+                (
+                    response_parts,
+                    response_body
+                        .map_err(|e| std::io::Error::other(e.to_string()))
+                        .boxed(),
+                )
             };
-            let client = self.client.read().unwrap().clone();
-            let response = match client.request(upstream_request).await {
-                Ok(response) => response,
-                Err(err) => {
-                    let message = describe_upstream_error(&target, &error_chain(&err));
-                    return self.fail(flow_id, started, StatusCode::BAD_GATEWAY, message);
-                }
-            };
-            let (mut response_parts, response_body) = response.into_parts();
-            strip_hop_by_hop(&mut response_parts.headers);
-            (response_parts, response_body.map_err(|e| std::io::Error::other(e.to_string())).boxed())
-        };
 
         // ---- Script, response side: needs the whole body in hand, so it is not streamed.
-        if let Some(rule) = script_rule.as_ref().filter(|rule| rule.run_on_response || rule.answer_without_server) {
+        if let Some(rule) = script_rule
+            .as_ref()
+            .filter(|rule| rule.run_on_response || rule.answer_without_server)
+        {
             match collect_limited(response_body, script::BODY_LIMIT).await {
                 Collected::Whole(raw) => {
-                    let request = request_for_script.unwrap_or_else(|| request_value(&parts, &target, Value::Null));
-                    return self.finish_scripted(rule, flow_id, started, &default_url, request, response_parts, raw, config.body_cap, ctx).await;
+                    let request = request_for_script
+                        .unwrap_or_else(|| request_value(&parts, &target, Value::Null));
+                    return self
+                        .finish_scripted(
+                            rule,
+                            flow_id,
+                            started,
+                            &default_url,
+                            request,
+                            response_parts,
+                            raw,
+                            config.body_cap,
+                            ctx,
+                        )
+                        .await;
                 }
                 Collected::TooLarge(rest) => {
                     response_body = rest;
-                    self.console.push(&rule.id, &rule.name, Phase::Response, &default_url, "warn", "The response body is larger than 20 MB, so onResponse was skipped".into());
+                    self.console.push(
+                        &rule.id,
+                        &rule.name,
+                        Phase::Response,
+                        &default_url,
+                        "warn",
+                        "The response body is larger than 20 MB, so onResponse was skipped".into(),
+                    );
                 }
-                Collected::Failed(err) => return self.fail(flow_id, started, StatusCode::BAD_GATEWAY, format!("The response body broke off: {err}")),
+                Collected::Failed(err) => {
+                    return self.fail(
+                        flow_id,
+                        started,
+                        StatusCode::BAD_GATEWAY,
+                        format!("The response body broke off: {err}"),
+                    )
+                }
             }
         }
 
@@ -449,10 +662,13 @@ impl Pipeline {
                 match end {
                     BodyEnd::Error(message) => {
                         flow.summary.state = FlowState::Failed;
-                        flow.summary.error = Some(format!("The response body broke off: {message}"));
+                        flow.summary.error =
+                            Some(format!("The response body broke off: {message}"));
                     }
                     // A client that hangs up early (cancelled image load) is not a server failure.
-                    BodyEnd::Complete | BodyEnd::Dropped => flow.summary.state = FlowState::Completed,
+                    BodyEnd::Complete | BodyEnd::Dropped => {
+                        flow.summary.state = FlowState::Completed
+                    }
                 }
             });
         });
@@ -461,18 +677,30 @@ impl Pipeline {
 
     /// Calls one script function off the async runtime and files its console output.
     /// Returns `None` when the script failed; the failure is in the console.
-    async fn run_script(&self, rule: &Arc<ScriptRule>, phase: Phase, url: &str, request: Value, response: Option<Value>, ctx: &RequestContext) -> Option<script::Outcome> {
+    async fn run_script(
+        &self,
+        rule: &Arc<ScriptRule>,
+        phase: Phase,
+        url: &str,
+        request: Value,
+        response: Option<Value>,
+        ctx: &RequestContext,
+    ) -> Option<script::Outcome> {
         let shared_state = self.shared_state.lock().unwrap().clone();
         let context = json!({ "clientAddress": ctx.client_addr.to_string(), "scriptName": rule.name, "sharedState": shared_state });
         let input = script::input(phase, context, url, request, response);
         let code = Arc::clone(rule);
-        let output = tokio::task::spawn_blocking(move || script::run(&code.code, phase, &input, script::TIMEOUT)).await;
+        let output = tokio::task::spawn_blocking(move || {
+            script::run(&code.code, phase, &input, script::TIMEOUT)
+        })
+        .await;
         let (result, logs) = match output {
             Ok(output) => (output.result, output.logs),
             Err(err) => (Err(format!("The script engine crashed: {err}")), Vec::new()),
         };
         for (level, message) in logs {
-            self.console.push(&rule.id, &rule.name, phase, url, &level, message);
+            self.console
+                .push(&rule.id, &rule.name, phase, url, &level, message);
         }
         match result {
             Ok(outcome) => {
@@ -482,7 +710,8 @@ impl Pipeline {
                 Some(outcome)
             }
             Err(message) => {
-                self.console.push(&rule.id, &rule.name, phase, url, "error", message);
+                self.console
+                    .push(&rule.id, &rule.name, phase, url, "error", message);
                 None
             }
         }
@@ -490,14 +719,35 @@ impl Pipeline {
 
     /// Runs `onRequest` and applies what it returned to `parts`. When the script fails
     /// or returns something unusable, the request goes on unchanged.
-    async fn script_request(&self, rule: &Arc<ScriptRule>, parts: &mut Parts, target: &Target, url: &str, raw: Bytes, ctx: &RequestContext) -> ScriptedRequest {
+    async fn script_request(
+        &self,
+        rule: &Arc<ScriptRule>,
+        parts: &mut Parts,
+        target: &Target,
+        url: &str,
+        raw: Bytes,
+        ctx: &RequestContext,
+    ) -> ScriptedRequest {
         let encoding = header_text(&parts.headers, CONTENT_ENCODING);
         let decoded = decode_content(&raw, &encoding);
-        let (body_value, kind) = script::body_to_value(&decoded, parts.headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok()));
+        let (body_value, kind) = script::body_to_value(
+            &decoded,
+            parts
+                .headers
+                .get(CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
+        );
         let request = request_value(parts, target, body_value);
 
-        let Some(outcome) = self.run_script(rule, Phase::Request, url, request.clone(), None, ctx).await else {
-            return ScriptedRequest { body: raw, target: None, value: request };
+        let Some(outcome) = self
+            .run_script(rule, Phase::Request, url, request.clone(), None, ctx)
+            .await
+        else {
+            return ScriptedRequest {
+                body: raw,
+                target: None,
+                value: request,
+            };
         };
         match apply_request(&outcome, parts, target, kind) {
             Ok((new_target, new_body)) => ScriptedRequest {
@@ -506,8 +756,19 @@ impl Pipeline {
                 value: outcome.value,
             },
             Err(message) => {
-                self.console.push(&rule.id, &rule.name, Phase::Request, url, "error", format!("onRequest returned a request that cannot be sent: {message}"));
-                ScriptedRequest { body: raw, target: None, value: request }
+                self.console.push(
+                    &rule.id,
+                    &rule.name,
+                    Phase::Request,
+                    url,
+                    "error",
+                    format!("onRequest returned a request that cannot be sent: {message}"),
+                );
+                ScriptedRequest {
+                    body: raw,
+                    target: None,
+                    value: request,
+                }
             }
         }
     }
@@ -527,11 +788,20 @@ impl Pipeline {
         ctx: &RequestContext,
     ) -> Response<ProxyBody> {
         let decoded = decode_content(&raw, &header_text(&parts.headers, CONTENT_ENCODING));
-        let (body_value, kind) = script::body_to_value(&decoded, parts.headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok()));
+        let (body_value, kind) = script::body_to_value(
+            &decoded,
+            parts
+                .headers
+                .get(CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok()),
+        );
         let response = json!({ "statusCode": parts.status.as_u16(), "headers": script::headers_to_value(&parts.headers), "body": body_value });
 
         let mut body = raw;
-        if let Some(outcome) = self.run_script(rule, Phase::Response, url, request, Some(response), ctx).await {
+        if let Some(outcome) = self
+            .run_script(rule, Phase::Response, url, request, Some(response), ctx)
+            .await
+        {
             match apply_response(&outcome, kind).await {
                 Ok((status, headers, new_body)) => {
                     parts.status = status;
@@ -543,7 +813,14 @@ impl Pipeline {
                     }
                 }
                 Err(message) => {
-                    self.console.push(&rule.id, &rule.name, Phase::Response, url, "error", format!("onResponse returned a response that cannot be sent: {message}"));
+                    self.console.push(
+                        &rule.id,
+                        &rule.name,
+                        Phase::Response,
+                        url,
+                        "error",
+                        format!("onResponse returned a response that cannot be sent: {message}"),
+                    );
                 }
             }
         }
@@ -556,7 +833,11 @@ impl Pipeline {
             let headers = headers_of(&parts.headers);
             let content_type = content_type(&parts.headers);
             let size = body.len() as u64;
-            let captured = CapturedBody { data: body.slice(..body.len().min(body_cap)), size, truncated: body.len() > body_cap };
+            let captured = CapturedBody {
+                data: body.slice(..body.len().min(body_cap)),
+                size,
+                truncated: body.len() > body_cap,
+            };
             self.store.update(id, move |flow| {
                 flow.summary.status = Some(status.as_u16());
                 flow.summary.state = FlowState::Completed;
@@ -571,8 +852,19 @@ impl Pipeline {
         Response::from_parts(parts, full_body(body))
     }
 
-    fn new_flow(&self, method: &str, target: &Target, version: Version, headers: &HeaderMap, ctx: &RequestContext) -> Flow {
-        let request_size = headers.get(CONTENT_LENGTH).and_then(|v| v.to_str().ok()).and_then(|v| v.parse().ok()).unwrap_or(0);
+    fn new_flow(
+        &self,
+        method: &str,
+        target: &Target,
+        version: Version,
+        headers: &HeaderMap,
+        ctx: &RequestContext,
+    ) -> Flow {
+        let request_size = headers
+            .get(CONTENT_LENGTH)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(0);
         Flow {
             summary: FlowSummary {
                 id: 0,
@@ -585,14 +877,21 @@ impl Pipeline {
                 client_addr: ctx.client_addr.to_string(),
                 status: None,
                 state: FlowState::Pending,
-                started_at: SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0),
+                started_at: SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .map(|d| d.as_millis() as u64)
+                    .unwrap_or(0),
                 duration_ms: None,
                 request_size,
                 response_size: None,
                 request_content_type: content_type(headers),
                 response_content_type: None,
                 http_version: version_name(version).to_string(),
-                source: if ctx.exposed.is_some() { FlowSource::Exposed } else { FlowSource::Proxy },
+                source: if ctx.exposed.is_some() {
+                    FlowSource::Exposed
+                } else {
+                    FlowSource::Proxy
+                },
                 tags: Vec::new(),
                 rule_ids: Vec::new(),
                 is_websocket: false,
@@ -618,20 +917,31 @@ impl Pipeline {
         Some(id)
     }
 
-    fn finish_local(&self, flow_id: Option<u64>, request_body: CapturedBody, local: mock::LocalResponse, started: Instant) -> Response<ProxyBody> {
+    fn finish_local(
+        &self,
+        flow_id: Option<u64>,
+        request_body: CapturedBody,
+        local: mock::LocalResponse,
+        started: Instant,
+    ) -> Response<ProxyBody> {
         let status = StatusCode::from_u16(local.status).unwrap_or(StatusCode::OK);
         let mut response = Response::new(full_body(Bytes::from(local.body.clone())));
         *response.status_mut() = status;
         for (name, value) in &local.headers {
             // A typo in a hand-edited file drops that header instead of failing the mock.
-            if let (Ok(name), Ok(value)) = (HeaderName::try_from(name.as_str()), HeaderValue::try_from(value.as_str())) {
+            if let (Ok(name), Ok(value)) = (
+                HeaderName::try_from(name.as_str()),
+                HeaderValue::try_from(value.as_str()),
+            ) {
                 response.headers_mut().append(name, value);
             }
         }
         if let Some(id) = flow_id {
             let headers = headers_of(response.headers());
             let content_type = content_type(response.headers());
-            let reason = local.reason.or_else(|| status.canonical_reason().map(str::to_string));
+            let reason = local
+                .reason
+                .or_else(|| status.canonical_reason().map(str::to_string));
             let size = local.body.len() as u64;
             self.store.update(id, move |flow| {
                 flow.summary.request_size = request_body.size;
@@ -643,14 +953,24 @@ impl Pipeline {
                 flow.summary.response_content_type = content_type;
                 flow.status_text = reason;
                 flow.response_headers = headers;
-                flow.response_body = Some(CapturedBody { data: local.body.into(), size, truncated: false });
+                flow.response_body = Some(CapturedBody {
+                    data: local.body.into(),
+                    size,
+                    truncated: false,
+                });
             });
         }
         response
     }
 
     /// Marks the flow failed and tells the client why, in plain text.
-    fn fail(&self, flow_id: Option<u64>, started: Instant, status: StatusCode, message: String) -> Response<ProxyBody> {
+    fn fail(
+        &self,
+        flow_id: Option<u64>,
+        started: Instant,
+        status: StatusCode,
+        message: String,
+    ) -> Response<ProxyBody> {
         if let Some(id) = flow_id {
             let error = message.clone();
             self.store.update(id, move |flow| {
@@ -667,14 +987,28 @@ impl Pipeline {
     ///
     /// `path` is the page asked for and `base` what the pages sit under: nothing through
     /// the proxy, `/proxyboy.gate` on a exposed port.
-    async fn internal_page(&self, path: &str, base: &str, parts: &Parts, body: ProxyBody, ctx: &RequestContext, config: &Config) -> Response<ProxyBody> {
+    async fn internal_page(
+        &self,
+        path: &str,
+        base: &str,
+        parts: &Parts,
+        body: ProxyBody,
+        ctx: &RequestContext,
+        config: &Config,
+    ) -> Response<ProxyBody> {
         match path {
             TRACE_PATH => with_cors(self.receive_trace_line(parts, body, ctx, config).await),
             p if p == "/ssl" || p == "/cert" || p.strip_prefix('/') == Some(CERT_DOWNLOAD_NAME) => {
                 let mut response = Response::new(full_body(self.ca_pem.clone()));
-                response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("application/x-x509-ca-cert"));
+                response.headers_mut().insert(
+                    CONTENT_TYPE,
+                    HeaderValue::from_static("application/x-x509-ca-cert"),
+                );
                 let disposition = format!("attachment; filename=\"{CERT_DOWNLOAD_NAME}\"");
-                response.headers_mut().insert("content-disposition", HeaderValue::from_str(&disposition).expect("a plain file name"));
+                response.headers_mut().insert(
+                    "content-disposition",
+                    HeaderValue::from_str(&disposition).expect("a plain file name"),
+                );
                 response
             }
             _ => {
@@ -683,7 +1017,10 @@ impl Pipeline {
                      <body style=\"font:16px -apple-system,sans-serif;margin:40px\"><h2>Proxyboy is running</h2>\
                      <p><a href=\"{base}/ssl\">Download the root certificate</a> to inspect HTTPS traffic from this device.</p>"
                 )));
-                response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("text/html; charset=utf-8"));
+                response.headers_mut().insert(
+                    CONTENT_TYPE,
+                    HeaderValue::from_static("text/html; charset=utf-8"),
+                );
                 response
             }
         }
@@ -693,17 +1030,33 @@ impl Pipeline {
 impl Pipeline {
     /// Takes one trace line from an app. Web pages may send them too, so the browser's
     /// permission question (the preflight) is answered here as well.
-    async fn receive_trace_line(&self, parts: &Parts, body: ProxyBody, ctx: &RequestContext, config: &Config) -> Response<ProxyBody> {
+    async fn receive_trace_line(
+        &self,
+        parts: &Parts,
+        body: ProxyBody,
+        ctx: &RequestContext,
+        config: &Config,
+    ) -> Response<ProxyBody> {
         if parts.method == Method::OPTIONS {
             let mut response = Response::new(empty_body());
             *response.status_mut() = StatusCode::NO_CONTENT;
             let headers = response.headers_mut();
-            headers.insert(ACCESS_CONTROL_ALLOW_METHODS, HeaderValue::from_static("GET, POST, OPTIONS"));
+            headers.insert(
+                ACCESS_CONTROL_ALLOW_METHODS,
+                HeaderValue::from_static("GET, POST, OPTIONS"),
+            );
             // Whatever headers the page wants to send are fine: none of them is acted on.
-            let wanted = parts.headers.get(ACCESS_CONTROL_REQUEST_HEADERS).cloned().unwrap_or(HeaderValue::from_static("*"));
+            let wanted = parts
+                .headers
+                .get(ACCESS_CONTROL_REQUEST_HEADERS)
+                .cloned()
+                .unwrap_or(HeaderValue::from_static("*"));
             headers.insert(ACCESS_CONTROL_ALLOW_HEADERS, wanted);
             // Asked for by browsers when a public page talks to an address on this machine.
-            headers.insert("access-control-allow-private-network", HeaderValue::from_static("true"));
+            headers.insert(
+                "access-control-allow-private-network",
+                HeaderValue::from_static("true"),
+            );
             headers.insert(ACCESS_CONTROL_MAX_AGE, HeaderValue::from_static("600"));
             return response;
         }
@@ -712,30 +1065,56 @@ impl Pipeline {
         }
         let raw = match collect_limited(body, MAX_TRACE_BODY).await {
             Collected::Whole(raw) => raw,
-            Collected::TooLarge(_) => return text_response(StatusCode::PAYLOAD_TOO_LARGE, format!("Proxyboy: a trace line can be at most {} KB\n", MAX_TRACE_BODY / 1024)),
-            Collected::Failed(err) => return text_response(StatusCode::BAD_REQUEST, format!("Proxyboy: the trace line broke off: {err}\n")),
+            Collected::TooLarge(_) => {
+                return text_response(
+                    StatusCode::PAYLOAD_TOO_LARGE,
+                    format!(
+                        "Proxyboy: a trace line can be at most {} KB\n",
+                        MAX_TRACE_BODY / 1024
+                    ),
+                )
+            }
+            Collected::Failed(err) => {
+                return text_response(
+                    StatusCode::BAD_REQUEST,
+                    format!("Proxyboy: the trace line broke off: {err}\n"),
+                )
+            }
         };
         let line = match trace::parse(parts.uri.query(), &raw) {
             Ok(line) => line,
-            Err(message) => return text_response(StatusCode::BAD_REQUEST, format!("Proxyboy: the trace line is empty. {message}\n")),
+            Err(message) => {
+                return text_response(
+                    StatusCode::BAD_REQUEST,
+                    format!("Proxyboy: the trace line is empty. {message}\n"),
+                )
+            }
         };
         // Like requests, trace lines are only kept while capture is running.
         let reply = if self.store.capturing() {
-            let id = self.store.insert_trace_line(line, self.clients.name_for(ctx.client_addr), ctx.client_addr.to_string());
+            let id = self.store.insert_trace_line(
+                line,
+                self.clients.name_for(ctx.client_addr),
+                ctx.client_addr.to_string(),
+            );
             self.clients.resolve_later(ctx.client_addr, id, &self.store);
             json!({ "stored": true, "id": id })
         } else {
             json!({ "stored": false, "reason": "capture is paused" })
         };
         let mut response = Response::new(full_body(reply.to_string()));
-        response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        response
+            .headers_mut()
+            .insert(CONTENT_TYPE, HeaderValue::from_static("application/json"));
         response
     }
 }
 
 /// Lets a web page on any site read the reply, so its `fetch` to `/trace` succeeds.
 fn with_cors(mut response: Response<ProxyBody>) -> Response<ProxyBody> {
-    response.headers_mut().insert(ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
+    response
+        .headers_mut()
+        .insert(ACCESS_CONTROL_ALLOW_ORIGIN, HeaderValue::from_static("*"));
     response
 }
 
@@ -749,7 +1128,11 @@ struct ScriptedRequest {
 }
 
 fn header_text(headers: &HeaderMap, name: HeaderName) -> String {
-    headers.get(name).and_then(|v| v.to_str().ok()).unwrap_or("").to_ascii_lowercase()
+    headers
+        .get(name)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_ascii_lowercase()
 }
 
 /// The request object handed to scripts.
@@ -768,12 +1151,18 @@ fn request_value(parts: &Parts, target: &Target, body: Value) -> Value {
 
 /// Applies the object `onRequest` returned. On success `parts` carries the new method
 /// and headers; the new destination and, if the body was edited, its new bytes are returned.
-fn apply_request(outcome: &script::Outcome, parts: &mut Parts, target: &Target, kind: BodyKind) -> Result<(Target, Option<Vec<u8>>), String> {
+fn apply_request(
+    outcome: &script::Outcome,
+    parts: &mut Parts,
+    target: &Target,
+    kind: BodyKind,
+) -> Result<(Target, Option<Vec<u8>>), String> {
     let value = &outcome.value;
     let text = |key: &str| value[key].as_str().map(str::trim).filter(|v| !v.is_empty());
 
     let method = match text("method") {
-        Some(method) => Method::from_bytes(method.to_ascii_uppercase().as_bytes()).map_err(|_| format!("\"{method}\" is not a valid method"))?,
+        Some(method) => Method::from_bytes(method.to_ascii_uppercase().as_bytes())
+            .map_err(|_| format!("\"{method}\" is not a valid method"))?,
         None => parts.method.clone(),
     };
     let mut headers = script::value_to_headers(&value["headers"])?;
@@ -783,10 +1172,19 @@ fn apply_request(outcome: &script::Outcome, parts: &mut Parts, target: &Target, 
         Some(other) => return Err(format!("scheme must be http or https, not \"{other}\"")),
         None => target.scheme.clone(),
     };
-    let host = text("host").map(str::to_string).unwrap_or_else(|| target.host.clone());
+    let host = text("host")
+        .map(str::to_string)
+        .unwrap_or_else(|| target.host.clone());
     let port = match &value["port"] {
-        Value::Null => (scheme == target.scheme && host == target.host).then_some(target.port).flatten(),
-        port => Some(port.as_u64().and_then(|p| u16::try_from(p).ok()).filter(|p| *p != 0).ok_or("port must be a number between 1 and 65535")?),
+        Value::Null => (scheme == target.scheme && host == target.host)
+            .then_some(target.port)
+            .flatten(),
+        port => Some(
+            port.as_u64()
+                .and_then(|p| u16::try_from(p).ok())
+                .filter(|p| *p != 0)
+                .ok_or("port must be a number between 1 and 65535")?,
+        ),
     };
     let path = match text("path") {
         Some(path) if path.starts_with('/') => path.to_string(),
@@ -794,9 +1192,15 @@ fn apply_request(outcome: &script::Outcome, parts: &mut Parts, target: &Target, 
         None => target.path.clone(),
     };
     // Untouched queries keep their exact original spelling instead of being re-encoded.
-    let query = if value["queries"] == script::query_to_value(target.query.as_deref()) { target.query.clone() } else { script::value_to_query(&value["queries"]) };
+    let query = if value["queries"] == script::query_to_value(target.query.as_deref()) {
+        target.query.clone()
+    } else {
+        script::value_to_query(&value["queries"])
+    };
 
-    let body = outcome.body_changed.then(|| script::value_to_body(&value["body"], kind));
+    let body = outcome
+        .body_changed
+        .then(|| script::value_to_body(&value["body"], kind));
     if body.is_some() {
         headers.remove(CONTENT_ENCODING);
     }
@@ -805,20 +1209,46 @@ fn apply_request(outcome: &script::Outcome, parts: &mut Parts, target: &Target, 
 
     parts.method = method;
     parts.headers = headers;
-    Ok((Target { scheme, host, port, path, query }, body))
+    Ok((
+        Target {
+            scheme,
+            host,
+            port,
+            path,
+            query,
+        },
+        body,
+    ))
 }
 
 /// Reads the object `onResponse` returned: status, headers and, if it was replaced, the body.
-async fn apply_response(outcome: &script::Outcome, kind: BodyKind) -> Result<(StatusCode, HeaderMap, Option<Vec<u8>>), String> {
+async fn apply_response(
+    outcome: &script::Outcome,
+    kind: BodyKind,
+) -> Result<(StatusCode, HeaderMap, Option<Vec<u8>>), String> {
     let value = &outcome.value;
-    let status = value["statusCode"].as_u64().and_then(|code| u16::try_from(code).ok()).and_then(|code| StatusCode::from_u16(code).ok()).ok_or("statusCode must be a number between 100 and 999")?;
+    let status = value["statusCode"]
+        .as_u64()
+        .and_then(|code| u16::try_from(code).ok())
+        .and_then(|code| StatusCode::from_u16(code).ok())
+        .ok_or("statusCode must be a number between 100 and 999")?;
     let headers = script::value_to_headers(&value["headers"])?;
-    let body = match value["bodyFilePath"].as_str().map(str::trim).filter(|path| !path.is_empty()) {
+    let body = match value["bodyFilePath"]
+        .as_str()
+        .map(str::trim)
+        .filter(|path| !path.is_empty())
+    {
         Some(path) => {
             let path = script::expand_home(path);
-            Some(tokio::fs::read(&path).await.map_err(|err| format!("cannot read bodyFilePath {}: {err}", path.display()))?)
+            Some(
+                tokio::fs::read(&path)
+                    .await
+                    .map_err(|err| format!("cannot read bodyFilePath {}: {err}", path.display()))?,
+            )
         }
-        None => outcome.body_changed.then(|| script::value_to_body(&value["body"], kind)),
+        None => outcome
+            .body_changed
+            .then(|| script::value_to_body(&value["body"], kind)),
     };
     Ok((status, headers, body))
 }
@@ -826,7 +1256,10 @@ async fn apply_response(outcome: &script::Outcome, kind: BodyKind) -> Result<(St
 fn text_response(status: StatusCode, message: String) -> Response<ProxyBody> {
     let mut response = Response::new(full_body(message));
     *response.status_mut() = status;
-    response.headers_mut().insert(CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+    response.headers_mut().insert(
+        CONTENT_TYPE,
+        HeaderValue::from_static("text/plain; charset=utf-8"),
+    );
     response
 }
 
@@ -840,7 +1273,10 @@ fn forward_target(parts: &Parts) -> Option<Target> {
     };
     Some(Target {
         scheme: scheme.to_string(),
-        host: host.trim_start_matches('[').trim_end_matches(']').to_string(),
+        host: host
+            .trim_start_matches('[')
+            .trim_end_matches(']')
+            .to_string(),
         port: parts.uri.port_u16(),
         path: parts.uri.path().to_string(),
         query: parts.uri.query().map(str::to_string),
@@ -870,11 +1306,16 @@ fn split_host_port(authority: &str) -> (String, Option<u16>) {
     // Bracketed IPv6 literals contain colons of their own.
     if let Some(rest) = authority.strip_prefix('[') {
         if let Some((host, tail)) = rest.split_once(']') {
-            return (host.to_string(), tail.strip_prefix(':').and_then(|p| p.parse().ok()));
+            return (
+                host.to_string(),
+                tail.strip_prefix(':').and_then(|p| p.parse().ok()),
+            );
         }
     }
     match authority.rsplit_once(':') {
-        Some((host, port)) if port.chars().all(|c| c.is_ascii_digit()) => (host.to_string(), port.parse().ok()),
+        Some((host, port)) if port.chars().all(|c| c.is_ascii_digit()) => {
+            (host.to_string(), port.parse().ok())
+        }
         _ => (authority.to_string(), None),
     }
 }
@@ -885,7 +1326,11 @@ fn is_internal(target: &Target, proxy_port: u16) -> bool {
         return true;
     }
     let port = target.port.unwrap_or_else(|| target.default_port());
-    let loopback = target.host.eq_ignore_ascii_case("localhost") || target.host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback());
+    let loopback = target.host.eq_ignore_ascii_case("localhost")
+        || target
+            .host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback());
     proxy_port != 0 && port == proxy_port && loopback
 }
 
@@ -896,7 +1341,11 @@ fn loops_back(target: &Target, original: &Target, local_port: u16, proxy_port: u
     if port != local_port && port != proxy_port {
         return false;
     }
-    let this_mac = target.host == "localhost" || target.host.parse::<IpAddr>().is_ok_and(|ip| ip.is_loopback() || ip.is_unspecified());
+    let this_mac = target.host == "localhost"
+        || target
+            .host
+            .parse::<IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback() || ip.is_unspecified());
     this_mac || target.host.eq_ignore_ascii_case(&original.host)
 }
 
@@ -912,7 +1361,10 @@ struct ClientView {
 
 impl ClientView {
     fn apply(&self, headers: &mut HeaderMap) {
-        let location = headers.get(LOCATION).and_then(|v| v.to_str().ok()).and_then(|v| self.location(v));
+        let location = headers
+            .get(LOCATION)
+            .and_then(|v| v.to_str().ok())
+            .and_then(|v| self.location(v));
         if let Some(value) = location.and_then(|v| HeaderValue::try_from(v).ok()) {
             headers.insert(LOCATION, value);
         }
@@ -920,7 +1372,13 @@ impl ClientView {
             let cookies: Vec<HeaderValue> = headers
                 .get_all(SET_COOKIE)
                 .iter()
-                .map(|value| value.to_str().ok().and_then(|text| HeaderValue::try_from(self.cookie(text)).ok()).unwrap_or_else(|| value.clone()))
+                .map(|value| {
+                    value
+                        .to_str()
+                        .ok()
+                        .and_then(|text| HeaderValue::try_from(self.cookie(text)).ok())
+                        .unwrap_or_else(|| value.clone())
+                })
                 .collect();
             headers.remove(SET_COOKIE);
             for cookie in cookies {
@@ -939,9 +1397,15 @@ impl ClientView {
             (self.seen.scheme.as_str(), rest)
         } else if value.starts_with('/') {
             return Some(format!("{}{value}", self.prefix));
-        } else if value.get(..8).is_some_and(|head| head.eq_ignore_ascii_case("https://")) {
+        } else if value
+            .get(..8)
+            .is_some_and(|head| head.eq_ignore_ascii_case("https://"))
+        {
             ("https", &value[8..])
-        } else if value.get(..7).is_some_and(|head| head.eq_ignore_ascii_case("http://")) {
+        } else if value
+            .get(..7)
+            .is_some_and(|head| head.eq_ignore_ascii_case("http://"))
+        {
             ("http", &value[7..])
         } else {
             return None;
@@ -949,11 +1413,22 @@ impl ClientView {
         let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
         let spec = parse_host_spec(&rest[..end])?;
         let default_port = if scheme == "https" { 443 } else { 80 };
-        let same_server = scheme == self.seen.scheme && spec.host == self.seen.host && spec.port.unwrap_or(default_port) == self.seen.port.unwrap_or_else(|| self.seen.default_port());
+        let same_server = scheme == self.seen.scheme
+            && spec.host == self.seen.host
+            && spec.port.unwrap_or(default_port)
+                == self.seen.port.unwrap_or_else(|| self.seen.default_port());
         // The same server keeps the client's own spelling, so its cookie paths still match.
-        let prefix = if same_server { self.prefix.clone() } else { path_target::prefix_for(scheme, &spec.host, spec.port) };
+        let prefix = if same_server {
+            self.prefix.clone()
+        } else {
+            path_target::prefix_for(scheme, &spec.host, spec.port)
+        };
         let tail = &rest[end..];
-        Some(if tail.starts_with('/') { format!("{prefix}{tail}") } else { format!("{prefix}/{tail}") })
+        Some(if tail.starts_with('/') {
+            format!("{prefix}{tail}")
+        } else {
+            format!("{prefix}/{tail}")
+        })
     }
 
     /// Makes a cookie one the client will keep and send back to the port: no `Domain`
@@ -964,12 +1439,17 @@ impl ClientView {
         let mut kept = vec![pieces.next().unwrap_or("").trim().to_string()];
         for attribute in pieces {
             let attribute = attribute.trim();
-            let (name, setting) = attribute.split_once('=').map(|(name, setting)| (name.trim(), setting.trim())).unwrap_or((attribute, ""));
+            let (name, setting) = attribute
+                .split_once('=')
+                .map(|(name, setting)| (name.trim(), setting.trim()))
+                .unwrap_or((attribute, ""));
             match name.to_ascii_lowercase().as_str() {
                 "" | "domain" | "secure" => {}
                 // Only allowed together with Secure.
                 "samesite" if setting.eq_ignore_ascii_case("none") => {}
-                "path" if setting.starts_with('/') => kept.push(format!("Path={}{setting}", self.prefix)),
+                "path" if setting.starts_with('/') => {
+                    kept.push(format!("Path={}{setting}", self.prefix))
+                }
                 _ => kept.push(attribute.to_string()),
             }
         }
@@ -978,33 +1458,60 @@ impl ClientView {
 }
 
 fn escape_html(text: &str) -> String {
-    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
 }
 
 /// The Host value the client originally sent.
 fn original_host(parts: &Parts, original: &Target) -> String {
-    parts.headers.get(HOST).and_then(|v| v.to_str().ok()).map(str::to_string).unwrap_or_else(|| original.authority())
+    parts
+        .headers
+        .get(HOST)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string)
+        .unwrap_or_else(|| original.authority())
 }
 
 /// `drop_headers` are the selector header names the port accepts: all of them are for
 /// the proxy, so none is passed on, whichever one picked the server.
-fn build_upstream_request(parts: &Parts, url: &str, host_header: &str, drop_headers: &[&str], body: ProxyBody) -> Result<Request<ProxyBody>, String> {
+fn build_upstream_request(
+    parts: &Parts,
+    url: &str,
+    host_header: &str,
+    drop_headers: &[&str],
+    body: ProxyBody,
+) -> Result<Request<ProxyBody>, String> {
     let mut headers = parts.headers.clone();
     strip_hop_by_hop(&mut headers);
     for name in drop_headers {
         headers.remove(*name);
     }
     // HTTP/2 clients may split cookies over several headers; HTTP/1.1 wants one.
-    let cookies: Vec<&[u8]> = headers.get_all(COOKIE).iter().map(|v| v.as_bytes()).collect();
+    let cookies: Vec<&[u8]> = headers
+        .get_all(COOKIE)
+        .iter()
+        .map(|v| v.as_bytes())
+        .collect();
     if cookies.len() > 1 {
         let joined = cookies.join(&b"; "[..]);
         if let Ok(value) = HeaderValue::from_bytes(&joined) {
             headers.insert(COOKIE, value);
         }
     }
-    headers.insert(HOST, HeaderValue::try_from(host_header).map_err(|_| format!("Invalid Host header: {host_header}"))?);
+    headers.insert(
+        HOST,
+        HeaderValue::try_from(host_header)
+            .map_err(|_| format!("Invalid Host header: {host_header}"))?,
+    );
 
-    let mut request = Request::builder().method(parts.method.clone()).uri(url).version(Version::HTTP_11).body(body).map_err(|e| format!("Invalid upstream URL {url}: {e}"))?;
+    let mut request = Request::builder()
+        .method(parts.method.clone())
+        .uri(url)
+        .version(Version::HTTP_11)
+        .body(body)
+        .map_err(|e| format!("Invalid upstream URL {url}: {e}"))?;
     *request.headers_mut() = headers;
     Ok(request)
 }
@@ -1016,11 +1523,20 @@ fn strip_hop_by_hop(headers: &mut HeaderMap) {
 }
 
 fn headers_of(headers: &HeaderMap) -> Vec<Header> {
-    headers.iter().map(|(name, value)| Header { name: name.as_str().to_string(), value: String::from_utf8_lossy(value.as_bytes()).into_owned() }).collect()
+    headers
+        .iter()
+        .map(|(name, value)| Header {
+            name: name.as_str().to_string(),
+            value: String::from_utf8_lossy(value.as_bytes()).into_owned(),
+        })
+        .collect()
 }
 
 fn content_type(headers: &HeaderMap) -> Option<String> {
-    headers.get(CONTENT_TYPE).and_then(|v| v.to_str().ok()).map(str::to_string)
+    headers
+        .get(CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_string)
 }
 
 fn version_name(version: Version) -> &'static str {
@@ -1065,14 +1581,27 @@ fn host_pattern(pattern: &str) -> Option<Regex> {
     if pattern.is_empty() {
         return None;
     }
-    let body: String = pattern.chars().map(|c| if c == '*' { ".*".to_string() } else { regex::escape(c.encode_utf8(&mut [0; 4])) }).collect();
+    let body: String = pattern
+        .chars()
+        .map(|c| {
+            if c == '*' {
+                ".*".to_string()
+            } else {
+                regex::escape(c.encode_utf8(&mut [0; 4]))
+            }
+        })
+        .collect();
     Regex::new(&format!("(?i)^{body}$")).ok()
 }
 
 /// True when the request is a WebSocket handshake, which the forward proxy relays itself.
 pub fn is_websocket_upgrade<B>(req: &Request<B>) -> bool {
     req.method() == Method::GET
-        && req.headers().get("upgrade").and_then(|v| v.to_str().ok()).is_some_and(|v| v.eq_ignore_ascii_case("websocket"))
+        && req
+            .headers()
+            .get("upgrade")
+            .and_then(|v| v.to_str().ok())
+            .is_some_and(|v| v.eq_ignore_ascii_case("websocket"))
 }
 
 #[cfg(test)]
@@ -1081,9 +1610,18 @@ mod tests {
 
     #[test]
     fn splits_hosts_and_ports() {
-        assert_eq!(split_host_port("localhost:4000"), ("localhost".to_string(), Some(4000)));
-        assert_eq!(split_host_port("api.example.com"), ("api.example.com".to_string(), None));
-        assert_eq!(split_host_port("[::1]:8080"), ("::1".to_string(), Some(8080)));
+        assert_eq!(
+            split_host_port("localhost:4000"),
+            ("localhost".to_string(), Some(4000))
+        );
+        assert_eq!(
+            split_host_port("api.example.com"),
+            ("api.example.com".to_string(), None)
+        );
+        assert_eq!(
+            split_host_port("[::1]:8080"),
+            ("::1".to_string(), Some(8080))
+        );
         assert_eq!(split_host_port("[::1]"), ("::1".to_string(), None));
     }
 
@@ -1099,10 +1637,19 @@ mod tests {
 
     #[test]
     fn requests_to_the_proxy_itself_are_internal() {
-        let target = |host: &str, port: Option<u16>| Target { scheme: "http".into(), host: host.into(), port, path: "/".into(), query: None };
+        let target = |host: &str, port: Option<u16>| Target {
+            scheme: "http".into(),
+            host: host.into(),
+            port,
+            path: "/".into(),
+            query: None,
+        };
         assert!(is_internal(&target("proxyboy.gate", None), 9090));
         assert!(is_internal(&target("Proxyboy.Gate", Some(443)), 9090));
-        assert!(!is_internal(&target("proxyboy.gate.example.com", None), 9090));
+        assert!(!is_internal(
+            &target("proxyboy.gate.example.com", None),
+            9090
+        ));
         assert!(is_internal(&target("127.0.0.1", Some(9090)), 9090));
         assert!(is_internal(&target("localhost", Some(9090)), 9090));
         assert!(!is_internal(&target("localhost", Some(3000)), 9090));
@@ -1111,7 +1658,13 @@ mod tests {
 
     #[test]
     fn the_host_name_is_matched_without_case() {
-        let target = |host: &str| Target { scheme: "https".into(), host: host.into(), port: None, path: "/trace".into(), query: None };
+        let target = |host: &str| Target {
+            scheme: "https".into(),
+            host: host.into(),
+            port: None,
+            path: "/trace".into(),
+            query: None,
+        };
         assert!(is_internal(&target("proxyboy.gate"), 9090));
         assert!(is_internal(&target("PROXYBOY.GATE"), 9090));
         assert!(!is_internal(&target("proxyboy.gate.example.com"), 9090));
@@ -1119,13 +1672,28 @@ mod tests {
 
     #[test]
     fn dns_failures_name_the_host_and_suggest_a_typo() {
-        let target = Target { scheme: "https".into(), host: "api.exmaple.com".into(), port: Some(443), path: "/".into(), query: None };
+        let target = Target {
+            scheme: "https".into(),
+            host: "api.exmaple.com".into(),
+            port: Some(443),
+            path: "/".into(),
+            query: None,
+        };
         let message = describe_upstream_error(&target, "client error (Connect): dns error: failed to lookup address information: nodename nor servname provided, or not known");
-        assert!(message.starts_with("Server not found: \"api.exmaple.com\" does not resolve"), "{message}");
+        assert!(
+            message.starts_with("Server not found: \"api.exmaple.com\" does not resolve"),
+            "{message}"
+        );
         assert!(message.contains("typos"));
 
-        let refused = describe_upstream_error(&target, "client error (Connect): tcp connect error: Connection refused (os error 61)");
-        assert!(refused.starts_with("Could not reach api.exmaple.com: client error"), "{refused}");
+        let refused = describe_upstream_error(
+            &target,
+            "client error (Connect): tcp connect error: Connection refused (os error 61)",
+        );
+        assert!(
+            refused.starts_with("Could not reach api.exmaple.com: client error"),
+            "{refused}"
+        );
     }
 
     // ---- exposed ports limited to paired devices. A phone's address cannot be
@@ -1137,17 +1705,41 @@ mod tests {
         let _ = hudsucker::rustls::crypto::aws_lc_rs::default_provider().install_default();
         let store = Arc::new(FlowStore::new(100));
         let devices = Arc::new(DeviceAccess::new());
-        let pipeline = Pipeline::new(Arc::clone(&store), crate::upstream::build_client(false).unwrap(), String::new(), Arc::clone(&devices));
+        let pipeline = Pipeline::new(
+            Arc::clone(&store),
+            crate::upstream::build_client(false).unwrap(),
+            String::new(),
+            Arc::clone(&devices),
+        );
         (pipeline, store, devices)
     }
 
     fn paired_port() -> Arc<ExposedPort> {
-        Arc::new(ExposedPort { id: "any".into(), enabled: true, local_port: 8888, any_domain: true, paired_only: true, ..ExposedPort::default() })
+        Arc::new(ExposedPort {
+            id: "any".into(),
+            enabled: true,
+            local_port: 8888,
+            any_domain: true,
+            paired_only: true,
+            ..ExposedPort::default()
+        })
     }
 
-    async fn get(pipeline: &Pipeline, rule: &Arc<ExposedPort>, from: &str, path: &str) -> (StatusCode, String) {
-        let request = Request::builder().uri(path).header(HOST, "192.168.1.10:8888").body(empty_body()).unwrap();
-        let ctx = RequestContext { client_addr: from.parse().unwrap(), exposed: Some(Arc::clone(rule)) };
+    async fn get(
+        pipeline: &Pipeline,
+        rule: &Arc<ExposedPort>,
+        from: &str,
+        path: &str,
+    ) -> (StatusCode, String) {
+        let request = Request::builder()
+            .uri(path)
+            .header(HOST, "192.168.1.10:8888")
+            .body(empty_body())
+            .unwrap();
+        let ctx = RequestContext {
+            client_addr: from.parse().unwrap(),
+            exposed: Some(Arc::clone(rule)),
+        };
         let response = pipeline.handle(request, ctx).await;
         let status = response.status();
         let body = response.into_body().collect().await.unwrap().to_bytes();
@@ -1158,10 +1750,18 @@ mod tests {
     async fn a_stranger_gets_403_and_leaves_no_flow() {
         let (pipeline, store, _) = test_pipeline();
         let rule = paired_port();
-        for path in ["/api.example.com/v1/users", "/v1/users", "/proxyboy.gate/trace", "/proxyboy.gate/ssl"] {
+        for path in [
+            "/api.example.com/v1/users",
+            "/v1/users",
+            "/proxyboy.gate/trace",
+            "/proxyboy.gate/ssl",
+        ] {
             let (status, body) = get(&pipeline, &rule, PHONE, path).await;
             assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
-            assert!(body.contains("this device (192.168.1.44) is not paired with port 8888"), "{body}");
+            assert!(
+                body.contains("this device (192.168.1.44) is not paired with port 8888"),
+                "{body}"
+            );
         }
         assert!(store.is_empty());
         assert_eq!(store.trace_line_count(), 0);
@@ -1177,36 +1777,84 @@ mod tests {
         assert!(devices.snapshot().devices.is_empty());
 
         let token = devices.snapshot().token;
-        let (status, body) = get(&pipeline, &rule, PHONE, &format!("/proxyboy.gate/pair?token={token}&name=Pixel+8")).await;
+        let (status, body) = get(
+            &pipeline,
+            &rule,
+            PHONE,
+            &format!("/proxyboy.gate/pair?token={token}&name=Pixel+8"),
+        )
+        .await;
         assert_eq!(status, StatusCode::OK);
-        assert_eq!(serde_json::from_str::<Value>(&body).unwrap(), json!({ "ok": true, "endpoint": "http://192.168.1.10:8888", "device": "192.168.1.44", "name": "Pixel 8" }));
+        assert_eq!(
+            serde_json::from_str::<Value>(&body).unwrap(),
+            json!({ "ok": true, "endpoint": "http://192.168.1.10:8888", "device": "192.168.1.44", "name": "Pixel 8" })
+        );
         let listed = devices.snapshot().devices;
-        assert_eq!((listed.len(), listed[0].ip.to_string(), listed[0].name.as_str()), (1, "192.168.1.44".to_string(), "Pixel 8"));
+        assert_eq!(
+            (
+                listed.len(),
+                listed[0].ip.to_string(),
+                listed[0].name.as_str()
+            ),
+            (1, "192.168.1.44".to_string(), "Pixel 8")
+        );
     }
 
     #[tokio::test]
     async fn a_paired_device_is_let_through_until_it_is_removed() {
         let (pipeline, store, devices) = test_pipeline();
         let rule = paired_port();
-        devices.pair(&devices.snapshot().token, "192.168.1.44".parse().unwrap(), "").unwrap();
+        devices
+            .pair(
+                &devices.snapshot().token,
+                "192.168.1.44".parse().unwrap(),
+                "",
+            )
+            .unwrap();
 
         // Nothing listens on port 1, so getting as far as trying is the proof.
         let (status, body) = get(&pipeline, &rule, PHONE, "/http://127.0.0.1:1/x").await;
         assert_eq!(status, StatusCode::BAD_GATEWAY, "{body}");
         let flows = store.snapshot();
-        assert_eq!((flows.len(), flows[0].url.as_str(), flows[0].client.as_str()), (1, "http://127.0.0.1:1/x", "192.168.1.44"));
+        assert_eq!(
+            (flows.len(), flows[0].url.as_str(), flows[0].client.as_str()),
+            (1, "http://127.0.0.1:1/x", "192.168.1.44")
+        );
         // Another phone is still a stranger.
-        assert_eq!(get(&pipeline, &rule, "192.168.1.45:50000", "/http://127.0.0.1:1/x").await.0, StatusCode::FORBIDDEN);
+        assert_eq!(
+            get(
+                &pipeline,
+                &rule,
+                "192.168.1.45:50000",
+                "/http://127.0.0.1:1/x"
+            )
+            .await
+            .0,
+            StatusCode::FORBIDDEN
+        );
 
         devices.remove("192.168.1.44".parse().unwrap());
-        assert_eq!(get(&pipeline, &rule, PHONE, "/http://127.0.0.1:1/x").await.0, StatusCode::FORBIDDEN);
+        assert_eq!(
+            get(&pipeline, &rule, PHONE, "/http://127.0.0.1:1/x")
+                .await
+                .0,
+            StatusCode::FORBIDDEN
+        );
     }
 
     #[tokio::test]
     async fn a_port_open_to_everyone_asks_for_no_pairing() {
         let (pipeline, _, _) = test_pipeline();
-        let open = Arc::new(ExposedPort { paired_only: false, ..(*paired_port()).clone() });
-        assert_eq!(get(&pipeline, &open, PHONE, "/http://127.0.0.1:1/x").await.0, StatusCode::BAD_GATEWAY);
+        let open = Arc::new(ExposedPort {
+            paired_only: false,
+            ..(*paired_port()).clone()
+        });
+        assert_eq!(
+            get(&pipeline, &open, PHONE, "/http://127.0.0.1:1/x")
+                .await
+                .0,
+            StatusCode::BAD_GATEWAY
+        );
     }
 
     #[tokio::test]
@@ -1214,7 +1862,12 @@ mod tests {
         let (pipeline, _, _) = test_pipeline();
         let rule = paired_port();
         // By the name the client itself used for the Mac, and by the names for "this machine".
-        for path in ["/192.168.1.10:8888/x", "/http://localhost:8888/x", "/127.0.0.1:8888/x", "/0.0.0.0:8888/x"] {
+        for path in [
+            "/192.168.1.10:8888/x",
+            "/http://localhost:8888/x",
+            "/127.0.0.1:8888/x",
+            "/0.0.0.0:8888/x",
+        ] {
             let (status, body) = get(&pipeline, &rule, "127.0.0.1:50000", path).await;
             assert_eq!(status, StatusCode::BAD_REQUEST, "{path}");
             assert!(body.contains("round in a circle"), "{body}");
@@ -1223,26 +1876,73 @@ mod tests {
 
     #[test]
     fn redirects_and_cookies_point_back_at_the_port() {
-        let seen = Target { scheme: "https".into(), host: "api.example.com".into(), port: Some(443), path: "/v1/login".into(), query: None };
-        let view = ClientView { prefix: "/api.example.com".into(), seen };
+        let seen = Target {
+            scheme: "https".into(),
+            host: "api.example.com".into(),
+            port: Some(443),
+            path: "/v1/login".into(),
+            query: None,
+        };
+        let view = ClientView {
+            prefix: "/api.example.com".into(),
+            seen,
+        };
         let location = |value: &str| view.location(value);
         // On the same server: the prefix the client used is put back in front.
-        assert_eq!(location("/home?x=1").as_deref(), Some("/api.example.com/home?x=1"));
-        assert_eq!(location("https://api.example.com/home").as_deref(), Some("/api.example.com/home"));
-        assert_eq!(location("HTTPS://API.example.com").as_deref(), Some("/api.example.com/"));
+        assert_eq!(
+            location("/home?x=1").as_deref(),
+            Some("/api.example.com/home?x=1")
+        );
+        assert_eq!(
+            location("https://api.example.com/home").as_deref(),
+            Some("/api.example.com/home")
+        );
+        assert_eq!(
+            location("HTTPS://API.example.com").as_deref(),
+            Some("/api.example.com/")
+        );
         // To another server, scheme or port: that server's own prefix.
-        assert_eq!(location("https://auth.example.com/login?next=%2F").as_deref(), Some("/auth.example.com/login?next=%2F"));
-        assert_eq!(location("//cdn.example.com/a.js").as_deref(), Some("/cdn.example.com/a.js"));
-        assert_eq!(location("http://api.example.com/plain").as_deref(), Some("/http://api.example.com/plain"));
-        assert_eq!(location("https://api.example.com:8443?x=1").as_deref(), Some("/https://api.example.com:8443/?x=1"));
+        assert_eq!(
+            location("https://auth.example.com/login?next=%2F").as_deref(),
+            Some("/auth.example.com/login?next=%2F")
+        );
+        assert_eq!(
+            location("//cdn.example.com/a.js").as_deref(),
+            Some("/cdn.example.com/a.js")
+        );
+        assert_eq!(
+            location("http://api.example.com/plain").as_deref(),
+            Some("/http://api.example.com/plain")
+        );
+        assert_eq!(
+            location("https://api.example.com:8443?x=1").as_deref(),
+            Some("/https://api.example.com:8443/?x=1")
+        );
         // Relative paths already resolve under the prefix; other schemes are left alone.
-        for untouched in ["next", "../up", "?page=2", "myapp://done", "mailto:a@example.com", "https://user@example.com/x"] {
+        for untouched in [
+            "next",
+            "../up",
+            "?page=2",
+            "myapp://done",
+            "mailto:a@example.com",
+            "https://user@example.com/x",
+        ] {
             assert_eq!(location(untouched), None, "{untouched}");
         }
 
-        assert_eq!(view.cookie("id=1; Path=/; Domain=.example.com; Secure; HttpOnly; SameSite=Lax"), "id=1; Path=/api.example.com/; HttpOnly; SameSite=Lax");
-        assert_eq!(view.cookie("id=1; path=/v1; SameSite=None; secure; Max-Age=60"), "id=1; Path=/api.example.com/v1; Max-Age=60");
-        assert_eq!(view.cookie("id=a=b"), "id=a=b", "a cookie without a path already belongs to the request's own");
+        assert_eq!(
+            view.cookie("id=1; Path=/; Domain=.example.com; Secure; HttpOnly; SameSite=Lax"),
+            "id=1; Path=/api.example.com/; HttpOnly; SameSite=Lax"
+        );
+        assert_eq!(
+            view.cookie("id=1; path=/v1; SameSite=None; secure; Max-Age=60"),
+            "id=1; Path=/api.example.com/v1; Max-Age=60"
+        );
+        assert_eq!(
+            view.cookie("id=a=b"),
+            "id=a=b",
+            "a cookie without a path already belongs to the request's own"
+        );
 
         let mut headers = HeaderMap::new();
         headers.insert(LOCATION, HeaderValue::from_static("/home"));
@@ -1250,12 +1950,16 @@ mod tests {
         headers.append(SET_COOKIE, HeaderValue::from_static("b=2; Secure"));
         view.apply(&mut headers);
         assert_eq!(headers[LOCATION], "/api.example.com/home");
-        assert_eq!(headers.get_all(SET_COOKIE).iter().collect::<Vec<_>>(), ["a=1; Path=/api.example.com/", "b=2"]);
+        assert_eq!(
+            headers.get_all(SET_COOKIE).iter().collect::<Vec<_>>(),
+            ["a=1; Path=/api.example.com/", "b=2"]
+        );
     }
 
     #[test]
     fn error_chain_includes_causes_once() {
-        let inner = std::io::Error::new(std::io::ErrorKind::ConnectionRefused, "connection refused");
+        let inner =
+            std::io::Error::new(std::io::ErrorKind::ConnectionRefused, "connection refused");
         let outer = std::io::Error::other(inner);
         assert_eq!(error_chain(&outer), "connection refused");
     }
