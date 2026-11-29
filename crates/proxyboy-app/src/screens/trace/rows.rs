@@ -9,9 +9,9 @@ use proxyboy_core::flow::FlowTag;
 use proxyboy_core::{DeviceList, FlowSummary, TraceLevel, TraceLine};
 use serde_json::Value;
 
-use crate::logic::json_diff::scalar_json;
 use crate::model::flows::Flows;
 use crate::model::ui::TraceFilter;
+use proxyboy_logic::json_diff::scalar_json;
 
 /// The four levels, in the order the chips show them.
 pub const LEVELS: [TraceLevel; 4] = [

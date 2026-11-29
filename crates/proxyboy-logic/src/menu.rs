@@ -6,7 +6,7 @@
 
 use super::command::{CaptureAction, Command, LayoutChoice};
 use super::platform::OS;
-use crate::theme::choice::theme_choices;
+use crate::theme::theme_choices;
 use crate::theme::{ThemeChoice, THEMES};
 
 /// One entry of the Theme submenu.
@@ -243,7 +243,7 @@ pub fn is_checked(id: &str, state: &MenuState) -> Option<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::logic::command::parse_command;
+    use crate::command::parse_command;
     use std::collections::BTreeSet;
 
     /// Item id → the accelerator the menu bar gives it.

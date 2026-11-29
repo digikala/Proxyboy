@@ -8,14 +8,14 @@ use gpui_component::scroll::ScrollableElement as _;
 
 use crate::assets;
 use crate::bridge;
-use crate::logic::format::format_bytes;
-use crate::logic::platform::{arch_label, home_relative, FILE_MANAGER, IS_WINDOWS, THIS_MACHINE};
 use crate::model::ui::{Dialog, Ui};
 use crate::model::update::{DownloadState, UpdateModel};
 use crate::theme::{ActiveTokens as _, Tokens};
 use crate::widgets::button::{button, ButtonVariant};
 use crate::widgets::caption::caption;
 use crate::widgets::dialog::dialog;
+use proxyboy_logic::format::format_bytes;
+use proxyboy_logic::platform::{arch_label, home_relative, FILE_MANAGER, IS_WINDOWS, THIS_MACHINE};
 
 /// `formatDate`: a release date as the reader's calendar says it ("November 23, 2026"),
 /// or None when there is none or it does not parse. Reads what `new Date(iso)` reads in

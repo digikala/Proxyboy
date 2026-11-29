@@ -124,7 +124,7 @@ pub struct CodeColors {
 
 pub fn code_colors(theme: ThemeId) -> CodeColors {
     let info = theme.info();
-    let p = info.palette;
+    let p = super::palette(theme);
     CodeColors {
         base: info.base,
         text: p.fg,
@@ -194,7 +194,7 @@ fn hex(colour: u32) -> Value {
 /// The component theme's highlight theme for `theme`: the syntax colours of
 /// `syntax_token` by capture name, and the gutter and active line of `code_colors`.
 pub fn highlight_theme(theme: ThemeId) -> Arc<HighlightTheme> {
-    let p = theme.info().palette;
+    let p = super::palette(theme);
     let c = code_colors(theme);
     let mut syntax = Map::new();
     for (name, tag) in CAPTURES {
@@ -272,12 +272,24 @@ mod tests {
             let theme = highlight_theme(info.id);
             let colour = |name: &str| theme.style(name).and_then(|s| s.color);
             let token = |v: u32| Some(Hsla::from(gpui::rgba(v)));
-            assert_eq!(colour("property"), token(info.palette.muted));
-            assert_eq!(colour("string"), token(info.palette.fg));
-            assert_eq!(colour("number"), token(info.palette.wire));
-            assert_eq!(colour("constant.builtin"), token(info.palette.wire));
-            assert_eq!(colour("comment"), token(info.palette.faint));
-            assert_eq!(colour("punctuation"), token(info.palette.muted));
+            assert_eq!(
+                colour("property"),
+                token(crate::theme::palette(info.id).muted)
+            );
+            assert_eq!(colour("string"), token(crate::theme::palette(info.id).fg));
+            assert_eq!(colour("number"), token(crate::theme::palette(info.id).wire));
+            assert_eq!(
+                colour("constant.builtin"),
+                token(crate::theme::palette(info.id).wire)
+            );
+            assert_eq!(
+                colour("comment"),
+                token(crate::theme::palette(info.id).faint)
+            );
+            assert_eq!(
+                colour("punctuation"),
+                token(crate::theme::palette(info.id).muted)
+            );
         }
     }
 
@@ -286,9 +298,12 @@ mod tests {
         for info in &THEMES {
             let c = code_colors(info.id);
             assert_eq!(c.base, info.base);
-            assert_eq!(c.text, info.palette.fg);
-            assert_eq!(c.search_match_selected, info.palette.mark);
-            assert_eq!(CodeToken::Wire.colour(info.palette), info.palette.wire);
+            assert_eq!(c.text, crate::theme::palette(info.id).fg);
+            assert_eq!(c.search_match_selected, crate::theme::palette(info.id).mark);
+            assert_eq!(
+                CodeToken::Wire.colour(crate::theme::palette(info.id)),
+                crate::theme::palette(info.id).wire
+            );
         }
     }
 }

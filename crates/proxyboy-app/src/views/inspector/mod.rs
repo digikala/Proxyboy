@@ -31,13 +31,6 @@ use crate::actions::Back;
 use crate::assets;
 use crate::bridge;
 use crate::commands::{diff_with, mock_from_flow, open_tool, redirect_from_flow, script_from_flow};
-use crate::logic::filters::TextField;
-use crate::logic::format::{
-    format_bytes, format_clock_local, format_duration, header_value, language_for, parse_cookies,
-    parse_form, parse_query, pretty_body, pretty_json, raw_request, raw_response, BodyLanguage,
-    CookieKind,
-};
-use crate::logic::tools::{applied_rules, rule_title, AnyRule, RuleTool};
 use crate::model::app::AppModel;
 use crate::model::devices::Devices;
 use crate::model::flows::Flows;
@@ -58,6 +51,13 @@ use crate::widgets::tag::tag;
 use crate::widgets::tooltip::tooltip;
 use json_tree::JsonTree;
 use key_value_table::{key_value_table, visible};
+use proxyboy_logic::filters::TextField;
+use proxyboy_logic::format::{
+    format_bytes, format_clock_local, format_duration, header_value, language_for, parse_cookies,
+    parse_form, parse_query, pretty_body, pretty_json, raw_request, raw_response, BodyLanguage,
+    CookieKind,
+};
+use proxyboy_logic::tools::{applied_rules, rule_title, AnyRule, RuleTool};
 
 // ---------------------------------------------------------------- tabs
 
@@ -2039,7 +2039,7 @@ impl Render for Inspector {
 
 /// Where tests that show a whole window read flows from, in place of the host.
 #[cfg(test)]
-pub struct TestDetails(pub std::sync::Arc<crate::mock_traffic::Mock>);
+pub struct TestDetails(pub std::sync::Arc<proxyboy_logic::mock_traffic::Mock>);
 
 #[cfg(test)]
 impl gpui::Global for TestDetails {}
@@ -2112,8 +2112,8 @@ mod tests {
 
     // ------------------------------------------------------------ the keyboard
 
-    use crate::mock_traffic::{Mock, MockOptions};
     use gpui::{TestAppContext, VisualTestContext};
+    use proxyboy_logic::mock_traffic::{Mock, MockOptions};
 
     /// The frame's part: the `Window` context, where Esc is `Back`, and a control before
     /// the inspector to start tabbing from.

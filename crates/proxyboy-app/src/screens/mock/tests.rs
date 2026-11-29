@@ -48,7 +48,7 @@ struct Setup<'a> {
 }
 
 fn mock(id: &str, url: &str, target: MockTarget) -> MockRule {
-    let mut rule = crate::logic::drafts::new_mock_rule(id.into());
+    let mut rule = proxyboy_logic::drafts::new_mock_rule(id.into());
     rule.matcher.url = url.into();
     rule.target = target;
     rule

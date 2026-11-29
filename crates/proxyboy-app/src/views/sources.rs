@@ -23,9 +23,6 @@ use gpui_component::ElementExt as _;
 
 use crate::assets;
 use crate::bridge;
-use crate::logic::filters::{Scope, EMPTY_SCOPE};
-use crate::logic::pins::{locale_compare, move_pinned, order_pinned, PinnedSort};
-use crate::logic::platform::THIS_MACHINE;
 use crate::model::app::AppModel;
 use crate::model::devices::Devices;
 use crate::model::flows::Flows;
@@ -36,6 +33,9 @@ use crate::widgets::reveal::stop;
 use crate::widgets::text_input::{input_state, text_input};
 use crate::widgets::tooltip::tooltip;
 use crate::widgets::{focus_ring, icon};
+use proxyboy_logic::filters::{Scope, EMPTY_SCOPE};
+use proxyboy_logic::pins::{locale_compare, move_pinned, order_pinned, PinnedSort};
+use proxyboy_logic::platform::THIS_MACHINE;
 
 const PINNED_SORT_LABELS: [(PinnedSort, &str); 4] = [
     (PinnedSort::Name, "Sort by name"),

@@ -17,10 +17,6 @@ use proxyboy_core::rules::{ExposedPort, ExposedTarget};
 
 use super::how_the_app_calls_it::how_the_app_calls_it;
 use super::{line, paragraph, Span};
-use crate::logic::expose_parts::{
-    listen_hint, parse_host, port_of, reach_of, Reach, DEFAULT_SELECTOR_HEADER,
-};
-use crate::logic::platform::{THIS_MACHINE, THIS_MACHINE_TITLE};
 use crate::model::app::AppModel;
 use crate::screens::rules::{RuleEditor, RuleEditorEvent};
 use crate::theme::{ActiveTokens as _, Tokens};
@@ -35,6 +31,10 @@ use crate::widgets::reveal::stop;
 use crate::widgets::segmented::{segmented, SegmentedOption};
 use crate::widgets::text_input::{input_state, text_input};
 use crate::widgets::tooltip::tooltip;
+use proxyboy_logic::expose_parts::{
+    listen_hint, parse_host, port_of, reach_of, Reach, DEFAULT_SELECTOR_HEADER,
+};
+use proxyboy_logic::platform::{THIS_MACHINE, THIS_MACHINE_TITLE};
 
 /// `REACHES`
 const REACHES: [(Reach, &str); 3] = [

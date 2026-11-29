@@ -10,14 +10,14 @@ use gpui_component::input::{InputEvent, InputState};
 use proxyboy_core::rules::RedirectRule;
 
 use crate::assets;
-use crate::logic::drafts::split_host_url;
-use crate::logic::redirect_parts::{arrives_as, Part, PARTS};
 use crate::screens::rules::RuleEditor;
 use crate::theme::ActiveTokens as _;
 use crate::widgets::caption::{caption, tracked};
 use crate::widgets::checkbox::checkbox;
 use crate::widgets::text_input::{input_state, text_input};
 use crate::widgets::tooltip::tooltip;
+use proxyboy_logic::drafts::split_host_url;
+use proxyboy_logic::redirect_parts::{arrives_as, Part, PARTS};
 
 /// The value of a part's "leaves as" field, as the field shows it.
 fn value_of(rule: &RedirectRule, part: Part) -> String {
@@ -400,7 +400,7 @@ mod tests {
 
     #[test]
     fn the_port_takes_digits_only_and_never_past_the_last_port() {
-        let mut rule = crate::logic::drafts::new_redirect_rule("r".into());
+        let mut rule = proxyboy_logic::drafts::new_redirect_rule("r".into());
         let port = |text: &str, rule: &mut RedirectRule| {
             patch_of(rule, Part::Port, text.into());
             rule.to_port

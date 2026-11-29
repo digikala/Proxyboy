@@ -133,7 +133,7 @@ mod tests {
             let dir = std::env::temp_dir().join(format!(
                 "proxyboy-crash-{name}-{}-{}",
                 std::process::id(),
-                crate::mock_traffic::now_ms()
+                proxyboy_logic::mock_traffic::now_ms()
             ));
             std::fs::create_dir_all(&dir).unwrap();
             Dir(dir)

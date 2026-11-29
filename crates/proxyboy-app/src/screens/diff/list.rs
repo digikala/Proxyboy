@@ -16,13 +16,13 @@ use gpui::{
 use gpui_component::scroll::ScrollableElement as _;
 
 use crate::assets;
-use crate::logic::diff_parts::{build_items, Item};
-use crate::logic::json_diff::{
+use crate::theme::{ActiveTokens as _, Tokens};
+use crate::widgets::tooltip::tooltip;
+use proxyboy_logic::diff_parts::{build_items, Item};
+use proxyboy_logic::json_diff::{
     changed_span, line_text as line_text_of, scalar_json, DiffRow, JsonDiff, Line, LineToken,
     RowKind,
 };
-use crate::theme::{ActiveTokens as _, Tokens};
-use crate::widgets::tooltip::tooltip;
 
 /// A row's height (`min-h-[25px]`; a long value does not wrap here).
 pub const ROW_HEIGHT: Pixels = px(25.);

@@ -7,11 +7,11 @@
 
 use gpui::{prelude::*, Bounds, Entity, FocusHandle, Pixels, TestAppContext, VisualTestContext};
 
-use crate::mock_traffic::{default_rules, Mock, MockOptions};
 use crate::model::ui::{DetailLayout, RuleToolView, Ui, View};
 use crate::model::{app::AppModel, devices::Devices, flows::Flows};
 use crate::views::frame::Frame;
 use crate::widgets::reveal::{focused_bounds, take_painted};
+use proxyboy_logic::mock_traffic::{default_rules, Mock, MockOptions};
 
 /// A whole window with the mock's flows, one with a JSON answer selected.
 fn window(cx: &mut TestAppContext) -> (Entity<Ui>, &mut VisualTestContext) {

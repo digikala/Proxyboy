@@ -25,12 +25,12 @@ use super::rules::{
 use crate::actions::Save;
 use crate::assets;
 use crate::commands::Stores;
-use crate::logic::format::BodyLanguage;
-use crate::logic::tools::has_name;
 use crate::theme::{ActiveTokens as _, Tokens};
 use crate::views::code_view::{CodeView, CodeViewEvent, CodeViewOptions};
 use crate::widgets::card::card;
 use crate::widgets::checkbox::checkbox;
+use proxyboy_logic::format::BodyLanguage;
+use proxyboy_logic::tools::has_name;
 
 /// The screen for the frame, kept while it is shown.
 pub fn screen(stores: &Stores, window: &mut Window, cx: &mut App) -> Entity<ScriptingScreen> {
@@ -366,9 +366,9 @@ mod tests {
             code: code.into(),
             matcher: proxyboy_core::rules::matcher::Matcher {
                 url: url.into(),
-                ..crate::logic::drafts::new_script_rule(id.into()).matcher
+                ..proxyboy_logic::drafts::new_script_rule(id.into()).matcher
             },
-            ..crate::logic::drafts::new_script_rule(id.into())
+            ..proxyboy_logic::drafts::new_script_rule(id.into())
         }
     }
 

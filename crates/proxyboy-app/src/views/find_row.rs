@@ -17,10 +17,6 @@ use gpui_component::{IndexPath, Sizable as _, Size};
 
 use crate::actions::Back;
 use crate::assets;
-use crate::logic::filters::{
-    is_deep_field, ProtocolFilter, TextField, TextOp, DEEP_TEXT_FIELDS, PROTOCOL_FILTERS,
-    STATUS_FILTERS, TEXT_FIELDS, TEXT_OPS, TYPE_FILTERS,
-};
 use crate::model::derived::DeepSearch;
 use crate::model::flows::Flows;
 use crate::model::ui::{Ui, UiEvent, View};
@@ -33,6 +29,10 @@ use crate::widgets::reveal::{reveal, Reveal};
 use crate::widgets::select::{Options, SelectOption};
 use crate::widgets::text_input::{input_state, text_input};
 use crate::widgets::{focus_ring, icon};
+use proxyboy_logic::filters::{
+    is_deep_field, ProtocolFilter, TextField, TextOp, DEEP_TEXT_FIELDS, PROTOCOL_FILTERS,
+    STATUS_FILTERS, TEXT_FIELDS, TEXT_OPS, TYPE_FILTERS,
+};
 
 /// A change to the store, made from a control's handler.
 type UiChange = Box<dyn FnOnce(&mut Ui, &mut Context<Ui>)>;
@@ -644,7 +644,7 @@ mod tests {
         });
         // A status filter set meanwhile goes with the row.
         ui.update(cx, |ui, cx| {
-            ui.toggle_status(crate::logic::filters::StatusFilter::S4xx, cx)
+            ui.toggle_status(proxyboy_logic::filters::StatusFilter::S4xx, cx)
         });
         cx.simulate_keystrokes("escape");
         cx.run_until_parked();

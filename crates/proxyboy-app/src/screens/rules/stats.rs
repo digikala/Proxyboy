@@ -251,7 +251,7 @@ pub(crate) mod tests {
             let matcher = Matcher {
                 url: url.into(),
                 method: method.into(),
-                ..crate::logic::drafts::empty_matcher()
+                ..proxyboy_logic::drafts::empty_matcher()
             };
             stats.read_with(cx, |stats, cx| stats.match_count(&matcher, cx))
         };

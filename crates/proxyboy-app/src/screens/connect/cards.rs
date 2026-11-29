@@ -13,13 +13,13 @@ use super::parts::{
 use super::{ConnectScreen, RowState};
 use crate::assets;
 use crate::bridge;
-use crate::logic::platform::{IS_WINDOWS, OS, THIS_MACHINE, THIS_MACHINE_TITLE};
 use crate::model::app::claude_code_command;
 use crate::theme::Tokens;
 use crate::widgets::button::{button, ButtonSize};
 use crate::widgets::switch::switch;
 use crate::widgets::text_input::text_input;
 use crate::widgets::tooltip::tooltip;
+use proxyboy_logic::platform::{IS_WINDOWS, OS, THIS_MACHINE, THIS_MACHINE_TITLE};
 
 /// The page the engine serves the root certificate on, for a phone whose traffic goes
 /// through the proxy.

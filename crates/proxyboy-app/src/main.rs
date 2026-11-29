@@ -13,9 +13,7 @@ mod bridge;
 mod commands;
 mod crash;
 #[allow(dead_code)]
-mod logic;
 mod menu;
-mod mock_traffic;
 mod model;
 mod prefs;
 mod screens;
@@ -45,12 +43,18 @@ fn main() {
     };
     // `--mock`: generated traffic (mock_traffic.rs, from backend.mock.ts). The engine runs
     // on a scratch data folder so the real one is never touched. Other flags are ignored.
-    let mock_options = mock_traffic::MockOptions::from_args(std::env::args().skip(1));
+    let mock_options =
+        proxyboy_logic::mock_traffic::MockOptions::from_args(std::env::args().skip(1));
     let is_mock = mock_options.is_some();
     let data_dir = if is_mock {
-        let dir = mock_traffic::scratch_data_dir();
-        let mut rng = mock_traffic::Rng::new(mock_traffic::now_ms());
-        if let Err(err) = mock_traffic::prepare_data_dir(&dir, mock_traffic::now_ms(), &mut rng) {
+        let dir = proxyboy_logic::mock_traffic::scratch_data_dir();
+        let mut rng =
+            proxyboy_logic::mock_traffic::Rng::new(proxyboy_logic::mock_traffic::now_ms());
+        if let Err(err) = proxyboy_logic::mock_traffic::prepare_data_dir(
+            &dir,
+            proxyboy_logic::mock_traffic::now_ms(),
+            &mut rng,
+        ) {
             fail(&err);
         }
         dir
@@ -74,9 +78,9 @@ fn main() {
     );
     // Started from what the engine will load, as the original read its stored state.
     let mock = mock_options.map(|options| {
-        std::sync::Arc::new(mock_traffic::Mock::starting_from(
+        std::sync::Arc::new(proxyboy_logic::mock_traffic::Mock::starting_from(
             options,
-            mock_traffic::now_ms(),
+            proxyboy_logic::mock_traffic::now_ms(),
             proxyboy_host::files::load_rules(&data_dir),
             proxyboy_host::files::load_settings(&data_dir).accept_trace_lines,
         ))

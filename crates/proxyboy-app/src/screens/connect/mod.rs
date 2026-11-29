@@ -30,7 +30,6 @@ use proxyboy_host::CaInfo;
 
 use crate::actions::Save;
 use crate::bridge;
-use crate::logic::platform::OS;
 use crate::model::app::AppModel;
 use crate::model::ui::{ConnectPart, LeaveGuard, Proceed, Ui, View};
 use crate::model::update::UpdateModel;
@@ -39,6 +38,7 @@ use crate::views::status_bar::{hint, status_bar};
 use crate::widgets::reveal::reveal_scope;
 use crate::widgets::select::{select_state, Options, SelectOption};
 use crate::widgets::text_input::input_state;
+use proxyboy_logic::platform::OS;
 
 use crate::screens::rules::unsaved_bar::{unsaved_bar, Choice};
 use devices::Listed;

@@ -7,7 +7,6 @@ use gpui::{div, prelude::*, px, AnyElement, App, Entity, MouseButton, Role, Shar
 use proxyboy_core::FlowSummary;
 
 use crate::assets;
-use crate::logic::format::format_duration;
 use crate::model::ui::Ui;
 use crate::theme::ActiveTokens as _;
 use crate::widgets::caption::caption;
@@ -15,6 +14,7 @@ use crate::widgets::focus_ring;
 use crate::widgets::reveal::stop;
 use crate::widgets::tag::tag;
 use crate::widgets::tooltip::tooltip;
+use proxyboy_logic::format::format_duration;
 
 type Middle = Rc<dyn Fn(&FlowSummary) -> SharedString>;
 

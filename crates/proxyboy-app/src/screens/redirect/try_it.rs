@@ -17,12 +17,12 @@ use proxyboy_core::FlowSummary;
 
 use crate::assets;
 use crate::bridge;
-use crate::logic::redirect_parts::{diff_url, normalize_redirect};
 use crate::model::flows::Flows;
 use crate::screens::rules::RuleEditor;
 use crate::theme::ActiveTokens as _;
 use crate::widgets::caption::caption;
 use crate::widgets::select::{select, select_state, Options, SelectOption};
+use proxyboy_logic::redirect_parts::{diff_url, normalize_redirect};
 
 /// How many of the matching flows the picker offers: the newest.
 const OFFERED: usize = 200;

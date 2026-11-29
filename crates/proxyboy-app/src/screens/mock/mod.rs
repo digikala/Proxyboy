@@ -26,10 +26,6 @@ use super::rules::{
 use crate::assets;
 use crate::bridge::{self, Host};
 use crate::commands::Stores;
-use crate::logic::drafts::extension_for;
-use crate::logic::format::format_clock_local;
-use crate::logic::mock_text::{base_name, NEW_FILE_TEMPLATE};
-use crate::logic::tools::mock_target;
 use crate::model::ui::{ToolDraft, Ui};
 use crate::theme::{ActiveTokens as _, Tokens};
 use crate::views::code_view::{CodeView, CodeViewEvent, CodeViewOptions};
@@ -39,6 +35,10 @@ use crate::widgets::field::field;
 use crate::widgets::segmented::{segmented, SegmentedOption};
 use crate::widgets::text_input::{input_state, text_input};
 use crate::widgets::tooltip::tooltip;
+use proxyboy_logic::drafts::extension_for;
+use proxyboy_logic::format::format_clock_local;
+use proxyboy_logic::mock_text::{base_name, NEW_FILE_TEMPLATE};
+use proxyboy_logic::tools::mock_target;
 
 use file_card::{file_card, language, FileCard};
 

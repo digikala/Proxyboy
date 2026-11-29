@@ -25,10 +25,6 @@ use proxyboy_core::ExposedListenerStatus;
 
 use crate::assets;
 use crate::commands::Stores;
-use crate::logic::expose_parts::{
-    expose_problem, free_port, normalize_expose, port_state, reach_line, row_line, PortState,
-    FIRST_PORT,
-};
 use crate::model::app::AppModel;
 use crate::model::devices::Devices;
 use crate::model::ui::{PairRequest, Ui};
@@ -39,6 +35,10 @@ use crate::screens::rules::{
 use crate::theme::ActiveTokens as _;
 use crate::widgets::live_chip::{live_chip, Tone};
 use crate::widgets::tooltip::tooltip;
+use proxyboy_logic::expose_parts::{
+    expose_problem, free_port, normalize_expose, port_state, reach_line, row_line, PortState,
+    FIRST_PORT,
+};
 
 use pair_panel::PairPanel;
 use the_port::PortForm;
@@ -425,13 +425,13 @@ fn line(size: f32, color: Hsla, text: impl Into<SharedString>) -> gpui::Div {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::logic::drafts::new_exposed_port;
-    use crate::logic::expose_parts::Reach;
     use crate::model::flows::Flows;
     use crate::model::ui::{RuleToolView, ToolTarget};
     use crate::screens::rules::editor::Saver;
     use gpui::{Modifiers, TestAppContext, VisualTestContext};
     use proxyboy_core::{DeviceList, Rules};
+    use proxyboy_logic::drafts::new_exposed_port;
+    use proxyboy_logic::expose_parts::Reach;
 
     struct Harness {
         screen: Entity<ExposeScreen>,

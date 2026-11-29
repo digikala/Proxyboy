@@ -11,10 +11,10 @@ use gpui::{App, AppContext as _, Context, Entity, Global};
 use proxyboy_core::FlowDetail;
 
 use crate::bridge;
-use crate::logic::diff_parts::{flow_source, origin_of, ComparePart, Side, SideOrigin};
-use crate::logic::format::pretty_json;
 use crate::model::flows::Flows;
 use crate::model::ui::{Ui, View};
+use proxyboy_logic::diff_parts::{flow_source, origin_of, ComparePart, Side, SideOrigin};
+use proxyboy_logic::format::pretty_json;
 
 /// A side as it is loaded: its text and where it came from.
 #[derive(Clone, Debug, Default, PartialEq)]

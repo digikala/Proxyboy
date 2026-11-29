@@ -34,7 +34,7 @@ use proxyboy_host::update::{ChangelogEntry, UpdateCheck, UpdateDownload, UpdateP
 use proxyboy_host::CaInfo;
 use serde_json::{json, Value};
 
-use crate::logic::filters::matches_url;
+use crate::filters::matches_url;
 
 /// `MOCK_VERSION`: the mock's own idea of "this app", not tied to Cargo.toml.
 pub const MOCK_VERSION: &str = "1.1.0";
@@ -403,6 +403,7 @@ impl Rng {
         Self(seed | 1)
     }
 
+    #[allow(clippy::should_implement_trait)]
     pub fn next(&mut self) -> u64 {
         self.0 ^= self.0 >> 12;
         self.0 ^= self.0 << 25;
@@ -754,7 +755,7 @@ pub struct Mock {
 
 impl Mock {
     /// Generates the seed: oldest first, every sixth flow preceded by a trace line.
-    #[cfg(test)]
+    /// Used by the app's tests too, so not `cfg(test)`: that gate stops at the crate.
     pub fn new(options: MockOptions, now: u64) -> Self {
         Self::starting_from(options, now, default_rules(), true)
     }
@@ -1057,13 +1058,13 @@ impl Mock {
     }
 
     /// Starts the live traffic on tokio (a pending request every 1.4 s, answered after
-    /// 150 to 750 ms) unless the mock is quiet. Call inside the runtime.
-    pub fn start_live(self: &std::sync::Arc<Self>) {
+    /// 150 to 750 ms) unless the mock is quiet. Spawned on `runtime` (the caller's tokio handle).
+    pub fn start_live(self: &std::sync::Arc<Self>, runtime: &tokio::runtime::Handle) {
         if self.options.quiet {
             return;
         }
         let mock = self.clone();
-        crate::bridge::runtime().spawn(async move {
+        runtime.spawn(async move {
             let mut tick = 0;
             let mut rng = Rng::new(now_ms());
             loop {

@@ -15,9 +15,9 @@ use gpui::{App, Context, Entity, Subscription, Task};
 use proxyboy_core::flow::SearchScope;
 
 use crate::bridge;
-use crate::logic::filters::{build_predicate, FilterState};
 use crate::model::flows::Flows;
 use crate::model::ui::{active_text_filter, Ui};
+use proxyboy_logic::filters::{build_predicate, FilterState};
 
 /// Ids of the flows that pass the current filters, in arrival order.
 pub fn visible_flows(flows: &Flows, ui: &Ui) -> Vec<u64> {
@@ -189,9 +189,9 @@ impl DeepSearch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::logic::filters::{ProtocolFilter, Scope, TextField};
     use gpui::{AppContext as _, TestAppContext};
     use proxyboy_core::flow::{FlowEvent, FlowSource, FlowState, FlowSummary};
+    use proxyboy_logic::filters::{ProtocolFilter, Scope, TextField};
 
     fn flow(id: u64, host: &str, scheme: &str) -> FlowSummary {
         FlowSummary {
