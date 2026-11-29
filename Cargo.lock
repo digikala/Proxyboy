@@ -6198,10 +6198,20 @@ dependencies = [
 name = "proxyboy-gpui"
 version = "1.1.1"
 dependencies = [
+ "async-channel",
+ "chrono",
+ "dirs 7.0.0",
+ "futures",
  "gpui-component",
  "gpui-kit-assets",
  "gpui-pre",
  "gpui-pre-platform",
+ "proxy-core",
+ "proxy-host",
+ "regex",
+ "serde_json",
+ "tokio",
+ "url",
 ]
 
 [[package]]
