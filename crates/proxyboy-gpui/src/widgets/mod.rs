@@ -27,6 +27,7 @@ pub mod icon_button;
 pub mod kbd;
 pub mod level_badge;
 pub mod live_chip;
+pub mod reveal;
 pub mod rule_list;
 pub mod segmented;
 pub mod select;

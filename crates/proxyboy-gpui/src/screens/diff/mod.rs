@@ -40,6 +40,7 @@ use crate::widgets::caption::caption;
 use crate::widgets::checkbox::checkbox;
 use crate::widgets::field::field;
 use crate::widgets::icon;
+use crate::widgets::reveal::reveal_scope;
 use crate::widgets::segmented::{segmented, SegmentedOption};
 use crate::widgets::select::{select, select_state, Options, SelectOption};
 use crate::widgets::tooltip::tooltip;
@@ -1238,9 +1239,12 @@ impl Render for DiffScreen {
                     .flex_col()
                     .flex_1()
                     .min_h_0()
-                    .child(
+                    .child(reveal_scope(
+                        "diff-main-reveal",
+                        &self.scroll,
                         div()
                             .id("diff-main")
+                            .debug_selector(|| "diff-main".into())
                             .flex()
                             .flex_col()
                             .size_full()
@@ -1253,7 +1257,7 @@ impl Render for DiffScreen {
                             .child(self.controls(window, cx))
                             .child(card)
                             .children(bar),
-                    )
+                    ))
                     .vertical_scrollbar(&self.scroll),
             )
             .child(status_bar(&self.ui, &self.app).hints(hints).child(status))

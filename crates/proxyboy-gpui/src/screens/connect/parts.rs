@@ -17,6 +17,7 @@ use crate::assets;
 use crate::model::ui::Ui;
 use crate::theme::{ActiveTokens as _, Tokens};
 use crate::widgets::focus_ring;
+use crate::widgets::reveal::{stop, stop_if, Reveal};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CardVariant {
@@ -36,10 +37,10 @@ pub fn card_button(
     disabled: bool,
     t: &Tokens,
     on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
+) -> Reveal<Stateful<Div>> {
     let enabled = !disabled;
     let ring = focus_ring(t);
-    div()
+    let button = div()
         .id(id)
         .role(Role::Button)
         .flex()
@@ -71,12 +72,12 @@ pub fn card_button(
         })
         .when(!enabled, |this| this.opacity(0.4))
         .when(enabled, |this| {
-            this.tab_index(0)
-                .focus_visible(move |s| s.shadow(ring))
+            this.focus_visible(move |s| s.shadow(ring))
                 // A click leaves the focus where it was, as WebKit does with a button.
                 .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                 .on_click(on_click)
-        })
+        });
+    stop_if(enabled, button)
 }
 
 /// Where a card was laid out last, so the screen can scroll it into view.
@@ -261,21 +262,22 @@ impl RenderOnce for Rich {
         // The paragraph takes that focus; a mouse click goes to the link's own range.
         let by_key = actions[0].clone();
         let ring = focus_ring(cx.tokens());
-        div()
-            .id(self.id)
-            .tab_index(0)
-            .focus_visible(move |s| s.shadow(ring))
-            .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-            .on_click(move |event, window, cx| {
-                if event.is_keyboard() {
-                    by_key(window, cx)
-                }
-            })
-            .child(
-                InteractiveText::new("text", text)
-                    .on_click(ranges, move |ix, window, cx| actions[ix](window, cx)),
-            )
-            .into_any_element()
+        stop(
+            div()
+                .id(self.id)
+                .focus_visible(move |s| s.shadow(ring))
+                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                .on_click(move |event, window, cx| {
+                    if event.is_keyboard() {
+                        by_key(window, cx)
+                    }
+                })
+                .child(
+                    InteractiveText::new("text", text)
+                        .on_click(ranges, move |ix, window, cx| actions[ix](window, cx)),
+                ),
+        )
+        .into_any_element()
     }
 }
 

@@ -26,6 +26,7 @@ use crate::logic::format::pretty_json;
 use crate::logic::json_diff::scalar_json;
 use crate::theme::{ActiveTokens as _, Tokens};
 use crate::widgets::empty_state::empty_state;
+use crate::widgets::reveal::stop;
 use crate::widgets::{focus_ring, icon};
 
 /// Large arrays render in pages so a 10k-item response does not freeze the view.
@@ -284,45 +285,46 @@ impl JsonTree {
         let label = row.name.as_ref().map(|name| format!("{name}: "));
         match &row.kind {
             // A `<button>`: in the tab order, `hover:bg-hover focus-visible:bg-hover`.
-            RowKind::Container { open, summary } => div()
-                .id(("json-node", ix))
-                .role(Role::Button)
-                .aria_expanded(*open)
-                .tab_index(0)
-                .flex()
-                .w_full()
-                .items_center()
-                .cursor_pointer()
-                .pl(px(pad))
-                .hover(|s| s.bg(t.hover))
-                .focus_visible(|s| s.bg(t.hover))
-                .on_mouse_down(gpui::MouseButton::Left, |_, window, _| {
-                    window.prevent_default()
-                })
-                .on_click(cx.listener(move |this, _, _, cx| this.toggle(ix, cx)))
-                .child(
-                    div()
-                        .flex()
-                        .flex_none()
-                        .w(px(16.))
-                        .justify_center()
-                        .child(icon(
-                            if *open {
-                                "chevron-down"
-                            } else {
-                                "chevron-right"
-                            },
-                            px(12.),
-                            t.faint,
-                        )),
-                )
-                .children(label.map(|label| div().text_color(t.muted).child(label)))
-                .child(
-                    div()
-                        .text_color(t.faint)
-                        .child(SharedString::from(summary.clone())),
-                )
-                .into_any_element(),
+            RowKind::Container { open, summary } => stop(
+                div()
+                    .id(("json-node", ix))
+                    .role(Role::Button)
+                    .aria_expanded(*open)
+                    .flex()
+                    .w_full()
+                    .items_center()
+                    .cursor_pointer()
+                    .pl(px(pad))
+                    .hover(|s| s.bg(t.hover))
+                    .focus_visible(|s| s.bg(t.hover))
+                    .on_mouse_down(gpui::MouseButton::Left, |_, window, _| {
+                        window.prevent_default()
+                    })
+                    .on_click(cx.listener(move |this, _, _, cx| this.toggle(ix, cx)))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_none()
+                            .w(px(16.))
+                            .justify_center()
+                            .child(icon(
+                                if *open {
+                                    "chevron-down"
+                                } else {
+                                    "chevron-right"
+                                },
+                                px(12.),
+                                t.faint,
+                            )),
+                    )
+                    .children(label.map(|label| div().text_color(t.muted).child(label)))
+                    .child(
+                        div()
+                            .text_color(t.faint)
+                            .child(SharedString::from(summary.clone())),
+                    ),
+            )
+            .into_any_element(),
             RowKind::Leaf { text, string } => {
                 // The key and the value are one run of text, so a wrapped value goes on
                 // under the key.
@@ -360,11 +362,10 @@ impl JsonTree {
                 div()
                     .flex()
                     .pl(px(pad + 16.))
-                    .child(
+                    .child(stop(
                         div()
                             .id(("json-more", ix))
                             .role(Role::Button)
-                            .tab_index(0)
                             .cursor_pointer()
                             .text_color(t.wire)
                             .hover(|s| s.underline())
@@ -377,7 +378,7 @@ impl JsonTree {
                                 "Show {} more of {rest}",
                                 PAGE.min(rest)
                             ))),
-                    )
+                    ))
                     .into_any_element()
             }
         }

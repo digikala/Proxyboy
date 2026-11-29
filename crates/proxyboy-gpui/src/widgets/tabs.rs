@@ -12,7 +12,7 @@ use gpui::{
 };
 use gpui_component::StyledExt as _;
 
-use super::focus_ring;
+use super::{focus_ring, reveal::reveal};
 use crate::assets;
 use crate::theme::ActiveTokens as _;
 
@@ -153,25 +153,22 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Tabs<T> {
             .children(self.tabs.into_iter().enumerate().map(|(i, (id, label))| {
                 let on = at == Some(i);
                 let on_change = on_change.clone();
+                // `tabIndex={on ? 0 : -1}` with arrows, else every tab is a stop. gpui
+                // reads it from the handle the element tracks.
+                let focus = handles[i].clone().tab_stop(!arrows || on);
                 // `whitespace-nowrap`; underline `h-[34px] border-b-2`, `border-signal-dot`
                 // on the chosen tab; chosen `font-semibold text-fg`, else `text-faint
                 // hover:text-fg`.
-                div()
+                let selector = format!("tab-{label}");
+                let tab = div()
                     .id(i)
+                    .debug_selector(move || selector)
                     .role(Role::Tab)
                     .aria_selected(on)
                     .flex()
                     .items_center()
                     .whitespace_nowrap()
-                    .track_focus(&handles[i])
-                    .map(|this| {
-                        if arrows {
-                            // `tabIndex={on ? 0 : -1}`
-                            this.tab_stop(on)
-                        } else {
-                            this.tab_index(0)
-                        }
-                    })
+                    .track_focus(&focus)
                     .focus_visible(|s| s.shadow(focus_ring(&t)))
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                     .when(underline, |this| {
@@ -191,7 +188,8 @@ impl<T: Clone + PartialEq + 'static> RenderOnce for Tabs<T> {
                     .when_some(on_change, |this, handler| {
                         this.on_click(move |_, window, cx| handler(&id, window, cx))
                     })
-                    .child(label)
+                    .child(label);
+                reveal(&focus, tab)
             }))
     }
 }

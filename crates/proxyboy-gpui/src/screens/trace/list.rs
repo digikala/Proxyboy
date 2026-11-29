@@ -38,6 +38,7 @@ use crate::views::flow_table::{
     SelectPrevious, TogglePause,
 };
 use crate::widgets::level_badge::{level_color, level_name};
+use crate::widgets::reveal::reveal;
 use crate::widgets::status_color::status_color;
 use crate::widgets::tag::tag;
 use crate::widgets::tooltip::tooltip;
@@ -773,50 +774,54 @@ impl Render for TraceList {
             .child(
                 // `role="grid" aria-label="Trace lines and flows" tabIndex={0}`,
                 // `focus-visible:shadow-[inset_0_0_0_1px_var(--color-wire)]`
-                div()
-                    .id("trace-list")
-                    .role(Role::Grid)
-                    .aria_label("Trace lines and flows")
-                    .aria_row_count(rows.len())
-                    .key_context("FlowTable TraceList")
-                    .track_focus(&self.focus)
-                    .on_action(cx.listener(|this, _: &SelectNext, _, cx| {
-                        this.move_selection(true, false, cx)
-                    }))
-                    .on_action(cx.listener(|this, _: &SelectPrevious, _, cx| {
-                        this.move_selection(false, false, cx)
-                    }))
-                    .on_action(cx.listener(|this, _: &ExtendNext, _, cx| {
-                        this.move_selection(true, true, cx)
-                    }))
-                    .on_action(cx.listener(|this, _: &ExtendPrevious, _, cx| {
-                        this.move_selection(false, true, cx)
-                    }))
-                    .on_action(cx.listener(Self::select_all))
-                    .on_action(cx.listener(Self::space))
-                    .on_action(cx.listener(Self::remove_selected))
-                    .on_key_down(cx.listener(Self::key_down))
-                    .flex_1()
-                    .min_h_0()
-                    .rounded(px(8.))
-                    .focus_visible(|s| {
-                        s.shadow(vec![gpui::BoxShadow {
-                            color: t.wire,
-                            offset: point(px(0.), px(0.)),
-                            blur_radius: px(0.),
-                            spread_radius: px(1.),
-                            inset: true,
-                        }])
-                    })
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|this, _, window, cx| window.focus(&this.focus, cx)),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(|this, _, window, cx| window.focus(&this.focus, cx)),
-                    )
-                    .child(body),
+                reveal(
+                    &self.focus,
+                    div()
+                        .id("trace-list")
+                        .debug_selector(|| "trace-list".into())
+                        .role(Role::Grid)
+                        .aria_label("Trace lines and flows")
+                        .aria_row_count(rows.len())
+                        .key_context("FlowTable TraceList")
+                        .track_focus(&self.focus)
+                        .on_action(cx.listener(|this, _: &SelectNext, _, cx| {
+                            this.move_selection(true, false, cx)
+                        }))
+                        .on_action(cx.listener(|this, _: &SelectPrevious, _, cx| {
+                            this.move_selection(false, false, cx)
+                        }))
+                        .on_action(cx.listener(|this, _: &ExtendNext, _, cx| {
+                            this.move_selection(true, true, cx)
+                        }))
+                        .on_action(cx.listener(|this, _: &ExtendPrevious, _, cx| {
+                            this.move_selection(false, true, cx)
+                        }))
+                        .on_action(cx.listener(Self::select_all))
+                        .on_action(cx.listener(Self::space))
+                        .on_action(cx.listener(Self::remove_selected))
+                        .on_key_down(cx.listener(Self::key_down))
+                        .flex_1()
+                        .min_h_0()
+                        .rounded(px(8.))
+                        .focus_visible(|s| {
+                            s.shadow(vec![gpui::BoxShadow {
+                                color: t.wire,
+                                offset: point(px(0.), px(0.)),
+                                blur_radius: px(0.),
+                                spread_radius: px(1.),
+                                inset: true,
+                            }])
+                        })
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|this, _, window, cx| window.focus(&this.focus, cx)),
+                        )
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(|this, _, window, cx| window.focus(&this.focus, cx)),
+                        )
+                        .child(body),
+                ),
             )
             .children(self.menu.as_ref().map(|(menu, _)| menu.clone()))
     }

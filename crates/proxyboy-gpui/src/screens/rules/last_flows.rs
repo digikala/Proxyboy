@@ -12,6 +12,7 @@ use crate::model::ui::Ui;
 use crate::theme::ActiveTokens as _;
 use crate::widgets::caption::caption;
 use crate::widgets::focus_ring;
+use crate::widgets::reveal::stop;
 use crate::widgets::tag::tag;
 use crate::widgets::tooltip::tooltip;
 
@@ -94,49 +95,50 @@ impl RenderOnce for LastFlows {
             // `grid h-[30px] grid-cols-[40px_minmax(0,1fr)_auto] items-center gap-x-2.5
             // rounded-[5px] border border-line bg-panel px-2.5 text-left font-mono
             // text-[12px] hover:border-strong`
-            div()
-                .id(SharedString::from(format!("last-flow-{id}")))
-                .role(Role::Button)
-                .tab_index(0)
-                .focus_visible({
-                    let ring = ring.clone();
-                    move |s| s.shadow(ring)
-                })
-                .flex()
-                .items_center()
-                .gap(px(10.))
-                .h(px(30.))
-                .rounded(px(5.))
-                .border_1()
-                .border_color(t.line)
-                .hover(move |s| s.border_color(strong))
-                .bg(t.panel)
-                .px(px(10.))
-                .font_family(assets::MONO)
-                .text_size(px(12.))
-                .tooltip(tooltip(format!("Open flow #{id} in capture")))
-                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                .on_click(move |_, _, cx| ui.update(cx, |ui, cx| ui.open_flow(id, cx)))
-                .child(
-                    div()
-                        .flex_none()
-                        .w(px(40.))
-                        .text_color(t.faint)
-                        .child(id.to_string()),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .truncate()
-                        .child((self.middle)(&flow)),
-                )
-                .child(
-                    div()
-                        .flex_none()
-                        .text_color(t.muted)
-                        .child(format_duration(flow.duration_ms)),
-                )
+            stop(
+                div()
+                    .id(SharedString::from(format!("last-flow-{id}")))
+                    .role(Role::Button)
+                    .focus_visible({
+                        let ring = ring.clone();
+                        move |s| s.shadow(ring)
+                    })
+                    .flex()
+                    .items_center()
+                    .gap(px(10.))
+                    .h(px(30.))
+                    .rounded(px(5.))
+                    .border_1()
+                    .border_color(t.line)
+                    .hover(move |s| s.border_color(strong))
+                    .bg(t.panel)
+                    .px(px(10.))
+                    .font_family(assets::MONO)
+                    .text_size(px(12.))
+                    .tooltip(tooltip(format!("Open flow #{id} in capture")))
+                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                    .on_click(move |_, _, cx| ui.update(cx, |ui, cx| ui.open_flow(id, cx)))
+                    .child(
+                        div()
+                            .flex_none()
+                            .w(px(40.))
+                            .text_color(t.faint)
+                            .child(id.to_string()),
+                    )
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .truncate()
+                            .child((self.middle)(&flow)),
+                    )
+                    .child(
+                        div()
+                            .flex_none()
+                            .text_color(t.muted)
+                            .child(format_duration(flow.duration_ms)),
+                    ),
+            )
         });
         div()
             .flex()

@@ -32,6 +32,7 @@ use crate::model::flows::Flows;
 use crate::model::ui::{Ui, View};
 use crate::theme::{ActiveTokens as _, Tokens};
 use crate::views::context_menu::{ContextMenu, MenuEntry, MenuItem};
+use crate::widgets::reveal::stop;
 use crate::widgets::text_input::{input_state, text_input};
 use crate::widgets::tooltip::tooltip;
 use crate::widgets::{focus_ring, icon};
@@ -915,81 +916,83 @@ fn render_row(key: &str, row: &RowItem, rcx: &RowContext, t: &Tokens) -> AnyElem
             .child(gpui::StyledText::new(text).with_highlights(highlights))
     };
     let opens = row.opens.clone();
-    let main = div()
-        .id(key_id("open", key))
-        .role(Role::Button)
-        .aria_label(title.clone())
-        .tab_index(0)
-        .focus_visible(|s| s.shadow(focus_ring(t)))
-        .rounded(px(5.))
-        .flex()
-        .h_full()
-        .min_w_0()
-        .flex_1()
-        .items_center()
-        .gap(px(6.))
-        .pr(px(8.))
-        .pl(px(if row.nested { 20. } else { 8. }))
-        .on_any_mouse_down(|_, window, _| window.prevent_default())
-        .on_click({
-            let this = rcx.this.clone();
-            move |_, _, cx| {
-                let _ = this.update(cx, |this, cx| this.open(&opens, cx));
-            }
-        })
-        .when(rcx.tips, |this| this.tooltip(tooltip(title)))
-        .child(label)
-        .when_some(row.count, |this, count| {
-            this.child(
-                div()
-                    .flex_none()
-                    .font_weight(FontWeight::NORMAL)
-                    .text_color(t.faint)
-                    .child(count.to_string()),
-            )
-        });
+    let main = stop(
+        div()
+            .id(key_id("open", key))
+            .role(Role::Button)
+            .aria_label(title.clone())
+            .focus_visible(|s| s.shadow(focus_ring(t)))
+            .rounded(px(5.))
+            .flex()
+            .h_full()
+            .min_w_0()
+            .flex_1()
+            .items_center()
+            .gap(px(6.))
+            .pr(px(8.))
+            .pl(px(if row.nested { 20. } else { 8. }))
+            .on_any_mouse_down(|_, window, _| window.prevent_default())
+            .on_click({
+                let this = rcx.this.clone();
+                move |_, _, cx| {
+                    let _ = this.update(cx, |this, cx| this.open(&opens, cx));
+                }
+            })
+            .when(rcx.tips, |this| this.tooltip(tooltip(title)))
+            .child(label)
+            .when_some(row.count, |this, count| {
+                this.child(
+                    div()
+                        .flex_none()
+                        .font_weight(FontWeight::NORMAL)
+                        .text_color(t.faint)
+                        .child(count.to_string()),
+                )
+            }),
+    );
 
     let toggle = row.expanded.clone().map(|(expanded, fold)| {
         let this = rcx.this.clone();
         // In the row's left padding, so the labels of all rows stay in one line.
-        div()
-            .id(key_id("toggle", key))
-            .group(TOGGLE_GROUP)
-            .role(Role::Button)
-            .aria_expanded(expanded)
-            .aria_label(format!(
-                "{} the hosts of {}",
-                if expanded { "Hide" } else { "Show" },
-                row.label
-            ))
-            .tab_index(0)
-            .focus_visible(|s| s.shadow(focus_ring(t)))
-            .absolute()
-            .top_0()
-            .bottom_0()
-            .left(px(-6.))
-            .w(px(12.))
-            .flex()
-            .items_center()
-            .justify_center()
-            .on_any_mouse_down(|_, window, _| window.prevent_default())
-            .on_click(move |_, _, cx| {
-                // Drawn over the row's own button: the click is this one's alone.
-                cx.stop_propagation();
-                let _ = this.update(cx, |this, cx| this.toggle(&fold, cx));
-            })
-            .child(
-                icon(
-                    if expanded {
-                        "chevron-down"
-                    } else {
-                        "chevron-right"
-                    },
-                    px(9.),
-                    t.faint,
-                )
-                .group_hover(TOGGLE_GROUP, |s| s.text_color(t.fg)),
-            )
+        stop(
+            div()
+                .id(key_id("toggle", key))
+                .group(TOGGLE_GROUP)
+                .role(Role::Button)
+                .aria_expanded(expanded)
+                .aria_label(format!(
+                    "{} the hosts of {}",
+                    if expanded { "Hide" } else { "Show" },
+                    row.label
+                ))
+                .focus_visible(|s| s.shadow(focus_ring(t)))
+                .absolute()
+                .top_0()
+                .bottom_0()
+                .left(px(-6.))
+                .w(px(12.))
+                .flex()
+                .items_center()
+                .justify_center()
+                .on_any_mouse_down(|_, window, _| window.prevent_default())
+                .on_click(move |_, _, cx| {
+                    // Drawn over the row's own button: the click is this one's alone.
+                    cx.stop_propagation();
+                    let _ = this.update(cx, |this, cx| this.toggle(&fold, cx));
+                })
+                .child(
+                    icon(
+                        if expanded {
+                            "chevron-down"
+                        } else {
+                            "chevron-right"
+                        },
+                        px(9.),
+                        t.faint,
+                    )
+                    .group_hover(TOGGLE_GROUP, |s| s.text_color(t.fg)),
+                ),
+        )
     });
 
     let drop_line = row.drop_edge.map(|edge| {
@@ -1062,107 +1065,110 @@ fn render_section(key: &str, section: &SectionItem, rcx: &RowContext, t: &Tokens
     let fold = section.key;
     let this = rcx.this.clone();
     let open = section.open;
-    let title = div()
-        .id(key_id("section", key))
-        .group(SECTION_GROUP)
-        .role(Role::Button)
-        .aria_expanded(open)
-        .aria_label(section.title.clone())
-        .tab_index(0)
-        .focus_visible(|s| s.shadow(focus_ring(t)))
-        .flex()
-        .min_w_0()
-        .flex_1()
-        .items_center()
-        .gap(px(4.))
-        .on_any_mouse_down(|_, window, _| window.prevent_default())
-        .on_click(move |_, _, cx| {
-            let _ = this.update(cx, |this, cx| this.toggle(fold, cx));
-        })
-        // `<Caption className="truncate group-hover:text-fg">`
-        .child(
-            div()
-                .min_w_0()
-                .truncate()
-                .font_family(assets::MONO)
-                .text_size(px(10.))
-                .text_color(t.faint)
-                .group_hover(SECTION_GROUP, |s| s.text_color(t.fg))
-                .child(section.title.to_uppercase()),
-        )
-        .when(!open, |this| {
-            this.child(icon("chevron-right", px(9.), t.faint))
-        });
+    let title = stop(
+        div()
+            .id(key_id("section", key))
+            .group(SECTION_GROUP)
+            .role(Role::Button)
+            .aria_expanded(open)
+            .aria_label(section.title.clone())
+            .focus_visible(|s| s.shadow(focus_ring(t)))
+            .flex()
+            .min_w_0()
+            .flex_1()
+            .items_center()
+            .gap(px(4.))
+            .on_any_mouse_down(|_, window, _| window.prevent_default())
+            .on_click(move |_, _, cx| {
+                let _ = this.update(cx, |this, cx| this.toggle(fold, cx));
+            })
+            // `<Caption className="truncate group-hover:text-fg">`
+            .child(
+                div()
+                    .min_w_0()
+                    .truncate()
+                    .font_family(assets::MONO)
+                    .text_size(px(10.))
+                    .text_color(t.faint)
+                    .group_hover(SECTION_GROUP, |s| s.text_color(t.fg))
+                    .child(section.title.to_uppercase()),
+            )
+            .when(!open, |this| {
+                this.child(icon("chevron-right", px(9.), t.faint))
+            }),
+    );
 
     let actions = section.pinned.map(|actions| {
         let all = {
             let ui = rcx.this.clone();
-            div()
-                .id("pinned-all")
-                .role(Role::Button)
-                .aria_toggled(if actions.all_active {
-                    Toggled::True
-                } else {
-                    Toggled::False
-                })
-                .tab_index(0)
-                .focus_visible(|s| s.shadow(focus_ring(t)))
-                .rounded(px(3.))
-                .px(px(4.))
-                .font_family(assets::MONO)
-                .text_size(px(10.))
-                .map(|this| {
-                    if actions.all_active {
-                        this.bg(t.select)
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(t.fg)
+            stop(
+                div()
+                    .id("pinned-all")
+                    .role(Role::Button)
+                    .aria_toggled(if actions.all_active {
+                        Toggled::True
                     } else {
-                        this.text_color(t.faint).hover(|s| s.text_color(t.fg))
-                    }
-                })
-                .when(rcx.tips, |this| {
-                    this.tooltip(tooltip("Show the flows of every pinned host"))
-                })
-                .on_any_mouse_down(|_, window, _| window.prevent_default())
-                .on_click(move |_, _, cx| {
-                    let _ = ui.update(cx, |this, cx| {
-                        this.open(
-                            &Opens::Scope(Scope {
-                                client: None,
-                                host: None,
-                                pinned_only: true,
-                            }),
-                            cx,
-                        )
-                    });
-                })
-                .child("all")
+                        Toggled::False
+                    })
+                    .focus_visible(|s| s.shadow(focus_ring(t)))
+                    .rounded(px(3.))
+                    .px(px(4.))
+                    .font_family(assets::MONO)
+                    .text_size(px(10.))
+                    .map(|this| {
+                        if actions.all_active {
+                            this.bg(t.select)
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(t.fg)
+                        } else {
+                            this.text_color(t.faint).hover(|s| s.text_color(t.fg))
+                        }
+                    })
+                    .when(rcx.tips, |this| {
+                        this.tooltip(tooltip("Show the flows of every pinned host"))
+                    })
+                    .on_any_mouse_down(|_, window, _| window.prevent_default())
+                    .on_click(move |_, _, cx| {
+                        let _ = ui.update(cx, |this, cx| {
+                            this.open(
+                                &Opens::Scope(Scope {
+                                    client: None,
+                                    host: None,
+                                    pinned_only: true,
+                                }),
+                                cx,
+                            )
+                        });
+                    })
+                    .child("all"),
+            )
         };
         let sort = actions.sort.then(|| {
             let this = rcx.this.clone();
             let bounds = rcx.sort_button.clone();
-            div()
-                .id("pinned-sort")
-                .group(SORT_GROUP)
-                .role(Role::Button)
-                .aria_label("Sort pinned hosts")
-                .tab_index(0)
-                .focus_visible(|s| s.shadow(focus_ring(t)))
-                .flex()
-                .size(px(16.))
-                .items_center()
-                .justify_center()
-                .rounded(px(3.))
-                .when(rcx.tips, |this| this.tooltip(tooltip("Sort pinned hosts")))
-                .on_any_mouse_down(|_, window, _| window.prevent_default())
-                .on_click(move |_, window, cx| {
-                    let _ = this.update(cx, |this, cx| this.open_sort_menu(window, cx));
-                })
-                .on_prepaint(move |b, _, _| bounds.set(Some(b)))
-                .child(
-                    icon("arrow-down-up", px(10.), t.faint)
-                        .group_hover(SORT_GROUP, |s| s.text_color(t.fg)),
-                )
+            stop(
+                div()
+                    .id("pinned-sort")
+                    .group(SORT_GROUP)
+                    .role(Role::Button)
+                    .aria_label("Sort pinned hosts")
+                    .focus_visible(|s| s.shadow(focus_ring(t)))
+                    .flex()
+                    .size(px(16.))
+                    .items_center()
+                    .justify_center()
+                    .rounded(px(3.))
+                    .when(rcx.tips, |this| this.tooltip(tooltip("Sort pinned hosts")))
+                    .on_any_mouse_down(|_, window, _| window.prevent_default())
+                    .on_click(move |_, window, cx| {
+                        let _ = this.update(cx, |this, cx| this.open_sort_menu(window, cx));
+                    })
+                    .on_prepaint(move |b, _, _| bounds.set(Some(b)))
+                    .child(
+                        icon("arrow-down-up", px(10.), t.faint)
+                            .group_hover(SORT_GROUP, |s| s.text_color(t.fg)),
+                    ),
+            )
         });
         div()
             .flex()
@@ -1238,6 +1244,7 @@ impl Render for Sources {
         let query_set = !self.query.is_empty();
         div()
             .id("sources")
+            .debug_selector(|| "sources".into())
             .role(Role::Navigation)
             .aria_label("Sources")
             .flex()

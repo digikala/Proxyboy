@@ -40,6 +40,7 @@ use crate::assets;
 use crate::logic::format::BodyLanguage;
 use crate::logic::http_message::{tokenize, Token, Tone};
 use crate::theme::{ActiveTokens as _, AppTheme, Tokens};
+use crate::widgets::reveal::reveal;
 
 actions!(
     code_view,
@@ -906,7 +907,8 @@ impl Render for CodeView {
             .size_full()
             .min_h_0()
             .overflow_hidden()
-            .child(
+            .child(reveal(
+                &self.editor.focus_handle(cx),
                 Editor::new(&self.editor)
                     .appearance(false)
                     .bordered(false)
@@ -917,7 +919,7 @@ impl Render for CodeView {
                     .font_family(assets::MONO)
                     .text_size(px(12.))
                     .line_height(px(21.)),
-            )
+            ))
     }
 }
 

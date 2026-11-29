@@ -7,7 +7,7 @@ use gpui::{
 };
 
 use super::button::OnClick;
-use super::{focus_ring, tooltip::tooltip};
+use super::{focus_ring, reveal::stop, tooltip::tooltip};
 use crate::theme::ActiveTokens as _;
 
 #[derive(IntoElement)]
@@ -54,7 +54,7 @@ impl RenderOnce for FilterChip {
         // `h-6 shrink-0 rounded-[4px] border px-[9px] text-[11px] whitespace-nowrap`;
         // on `border-fg bg-fg font-semibold text-bg`, off `border-strong text-muted
         // hover:text-fg`.
-        div()
+        let chip = div()
             .id(self.id)
             .role(Role::Button)
             // `aria-pressed`
@@ -84,13 +84,13 @@ impl RenderOnce for FilterChip {
                         .hover(|s| s.text_color(t.fg))
                 }
             })
-            .tab_index(0)
             .focus_visible(|s| s.shadow(focus_ring(&t)))
             .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
             .when_some(self.on_click, |this, handler| {
                 this.on_click(move |event, window, cx| handler(event, window, cx))
             })
             .when_some(self.title, |this, title| this.tooltip(tooltip(title)))
-            .child(self.label)
+            .child(self.label);
+        stop(chip)
     }
 }

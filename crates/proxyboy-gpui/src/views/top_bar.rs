@@ -29,6 +29,7 @@ use crate::screens::diff::model::{summary as diff_summary, Compare};
 use crate::theme::{ActiveTokens as _, Tokens};
 use crate::views::context_menu::{ContextMenu, MenuEntry, MenuItem};
 use crate::widgets::kbd::kbd;
+use crate::widgets::reveal::stop;
 use crate::widgets::tag::{tag, TagSize};
 use crate::widgets::tooltip::tooltip;
 use crate::widgets::{focus_ring, icon};
@@ -155,7 +156,6 @@ fn icon_control(
         .group(id)
         .w(px(30.))
         .justify_center()
-        .tab_index(0)
         .hover(|s| s.bg(t.hover))
         .focus_visible(|s| s.shadow(focus_ring(t)))
         .tooltip(tooltip(label))
@@ -171,6 +171,13 @@ struct WithPopup<E> {
 
 fn with_popup<E: Element>(inner: E, popup: HasPopup) -> WithPopup<E> {
     WithPopup { inner, popup }
+}
+
+/// So that it can be a tab stop (`widgets::reveal::stop`).
+impl<E: Element + InteractiveElement> InteractiveElement for WithPopup<E> {
+    fn interactivity(&mut self) -> &mut gpui::Interactivity {
+        self.inner.interactivity()
+    }
 }
 
 impl<E: Element> Element for WithPopup<E> {
@@ -392,18 +399,19 @@ impl TopBar {
         // `rounded-[3px] hover:bg-tint`
         let copy_button = |id: &'static str, text: String, title: String, label: String| {
             let copied = text.clone();
-            div()
-                .id(id)
-                .role(Role::Button)
-                .aria_label(label)
-                .rounded(px(3.))
-                .tab_index(0)
-                .hover(|s| s.bg(t.tint))
-                .focus_visible(|s| s.shadow(focus_ring(&t)))
-                .tooltip(tooltip(title))
-                .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-                .on_click(cx.listener(move |this, _, _, cx| this.copy(copied.clone(), cx)))
-                .child(text)
+            stop(
+                div()
+                    .id(id)
+                    .role(Role::Button)
+                    .aria_label(label)
+                    .rounded(px(3.))
+                    .hover(|s| s.bg(t.tint))
+                    .focus_visible(|s| s.shadow(focus_ring(&t)))
+                    .tooltip(tooltip(title))
+                    .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
+                    .on_click(cx.listener(move |this, _, _, cx| this.copy(copied.clone(), cx)))
+                    .child(text),
+            )
         };
 
         // `control min-w-0 gap-[7px] px-2.5`
@@ -474,7 +482,7 @@ impl TopBar {
                         // `-ml-1 rounded-[3px] px-1 text-[11px] hover:bg-tint
                         // hover:text-fg`, `bg-tint text-fg` while open, else `text-faint`.
                         // `aria-haspopup="menu" aria-expanded`
-                        this.child(with_popup(
+                        this.child(stop(with_popup(
                             div()
                                 .id("address-more")
                                 .aria_expanded(menu_open)
@@ -487,7 +495,6 @@ impl TopBar {
                                 .rounded(px(3.))
                                 .px(px(4.))
                                 .text_size(px(11.))
-                                .tab_index(0)
                                 .map(|this| {
                                     if menu_open {
                                         this.bg(t.tint).text_color(t.fg)
@@ -521,7 +528,7 @@ impl TopBar {
                                 })
                                 .child(format!("+{}", networks.len() - 1)),
                             HasPopup::Menu,
-                        ))
+                        )))
                     }),
             })
             .when(is_mock, |this| {
@@ -578,7 +585,7 @@ impl Render for TopBar {
             .when(view == View::Capture, |this| {
                 let word = if sources_visible { "Hide" } else { "Show" };
                 let ui = ui.clone();
-                this.child(
+                this.child(stop(
                     icon_control(
                         "sources-toggle",
                         "panel-left",
@@ -589,7 +596,7 @@ impl Render for TopBar {
                     .ml(px(6.))
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                     .on_click(move |_, _, cx| ui.update(cx, |ui, cx| ui.toggle_sources(cx))),
-                )
+                ))
             });
 
         let field = {
@@ -598,7 +605,7 @@ impl Render for TopBar {
             // rounded-[6px] border border-strong bg-bg px-2.5 text-left font-mono
             // text-[12px] text-faint`
             // `aria-haspopup="dialog" aria-expanded`
-            with_popup(
+            stop(with_popup(
                 div()
                     .id("command-field")
                     .role(Role::Button)
@@ -619,7 +626,6 @@ impl Render for TopBar {
                     .font_family(assets::MONO)
                     .text_size(px(12.))
                     .text_color(t.faint)
-                    .tab_index(0)
                     .focus_visible(|s| s.shadow(focus_ring(&t)))
                     .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
                     .on_click(move |_, _, cx| ui.update(cx, |ui, cx| ui.set_command_open(true, cx)))
@@ -651,7 +657,7 @@ impl Render for TopBar {
                     })
                     .child(kbd("⌘K")),
                 HasPopup::Dialog,
-            )
+            ))
         };
 
         let right = div()
@@ -671,7 +677,7 @@ impl Render for TopBar {
                     } else {
                         "Resume capture"
                     };
-                    this.child(
+                    this.child(stop(
                         icon_control("pair", "qr-code", "Pair a device", t.muted, &t).on_click(
                             move |_, _, cx| {
                                 pair_ui.update(cx, |ui, cx| {
@@ -686,9 +692,9 @@ impl Render for TopBar {
                                 })
                             },
                         ),
-                    )
+                    ))
                     .child(self.address(true, cx))
-                    .child(
+                    .child(stop(
                         icon_control(
                             "capturing",
                             if capturing { "pause" } else { "play" },
@@ -699,8 +705,8 @@ impl Render for TopBar {
                         .on_click(move |_, _, cx| {
                             pause_app.update(cx, |app, cx| app.set_capturing(!capturing, cx))
                         }),
-                    )
-                    .child(
+                    ))
+                    .child(stop(
                         icon_control(
                             "clear",
                             "trash-2",
@@ -709,18 +715,17 @@ impl Render for TopBar {
                             &t,
                         )
                         .on_click(|_, _, cx| bridge::host(cx).clear_flows(None)),
-                    )
+                    ))
                 } else {
                     let ui = ui.clone();
                     // `control gap-[7px] px-2.5 text-muted hover:bg-hover hover:text-fg`
-                    this.child(
+                    this.child(stop(
                         control(&t)
                             .id("back-to-capture")
                             .role(Role::Button)
                             .gap(px(7.))
                             .px(px(10.))
                             .text_color(t.muted)
-                            .tab_index(0)
                             .hover(|s| s.bg(t.hover).text_color(t.fg))
                             .focus_visible(|s| s.shadow(focus_ring(&t)))
                             .on_click(move |_, _, cx| {
@@ -728,7 +733,7 @@ impl Render for TopBar {
                             })
                             .child("capture")
                             .child(kbd("esc")),
-                    )
+                    ))
                     .child(self.address(false, cx))
                 }
             });
@@ -737,6 +742,7 @@ impl Render for TopBar {
         // pr-3.5`, `pl-[84px]` on a Mac and `pl-3.5` on Windows.
         div()
             .id("top-bar")
+            .debug_selector(|| "top-bar".into())
             .flex()
             .flex_none()
             .items_center()
