@@ -13,7 +13,7 @@ pub const SANS: &str = "IBM Plex Sans";
 pub const MONO: &str = "IBM Plex Mono";
 
 /// Every file this app bundles, by the path an `AssetSource` is asked for.
-const FILES: [(&str, &[u8]); 22] = [
+const FILES: [(&str, &[u8]); 23] = [
     (
         "fonts/IBMPlexSans-Regular.ttf",
         include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf"),
@@ -38,6 +38,8 @@ const FILES: [(&str, &[u8]); 22] = [
         "fonts/IBMPlexMono-SemiBold.ttf",
         include_bytes!("../assets/fonts/IBMPlexMono-SemiBold.ttf"),
     ),
+    // The top bar's mark (src/assets/mark.svg), drawn in its own colours.
+    ("mark.svg", include_bytes!("../assets/mark.svg")),
     (
         "icons/check-bold.svg",
         include_bytes!("../assets/icons/check-bold.svg"),

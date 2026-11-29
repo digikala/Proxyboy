@@ -156,6 +156,13 @@ impl ContextMenu {
         })
     }
 
+    /// Shows other items in the open menu, as a menu the TSX renders from the store
+    /// follows it (the networks of the top bar's `+1` after a status refresh).
+    pub fn set_items(&mut self, items: Vec<MenuItem>, cx: &mut Context<Self>) {
+        self.items = items;
+        cx.notify();
+    }
+
     fn dismiss(&mut self, _: &mut Window, cx: &mut Context<Self>) {
         if self.closed {
             return;

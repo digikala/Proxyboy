@@ -1,153 +1,376 @@
-//! The window frame of `src/App.tsx`: top bar, the view, status bar. WP0 spike: every
-//! region is a placeholder in its real size and colours (TopBar.tsx, Sources.tsx,
-//! FlowTable.tsx, Inspector.tsx, StatusBar.tsx); WP7 to WP10 fill them in.
+//! The window frame of `src/App.tsx`: the top bar, the view, the status bar, the dialogs
+//! and the toast, and `useGlobalShortcuts` (the window's keys and the Esc chain).
+//!
+//! The views themselves are still placeholders in their real places and sizes: the
+//! sources column (WP9), the flow table (WP8), the inspector (WP10), the live rules strip
+//! and the find row (WP11), the command bar (WP12) and the tool screens (WP13 on). The
+//! two splitters of capture (sources, inspector) are the real ones.
 
 use gpui::{
-    div, prelude::*, px, Context, Entity, FontWeight, MouseButton, MouseMoveEvent, Pixels,
-    SharedString, Subscription, Window,
+    div, prelude::*, px, Context, Entity, FocusHandle, FontWeight, KeyContext, Keystroke, Pixels,
+    PromptLevel, SharedString, Subscription, Window,
 };
 
-use gpui_component::InteractiveElementExt as _;
-
+use crate::actions::{
+    About, Back, ClearFlows, CloseWindow, Find, MenuCommand, Minimize, NewRule, OpenSettings, Save,
+    ToggleCommandBar, Zoom,
+};
 use crate::assets;
-use crate::model::app::AppModel;
+use crate::bridge;
+use crate::menu::{self, MenuBar};
+use crate::model::app::{AppEvent, AppModel};
+use crate::model::flows::Flows;
+use crate::model::ui::{ConnectPart, DetailLayout, Dialog, Ui, View};
 use crate::theme::{self, ActiveTokens, Tokens};
+use crate::views::status_bar::{hint, status_bar, Hint};
+use crate::views::top_bar::TopBar;
+use crate::widgets::splitter::{splitter, Direction, Fixed, SplitterOptions, SplitterState};
+use crate::widgets::toast::toast;
 
-/// TopBar.tsx: `h-[49px]`.
-pub const TOP_BAR_HEIGHT: Pixels = px(49.);
-/// TopBar.tsx: `pl-[84px]`, the room macOS draws the traffic lights in.
-const TRAFFIC_LIGHTS_WIDTH: Pixels = px(84.);
 /// The traffic lights' top edge. tauri.conf.json says (18, 24), but tao and gpui read y
 /// differently: tao grows the title bar to the button height plus y and leaves the
 /// buttons where AppKit put them in it, which centres them in the 49px bar; gpui puts
 /// the buttons' top edge at y. This is the y that centres the 14px buttons in the bar.
 pub const TRAFFIC_LIGHT_Y: Pixels = px(17.5);
-/// App.tsx: the sources column starts 228px wide, the inspector (right) 416px.
-const SOURCES_WIDTH: Pixels = px(228.);
-const INSPECTOR_WIDTH: Pixels = px(416.);
-/// App.tsx `minOther`: what the pane beside the sources (640) and beside the inspector
-/// (380) keep when the window is too small for both.
-const SOURCES_MIN_OTHER: Pixels = px(640.);
-const INSPECTOR_MIN_OTHER: Pixels = px(380.);
-/// Splitter.tsx: the divider is its own 1px `bg-line` element between the panes.
-const DIVIDER: Pixels = px(1.);
 
 pub struct Frame {
-    /// The press on the top bar may become a window move (gpui-component's TitleBar does
-    /// the same): set on mouse down unless a control took the press.
-    moving: bool,
+    /// The window's own focus, where Esc leaves a field to (`blur()`).
+    focus: FocusHandle,
     app: Entity<AppModel>,
-    _observe_app: Subscription,
+    flows: Entity<Flows>,
+    ui: Entity<Ui>,
+    top_bar: Entity<TopBar>,
+    /// App.tsx's splitters: the sources column, and the inspector beside or below the
+    /// table (one per layout, as the TSX keys the Splitter by the layout).
+    sources: Entity<SplitterState>,
+    inspector_right: Entity<SplitterState>,
+    inspector_bottom: Entity<SplitterState>,
+    _menu_bar: Entity<MenuBar>,
+    _subscriptions: Vec<Subscription>,
 }
 
 impl Frame {
-    pub fn new(app: Entity<AppModel>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        cx.observe_window_appearance(window, |_, window, cx| {
-            theme::system_appearance_changed(window.appearance(), cx);
-        })
-        .detach();
-        let _observe_app = cx.observe(&app, |_, _, cx| cx.notify());
-        Self {
-            moving: false,
-            app,
-            _observe_app,
-        }
-    }
-
-    /// The listening chip of TopBar.tsx in words, until WP7 draws it: the engine's state
-    /// and the address, or the error that stopped it.
-    fn status_text(&self, cx: &Context<Self>) -> (SharedString, bool) {
-        let Some(status) = &self.app.read(cx).status else {
-            return ("starting".into(), false);
-        };
-        let engine = &status.engine;
-        if let Some(error) = &engine.error {
-            return (error.clone().into(), true);
-        }
-        if !engine.running {
-            return ("starting".into(), false);
-        }
-        let state = if engine.capturing {
-            "listening"
-        } else {
-            "paused"
-        };
-        let ip = engine.addresses.first().map_or("127.0.0.1", String::as_str);
-        (format!("{state} {ip}:{}", engine.port).into(), false)
-    }
-
-    fn top_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let t = cx.tokens().clone();
-        let (status, failed) = self.status_text(cx);
-        div()
-            .id("top-bar")
-            .flex()
-            .flex_none()
-            .items_center()
-            .gap(px(14.))
-            .h(TOP_BAR_HEIGHT)
-            .pl(if cfg!(target_os = "macos") {
-                TRAFFIC_LIGHTS_WIDTH
-            } else {
-                px(14.)
-            })
-            .pr(px(14.))
-            .border_b_1()
-            .border_color(t.line)
-            .bg(t.panel)
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|this, _, window, _| this.moving = !window.default_prevented()),
-            )
-            .on_mouse_up(
-                MouseButton::Left,
-                cx.listener(|this, _, _, _| this.moving = false),
-            )
-            .on_mouse_move(cx.listener(|this, event: &MouseMoveEvent, window, _| {
-                if event.pressed_button != Some(MouseButton::Left) {
-                    this.moving = false;
-                } else if this.moving {
-                    this.moving = false;
-                    window.start_window_move();
+    pub fn new(
+        app: Entity<AppModel>,
+        flows: Entity<Flows>,
+        ui: Entity<Ui>,
+        menu_bar: Entity<MenuBar>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let _subscriptions = vec![
+            cx.observe_window_appearance(window, |_, window, cx| {
+                theme::system_appearance_changed(window.appearance(), cx);
+            }),
+            // This Mac's networks change while the app runs (Wi-Fi, a VPN): look again
+            // when the window comes back.
+            cx.observe_window_activation(window, |this, window, cx| {
+                if window.is_window_active() && this.app.read(cx).status.is_some() {
+                    this.app
+                        .update(cx, |app, cx| app.refresh_status(cx))
+                        .detach();
                 }
-            }))
-            .on_double_click(|_, window, _| window.titlebar_double_click())
-            .child(placeholder("top bar", t.faint))
-            .child(placeholder(status, if failed { t.err } else { t.faint }))
+            }),
+            cx.observe(&app, |_, _, cx| cx.notify()),
+            cx.observe(&flows, |_, _, cx| cx.notify()),
+            cx.observe(&ui, |_, _, cx| cx.notify()),
+            // What the stores report goes to the one toast (`useUi.showToast`).
+            cx.subscribe(&app, |this, _, event: &AppEvent, cx| match event {
+                AppEvent::Toast(message) => {
+                    let message = message.clone();
+                    this.ui.update(cx, |ui, cx| ui.show_toast(message, cx));
+                }
+            }),
+        ];
+        let split = |options: SplitterOptions, cx: &mut Context<Self>| {
+            cx.new(|cx| SplitterState::new(options, cx))
+        };
+        let sources = split(
+            SplitterOptions::new(Direction::Row, Fixed::First, 228., "sources")
+                .min(160.)
+                .max(420.)
+                .min_other(640.),
+            cx,
+        );
+        // In a small window the table keeps `min_other`, and the inspector gives way.
+        let inspector_right = split(
+            SplitterOptions::new(Direction::Row, Fixed::Second, 416., "inspector-right")
+                .min(300.)
+                .min_other(380.),
+            cx,
+        );
+        let inspector_bottom = split(
+            SplitterOptions::new(Direction::Column, Fixed::Second, 380., "inspector-bottom")
+                .min(160.)
+                .min_other(120.),
+            cx,
+        );
+        let focus = cx.focus_handle();
+        window.focus(&focus, cx);
+        Self {
+            focus,
+            top_bar: cx.new(|cx| TopBar::new(ui.clone(), app.clone(), cx)),
+            app,
+            flows,
+            ui,
+            sources,
+            inspector_right,
+            inspector_bottom,
+            _menu_bar: menu_bar,
+            _subscriptions,
+        }
+    }
+
+    /// ⌘K. The command bar itself is WP12; the field shows it open meanwhile.
+    fn toggle_command_bar(&mut self, _: &ToggleCommandBar, _: &mut Window, cx: &mut Context<Self>) {
+        self.ui.update(cx, |ui, cx| {
+            if ui.dialog.is_none() {
+                ui.set_command_open(!ui.command_open, cx);
+            }
+        });
+    }
+
+    /// ⌘F: the trace's filter field is always there; the find row has to be shown first.
+    ///
+    /// ⌘F itself never reaches here from inside a code view: its binding there is the
+    /// view's own (`Window && !CodeView` here). So `Find` arriving with the focus in a
+    /// code view is Edit ▸ Find…, which menu.ts plays back as ⌘F to the focused element:
+    /// it is played back here too, and the code view's binding takes it.
+    fn find(&mut self, _: &Find, window: &mut Window, cx: &mut Context<Self>) {
+        if replay_in_code_view(window, cx) {
+            return;
+        }
+        self.ui.update(cx, |ui, cx| {
+            if ui.command_open {
+                return;
+            }
+            if ui.view == View::Capture {
+                ui.set_find_open(true, cx);
+            }
+            ui.focus_filter_text(cx);
+        });
+    }
+
+    /// ⌘⌫, outside a field (the binding's `!Input`).
+    fn clear_flows(&mut self, _: &ClearFlows, _: &mut Window, cx: &mut Context<Self>) {
+        if !self.ui.read(cx).command_open {
+            bridge::host(cx).clear_flows(None);
+        }
+    }
+
+    fn open_settings(&mut self, _: &OpenSettings, _: &mut Window, cx: &mut Context<Self>) {
+        self.ui.update(cx, |ui, cx| {
+            if !ui.command_open && ui.dialog.is_none() {
+                ui.open_connect(Some(ConnectPart::Settings), cx);
+            }
+        });
+    }
+
+    /// Esc, one step back at a time (ARCHITECTURE.md §6). What is deeper has had its
+    /// turn: an open menu closed itself, the command bar and the find row consume it, a
+    /// code editor stops it. What reaches the window is a field that had nothing of its
+    /// own to close, or no field at all.
+    fn back(&mut self, _: &Back, window: &mut Window, cx: &mut Context<Self>) {
+        let (dialog, command_open, view) = {
+            let ui = self.ui.read(cx);
+            (ui.dialog, ui.command_open, ui.view)
+        };
+        // The dialog handles its own Escape.
+        if dialog.is_some() {
+            return;
+        }
+        // The command bar (WP12) steps back itself and never lets Escape through; until
+        // it exists, Escape closes what the field opened.
+        if command_open {
+            self.ui.update(cx, |ui, cx| ui.set_command_open(false, cx));
+            return;
+        }
+        let typing = window
+            .context_stack()
+            .iter()
+            .any(|context| context.contains("Input"));
+        if typing {
+            // First out of the field; the next Escape leaves the view.
+            window.focus(&self.focus, cx);
+        } else if view != View::Capture {
+            self.ui.update(cx, |ui, cx| ui.set_view(View::Capture, cx));
+        }
+    }
+
+    fn menu_command(&mut self, action: &MenuCommand, _: &mut Window, cx: &mut Context<Self>) {
+        menu::choose(&action.id, &self.ui, &self.app, cx);
+    }
+
+    /// The About item: Tauri's standard panel showed the name and the version.
+    fn about(&mut self, _: &About, window: &mut Window, cx: &mut Context<Self>) {
+        let version = format!("Version {}", bridge::host(cx).get_app_version());
+        // The answer does not matter: OK only closes it.
+        drop(window.prompt(PromptLevel::Info, "Proxyboy", Some(&version), &["OK"], cx));
+    }
+
+    /// `useListHints` and the keys of Capture.
+    fn capture_hints(&self, cx: &Context<Self>) -> Vec<Hint> {
+        let ui = self.ui.clone();
+        let mut hints = vec![
+            hint("⌘K", "command", {
+                let ui = ui.clone();
+                move |_, cx| ui.update(cx, |ui, cx| ui.set_command_open(true, cx))
+            }),
+            hint("⌘F", "find", move |_, cx| {
+                ui.update(cx, |ui, cx| {
+                    if ui.view == View::Capture {
+                        ui.set_find_open(true, cx);
+                    }
+                    ui.focus_filter_text(cx);
+                })
+            }),
+        ];
+        let capturing = self
+            .app
+            .read(cx)
+            .status
+            .as_ref()
+            .map(|status| status.engine.capturing);
+        if let Some(capturing) = capturing {
+            let app = self.app.clone();
+            hints.push(hint(
+                "space",
+                if capturing { "pause" } else { "resume" },
+                move |_, cx| app.update(cx, |app, cx| app.set_capturing(!capturing, cx)),
+            ));
+        }
+        hints.push(hint("⌘⌫", "clear", |_, cx| {
+            bridge::host(cx).clear_flows(None)
+        }));
+        hints
+    }
+
+    /// `Capture` of App.tsx: what is live, the sources, the flows and the one selected.
+    fn capture(&self, t: &Tokens, cx: &Context<Self>) -> impl IntoElement {
+        let ui = self.ui.read(cx);
+        let flows = self.flows.read(cx);
+        let total = flows.order.len();
+        // The flows the filters leave are the flow table's (WP8); until then all of them.
+        let shown = total;
+        let lines = flows.trace_lines.len();
+        let selected = ui.selected().len();
+        let counts = format!(
+            "{}{} · {} · kept in memory until you quit",
+            if selected > 1 {
+                format!("{selected} selected · ")
+            } else {
+                String::new()
+            },
+            if shown == total {
+                plural(total, "flow")
+            } else {
+                format!("{shown} of {}", plural(total, "flow"))
+            },
+            plural(lines, "trace line"),
+        );
+
+        let table = region("flow table", t.faint).size_full();
+        let work = match ui.detail_layout {
+            DetailLayout::Hidden => table.into_any_element(),
+            layout => {
+                let state = if layout == DetailLayout::Right {
+                    &self.inspector_right
+                } else {
+                    &self.inspector_bottom
+                };
+                // Closed, the table stays where it is in the tree: it keeps its scroll
+                // position and sort.
+                splitter(state)
+                    .first(Some(table))
+                    .second(
+                        (!ui.detail_closed)
+                            .then(|| region("inspector", t.faint).size_full().bg(t.panel)),
+                    )
+                    .into_any_element()
+            }
+        };
+        let sources = ui
+            .sources_visible
+            .then(|| region("sources", t.faint).size_full().bg(t.sidebar));
+
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .child(live_rules(t))
+            .child(
+                div()
+                    .flex()
+                    .flex_1()
+                    .min_h_0()
+                    .child(splitter(&self.sources).first(sources).second(Some(work))),
+            )
+            .child(
+                status_bar(&self.ui, &self.app)
+                    .hints(self.capture_hints(cx))
+                    .follow()
+                    .child(counts),
+            )
+    }
+
+    /// A tool's screen, until its package draws it: the place it fills and its status
+    /// bar.
+    fn screen(&self, view: View, t: &Tokens) -> impl IntoElement {
+        div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_h_0()
+            .child(region_named(format!("{} screen", view.name()).into(), t.faint).flex_1())
+            .child(status_bar(&self.ui, &self.app))
     }
 }
 
-fn placeholder(name: impl Into<SharedString>, color: gpui::Hsla) -> impl IntoElement {
-    div()
-        .font_family(assets::MONO)
-        .text_size(px(11.))
-        .text_color(color)
-        .child(name.into())
+/// Plays ⌘F back to the focused element when it is in a code view; false elsewhere.
+fn replay_in_code_view(window: &mut Window, cx: &mut gpui::App) -> bool {
+    let in_code_view = window
+        .context_stack()
+        .iter()
+        .any(|context| context.contains("CodeView"));
+    if in_code_view {
+        let os = cx.platform_info().os;
+        window.defer(cx, move |window, cx| {
+            if let Ok(keystroke) = Keystroke::parse_with_os("secondary-f", os) {
+                window.dispatch_keystroke(keystroke, cx);
+            }
+        });
+    }
+    in_code_view
+}
+
+const fn plural_s(count: usize) -> &'static str {
+    if count == 1 {
+        ""
+    } else {
+        "s"
+    }
+}
+
+fn plural(count: usize, one: &str) -> String {
+    format!("{count} {one}{}", plural_s(count))
 }
 
 fn region(name: &'static str, color: gpui::Hsla) -> gpui::Div {
+    region_named(name.into(), color)
+}
+
+fn region_named(name: SharedString, color: gpui::Hsla) -> gpui::Div {
     div()
         .flex()
         .items_center()
         .justify_center()
         .min_w_0()
         .min_h_0()
-        .child(placeholder(name, color))
-}
-
-/// The sources and inspector widths in a window `width` wide. Splitter.tsx caps the fixed
-/// pane at `calc(100% - minOther)` of its container, so in a small window the side panes
-/// give way and the table keeps its room.
-fn column_widths(width: Pixels) -> (Pixels, Pixels) {
-    let sources = SOURCES_WIDTH.min((width - SOURCES_MIN_OTHER).max(px(0.)));
-    let work = width - sources - DIVIDER;
-    let inspector = INSPECTOR_WIDTH.min((work - INSPECTOR_MIN_OTHER).max(px(0.)));
-    (sources, inspector)
-}
-
-/// Splitter.tsx's separator. The drag and keys come with the Splitter widget (WP6).
-fn divider(color: gpui::Hsla) -> impl IntoElement {
-    div().w(DIVIDER).flex_none().bg(color)
+        .font_family(assets::MONO)
+        .text_size(px(11.))
+        .text_color(color)
+        .child(name)
 }
 
 /// LiveRules.tsx with nothing on: the strip is drawn on every render of Capture, so the
@@ -165,22 +388,43 @@ fn live_rules(t: &Tokens) -> impl IntoElement {
         .py(px(6.))
         .font_family(assets::MONO)
         .text_size(px(11.))
-        // ui.tsx Caption: mono 10px, faint, uppercase. gpui has no letter spacing, so
-        // `tracking-[0.08em]` is left to the Caption widget (WP6).
-        .child(
-            div()
-                .text_size(px(10.))
-                .text_color(t.faint)
-                .child("LIVE RULES"),
-        )
+        .child(crate::widgets::caption::caption("LIVE RULES"))
         .child(div().text_color(t.faint).child("no rules on"))
 }
 
 impl Render for Frame {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.tokens().clone();
-        let (sources, inspector) = column_widths(window.viewport_size().width);
+        let ui = self.ui.read(cx);
+        let view = ui.view;
+        let toast_message = ui.toast.clone();
+        let dialog = ui.dialog;
+        // The view is part of the window's context, so the keys that belong to capture
+        // and Trace (the ⌥ verbs) apply wherever the focus is on them.
+        let context = match view {
+            View::Capture => "Window Capture",
+            View::Trace => "Window Trace",
+            _ => "Window",
+        };
+
         div()
+            .id("frame")
+            .key_context(KeyContext::parse(context).expect("a valid key context"))
+            .track_focus(&self.focus)
+            .on_action(cx.listener(Self::toggle_command_bar))
+            .on_action(cx.listener(Self::find))
+            .on_action(cx.listener(Self::clear_flows))
+            .on_action(cx.listener(Self::open_settings))
+            .on_action(cx.listener(Self::back))
+            .on_action(cx.listener(Self::menu_command))
+            .on_action(cx.listener(Self::about))
+            // ⌘N and ⌘S belong to the rule screens and Connect; elsewhere they do
+            // nothing, and their menu items stay enabled as in the Tauri app.
+            .on_action(|_: &NewRule, _, _| {})
+            .on_action(|_: &Save, _, _| {})
+            .on_action(|_: &CloseWindow, window, _| window.remove_window())
+            .on_action(|_: &Minimize, window, _| window.minimize_window())
+            .on_action(|_: &Zoom, window, _| window.zoom_window())
             .size_full()
             .flex()
             .flex_col()
@@ -190,61 +434,88 @@ impl Render for Frame {
             .font_weight(FontWeight::NORMAL)
             .text_size(px(13.))
             .line_height(gpui::relative(1.35))
-            .child(self.top_bar(cx))
-            .child(live_rules(&t))
-            .child(
-                div()
-                    .flex()
-                    .flex_1()
-                    .min_h_0()
-                    .child(
-                        region("sources", t.faint)
-                            .w(sources)
-                            .flex_none()
-                            .bg(t.sidebar),
-                    )
-                    .child(divider(t.line))
-                    .child(region("flow table", t.faint).flex_1())
-                    .child(divider(t.line))
-                    .child(
-                        region("inspector", t.faint)
-                            .w(inspector)
-                            .flex_none()
-                            .bg(t.panel),
-                    ),
-            )
-            .child(
-                // StatusBar.tsx: px-3.5 py-[5px], mono 11px, faint, on panel.
-                div()
-                    .flex()
-                    .flex_none()
-                    .items_center()
-                    .gap(px(16.))
-                    .px(px(14.))
-                    .py(px(5.))
-                    .border_t_1()
-                    .border_color(t.line)
-                    .bg(t.panel)
-                    .font_family(assets::MONO)
-                    .text_size(px(11.))
-                    .text_color(t.faint)
-                    .child("status bar"),
-            )
+            .child(self.top_bar.clone())
+            .map(|this| match view {
+                View::Capture => this.child(self.capture(&t, cx)),
+                other => this.child(self.screen(other, &t)),
+            })
+            // App.tsx `Dialogs`: the update dialog is WP21's.
+            .map(|this| match dialog {
+                Some(Dialog::Update) | None => this,
+            })
+            .children(toast_message.map(toast))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use gpui::{actions, KeyBinding, TestAppContext};
 
-    #[test]
-    fn the_inspector_gives_way_in_a_small_window() {
-        // The default window: both side panes at their own width.
-        assert_eq!(column_widths(px(1440.)), (px(228.), px(416.)));
-        // The minimum window: the table keeps 380 of the 671 beside the sources.
-        assert_eq!(column_widths(px(900.)), (px(228.), px(291.)));
-        // Narrower than the sources pane allows (Splitter's cap, not reachable at the
-        // window's minimum): the sources give way too.
-        assert_eq!(column_widths(px(800.)), (px(160.), px(259.)));
+    actions!(test, [FindInPane]);
+
+    /// The frame's `Find` and a code view that binds ⌘F to its own find box.
+    struct Probe {
+        root: FocusHandle,
+        code: FocusHandle,
+        fired: Vec<&'static str>,
+    }
+
+    impl Render for Probe {
+        fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .key_context("Window")
+                .track_focus(&self.root)
+                .on_action(cx.listener(|this, _: &Find, window, cx| {
+                    if !replay_in_code_view(window, cx) {
+                        this.fired.push("find row");
+                    }
+                }))
+                .child(
+                    div()
+                        .key_context("CodeView")
+                        .track_focus(&self.code)
+                        .on_action(cx.listener(|this, _: &FindInPane, _, _| {
+                            this.fired.push("find in pane")
+                        })),
+                )
+        }
+    }
+
+    #[gpui::test]
+    fn edit_find_is_the_code_views_own_find_inside_one(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let mut bindings = crate::actions::bindings(cx);
+            bindings.push(KeyBinding::new("cmd-f", FindInPane, Some("CodeView")));
+            bindings.push(KeyBinding::new("ctrl-f", FindInPane, Some("CodeView")));
+            cx.bind_keys(bindings)
+        });
+        let window = cx.add_window(|_, cx| Probe {
+            root: cx.focus_handle(),
+            code: cx.focus_handle(),
+            fired: Vec::new(),
+        });
+        // What the menu item does: `Find`, dispatched to where the focus is.
+        let choose = |cx: &mut TestAppContext, focus: fn(&Probe) -> &FocusHandle| {
+            window
+                .update(cx, |probe, window, cx| {
+                    probe.fired.clear();
+                    let handle = focus(probe).clone();
+                    window.focus(&handle, cx);
+                })
+                .unwrap();
+            cx.run_until_parked();
+            window
+                .update(cx, |_, window, cx| {
+                    window.dispatch_action(Box::new(Find), cx)
+                })
+                .unwrap();
+            cx.run_until_parked();
+            window
+                .read_with(cx, |probe, _| probe.fired.clone())
+                .unwrap()
+        };
+        assert_eq!(choose(cx, |p| &p.code), ["find in pane"]);
+        assert_eq!(choose(cx, |p| &p.root), ["find row"]);
     }
 }

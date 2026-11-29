@@ -51,3 +51,7 @@ futures = "0.3"
 async-channel = "2"
 # WP2: the data and Downloads folders, resolved as Tauri resolves them.
 dirs = "7"
+
+[dev-dependencies]
+# WP7: TestAppContext for the toast timer, the leave guard and the key bindings.
+gpui = { package = "gpui-pre", version = "=0.3.14", features = ["test-support"] }

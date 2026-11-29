@@ -18,12 +18,8 @@ use gpui::{
 };
 use gpui_component::ElementExt as _;
 
-use crate::prefs::Prefs;
+use crate::prefs::{read_stored, write_stored};
 use crate::theme::ActiveTokens as _;
-
-/// `Prefs` is the app's one store of what the web UI kept in localStorage (ARCHITECTURE
-/// §10), a global once main sets it (WP7). Without it a size lives for the run only.
-impl gpui::Global for Prefs {}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Direction {
@@ -116,9 +112,8 @@ pub struct SplitterState {
 
 impl SplitterState {
     pub fn new(options: SplitterOptions, cx: &mut Context<Self>) -> Self {
-        let stored = cx
-            .try_global::<Prefs>()
-            .and_then(|prefs| parse_stored(prefs.read(&options.pref_name()).as_deref()));
+        // Without the `Prefs` global (the gallery, tests) a size lives for the run only.
+        let stored = parse_stored(read_stored(cx, &options.pref_name()).as_deref());
         Self {
             size: stored.unwrap_or(options.initial),
             options,
@@ -174,11 +169,11 @@ impl SplitterState {
     }
 
     fn save(&self, cx: &mut App) {
-        if cx.has_global::<Prefs>() {
-            let name = self.options.pref_name();
-            let value = self.size.round().to_string();
-            cx.update_global::<Prefs, _>(|prefs, _| prefs.write(&name, &value));
-        }
+        write_stored(
+            cx,
+            &self.options.pref_name(),
+            &self.size.round().to_string(),
+        );
     }
 
     fn end_drag(&mut self, cx: &mut Context<Self>) {

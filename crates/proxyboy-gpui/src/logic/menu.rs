@@ -151,9 +151,7 @@ fn key(k: char) -> Option<MenuAction> {
 pub fn menu_action(id: &str, now: &MenuContext) -> Option<MenuAction> {
     if let Some(rest) = id.strip_prefix(THEME_ITEM_PREFIX) {
         let theme = menu_themes().into_iter().find(|t| t.id.key() == rest)?;
-        return command(Command::Theme {
-            theme: theme.id.key(),
-        });
+        return command(Command::Theme { theme: theme.id });
     }
     match id {
         "settings" => key(','),
