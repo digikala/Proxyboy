@@ -2,14 +2,15 @@
 //! `src-tauri/tauri.conf.json`, and `index.html` (the theme is chosen before the first
 //! frame), with the startup of `src-tauri/src/lib.rs` (engine, MCP endpoint, devices
 //! watch, system proxy restored on exit; see `bridge`) and of `src/App.tsx` (load, then
-//! the flow stream). The frame is still placeholders.
+//! the flow stream, the menu bar, the window's keys).
 
+mod actions;
 mod assets;
 mod bridge;
 #[allow(dead_code)]
 mod logic;
+mod menu;
 mod model;
-#[allow(dead_code)]
 mod prefs;
 mod theme;
 mod views;
@@ -17,24 +18,15 @@ mod widgets;
 
 use bridge::Host;
 use gpui::{
-    actions, point, px, size, Action, App, AppContext as _, Bounds, Entity, KeyBinding, Menu,
-    MenuItem, TitlebarOptions, WindowBounds, WindowOptions,
+    point, px, size, App, AppContext as _, Bounds, Entity, TitlebarOptions, WindowBounds,
+    WindowOptions,
 };
 use model::app::{AppEvent, AppModel};
 use model::devices::Devices;
 use model::flows::Flows;
-use theme::{AppTheme, ThemeChoice, THEMES};
+use model::ui::Ui;
+use prefs::Prefs;
 use views::frame::Frame;
-
-actions!(proxyboy, [Quit]);
-
-/// The menu's `theme:<id>` items (`THEME_PREFIX` in src-tauri/src/menu.rs): the theme
-/// command of the command bar (`menuAction` in src/lib/menu.ts).
-#[derive(Clone, PartialEq, Action)]
-#[action(namespace = proxyboy, no_json)]
-struct SetTheme {
-    id: ThemeChoice,
-}
 
 fn main() {
     // Kept alive until the app ends: the engine's listeners are tasks on it.
@@ -49,6 +41,8 @@ fn main() {
         Ok(started) => started,
         Err(err) => fail(&err),
     };
+    // Before any window, as index.html reads localStorage before the page paints.
+    let prefs = Prefs::load(&data_dir);
 
     gpui_platform::application()
         .with_assets(assets::Assets)
@@ -57,19 +51,15 @@ fn main() {
             bridge::restore_system_proxy_on_quit(cx);
             assets::register_fonts(cx);
             gpui_component::init(cx);
-            // Before the window opens, so its first frame is painted in the right theme, as
-            // index.html picks it before the page paints. WP4 reads the saved choice from
-            // ui-prefs.json here; until then the window follows macOS.
-            theme::apply(ThemeChoice::System, cx);
+            // Before the window opens, so its first frame is painted in the saved theme, as
+            // index.html picks it before the page paints.
+            let choice = theme::choice::current_theme_choice(&prefs);
+            cx.set_global(prefs);
+            theme::apply(choice, cx);
 
-            cx.on_action(|_: &Quit, cx| cx.quit());
-            // WP4 saves the choice to ui-prefs.json here (ui.ts `setTheme`).
-            cx.on_action(|action: &SetTheme, cx| {
-                theme::apply(action.id, cx);
-                set_menus(cx);
-            });
-            cx.bind_keys([KeyBinding::new("cmd-q", Quit, None)]);
-            set_menus(cx);
+            actions::register_global(cx);
+            let bindings = actions::bindings(cx);
+            cx.bind_keys(bindings);
             // As in the Tauri app, closing the window ends the app.
             cx.on_window_closed(|cx, _| {
                 if cx.windows().is_empty() {
@@ -81,10 +71,12 @@ fn main() {
             let app = cx.new(|_| AppModel::default());
             let flows = cx.new(|_| Flows::default());
             let devices = cx.new(|_| Devices::default());
-            connect(app.clone(), flows, devices, external_changes, cx);
+            let ui = cx.new(Ui::new);
+            let menu_bar = menu::MenuBar::start(ui.clone(), app.clone(), cx);
+            connect(app.clone(), flows.clone(), devices, external_changes, cx);
 
             cx.open_window(window_options(cx), |window, cx| {
-                let frame = cx.new(|cx| Frame::new(app, window, cx));
+                let frame = cx.new(|cx| Frame::new(app, flows, ui, menu_bar, window, cx));
                 cx.new(|cx| gpui_component::Root::new(frame, window, cx))
             })
             .expect("could not open the window");
@@ -165,31 +157,6 @@ fn connect(
         });
     })
     .detach();
-}
-
-/// The menu bar of src-tauri/src/menu.rs, so far only Quit and View > Theme; the rest,
-/// and `MenuState` driving it, is WP7. Set again whenever a check mark moves.
-fn set_menus(cx: &mut App) {
-    let chosen = cx.global::<AppTheme>().choice;
-    // `menuThemes` of src/lib/menu.ts: every theme, then following the system.
-    let themes = THEMES
-        .iter()
-        .map(|info| (ThemeChoice::Theme(info.id), info.label.to_string()))
-        .chain([(ThemeChoice::System, format!("Match {}", os_name()))])
-        .map(|(id, label)| MenuItem::action(label, SetTheme { id }).checked(id == chosen));
-    cx.set_menus([
-        Menu::new("Proxyboy").items([MenuItem::action("Quit Proxyboy", Quit)]),
-        Menu::new("View").items([MenuItem::submenu(Menu::new("Theme").items(themes))]),
-    ]);
-}
-
-/// `OS` of src/lib/platform.ts. WP4 ports platform.ts and this moves there.
-fn os_name() -> &'static str {
-    if cfg!(target_os = "windows") {
-        "Windows"
-    } else {
-        "macOS"
-    }
 }
 
 /// `app.windows[0]` of `src-tauri/tauri.conf.json`.

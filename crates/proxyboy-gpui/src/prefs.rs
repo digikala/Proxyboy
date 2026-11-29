@@ -12,6 +12,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use gpui::{App, BorrowAppContext as _, Global};
 use proxy_host::files::{load_json, save_json};
 
 const PREFIX: &str = "proxyboy.";
@@ -19,22 +20,8 @@ const PREFIX: &str = "proxyboy.";
 /// The name of the file in the data folder.
 pub const FILE_NAME: &str = "ui-prefs.json";
 
-/// The app's data folder (README, "Data"): the identifier of `src-tauri/tauri.conf.json`
-/// under Application Support on a Mac, under the roaming app data folder on Windows.
-/// None when the system does not say where the user's home is.
-pub fn default_data_dir() -> Option<PathBuf> {
-    const IDENTIFIER: &str = "com.proxyboy.desktop";
-    if cfg!(windows) {
-        std::env::var_os("APPDATA").map(|dir| PathBuf::from(dir).join(IDENTIFIER))
-    } else {
-        std::env::var_os("HOME").map(|home| {
-            PathBuf::from(home)
-                .join("Library/Application Support")
-                .join(IDENTIFIER)
-        })
-    }
-}
-
+/// Loaded once in main and set as a gpui global, as localStorage is there for the whole
+/// page (ARCHITECTURE.md §10).
 pub struct Prefs {
     /// None is "no storage at all" (`storage: null`): nothing is read or written.
     path: Option<PathBuf>,
@@ -52,12 +39,8 @@ impl Prefs {
         }
     }
 
-    /// Prefs of the default data folder, or [`Prefs::unavailable`] without one.
-    pub fn load_default() -> Prefs {
-        default_data_dir().map_or_else(Prefs::unavailable, |dir| Prefs::load(&dir))
-    }
-
     /// Storage that is not there: reads give None, writes do nothing.
+    #[cfg(test)]
     pub fn unavailable() -> Prefs {
         Prefs {
             path: None,
@@ -84,6 +67,20 @@ impl Prefs {
         }
         // Settings are a convenience; the app works without saving them.
         let _ = save_json(path, &self.values);
+    }
+}
+
+impl Global for Prefs {}
+
+/// `readStored`: the value under `name`, or None without the global (a test window).
+pub fn read_stored(cx: &App, name: &str) -> Option<String> {
+    cx.try_global::<Prefs>()?.read(name)
+}
+
+/// `writeStored`: does nothing without the global.
+pub fn write_stored(cx: &mut App, name: &str, value: &str) {
+    if cx.has_global::<Prefs>() {
+        cx.update_global::<Prefs, _>(|prefs, _| prefs.write(name, value));
     }
 }
 

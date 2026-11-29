@@ -5,11 +5,14 @@
 //! Offsets and lengths are bytes, not UTF-16 units; nothing outside this file relies on
 //! them. `Parsed::current` is an `Option<usize>` where the TypeScript used `-1`.
 
-/// The theme ids the `theme` verb accepts, in the order of `THEME_CHOICES` in
-/// src/lib/theme.ts. Kept here as text until `theme/choice.rs` exists.
-pub const THEME_CHOICES: [&str; 7] = [
-    "dark", "light", "dim", "contrast", "paper", "tide", "system",
-];
+use crate::theme::choice::{parse_theme_choice, theme_choices};
+use crate::theme::ThemeChoice;
+
+/// The words the `theme` verb accepts: the ids of `THEME_CHOICES` in src/lib/theme.ts,
+/// in its order.
+fn theme_words() -> Vec<&'static str> {
+    theme_choices().into_iter().map(ThemeChoice::key).collect()
+}
 
 /// `OS` of src/lib/platform.ts.
 const OS: &str = if cfg!(windows) { "Windows" } else { "macOS" };
@@ -223,9 +226,8 @@ pub enum Command {
         on: bool,
     },
     Settings,
-    /// One of `THEME_CHOICES`.
     Theme {
-        theme: &'static str,
+        theme: ThemeChoice,
     },
     Layout {
         layout: LayoutChoice,
@@ -364,7 +366,7 @@ fn grammar(verb: Verb) -> Vec<SlotSpec> {
         Verb::Skip => vec![optional(spec("host", SlotKind::Host, "which host?"))],
         Verb::Delegate => vec![choice_slot(&ON_OFF, "let agents connect?", false)],
         Verb::Settings | Verb::Sources | Verb::Update => vec![],
-        Verb::Theme => vec![choice_slot(&THEME_CHOICES, "which theme?", false)],
+        Verb::Theme => vec![choice_slot(&theme_words(), "which theme?", false)],
         Verb::Layout => vec![choice_slot(&LAYOUTS, "where to?", false)],
         Verb::Follow => vec![choice_slot(&ON_OFF, "keep following?", false)],
     }
@@ -694,9 +696,9 @@ fn interpret(verb: Verb, values: &[String], has_arrow: bool, extra: bool) -> Mea
                 return not_yet();
             }
             let lower = v0.to_lowercase();
-            match THEME_CHOICES.iter().find(|t| **t == lower) {
+            match parse_theme_choice(Some(&lower)) {
                 Some(theme) => whole(Command::Theme { theme }),
-                None => wrong(choice_problem(verb, &THEME_CHOICES)),
+                None => wrong(choice_problem(verb, &theme_words())),
             }
         }
         Verb::Layout => {
@@ -1404,7 +1406,9 @@ mod tests {
         ] {
             assert_eq!(
                 cmd(&format!("theme {t}")),
-                Some(Command::Theme { theme: t })
+                Some(Command::Theme {
+                    theme: parse_theme_choice(Some(t)).expect(t)
+                })
             );
         }
         assert_eq!(cmd("theme"), None);
@@ -1519,7 +1523,12 @@ mod tests {
             mock(Some("Api.X/Y"), Some("File.JSON"))
         );
         assert_eq!(cmd("Capture PAUSE"), capture(CaptureAction::Pause));
-        assert_eq!(cmd("Theme Dark"), Some(Command::Theme { theme: "dark" }));
+        assert_eq!(
+            cmd("Theme Dark"),
+            Some(Command::Theme {
+                theme: ThemeChoice::Theme(crate::theme::ThemeId::Dark)
+            })
+        );
         assert_eq!(cmd("expose 80 → ANY"), expose(Some(80), None, None));
         assert_eq!(parse_command("Mock x").verb, Some(Verb::Mock));
     }
