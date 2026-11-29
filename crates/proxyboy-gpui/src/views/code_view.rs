@@ -44,31 +44,180 @@ actions!(
     code_view,
     [
         /// ⌘F inside a code pane: its own find box instead of the find row.
-        FindInPane
+        FindInPane,
+        /// Tab in an editable code view: on to the next control, as CodeMirror's
+        /// `basicSetup` leaves Tab to the browser.
+        FocusNext,
+        /// Shift-Tab in an editable code view: back to the previous control.
+        FocusPrevious,
+        /// ⌘/ in an editable code view: `toggleComment` of CodeMirror's default keymap.
+        ToggleComment
     ]
 );
 
 /// The key context of a code view, and of a pane that owns a find box.
 pub const CONTEXT: &str = "CodeView";
 
+/// Added to `CONTEXT` on an editable code view, for the keys only an editor has.
+pub const EDITABLE: &str = "CodeEditor";
+
+/// The key context of an editable code view: `CONTEXT` and `EDITABLE`.
+const EDITOR_CONTEXT: &str = "CodeView CodeEditor";
+
 /// Marking more matches than this would cost more than it tells the reader.
 pub const MAX_FIND_MATCHES: usize = 5000;
 
 /// ⌘F in a code view (ARCHITECTURE.md §6): deeper than the window's `Find`, which is
 /// bound with `!CodeView`. An editor with its own search panel takes the key first.
+///
+/// In an editable view, Tab, Shift-Tab and ⌘/ are bound on the editor's own `Input`
+/// context, at the depth of gpui-base's Tab (indent): bound after it, they take
+/// precedence there (`Keymap::bindings_for_input`).
 pub fn bindings(cx: &App) -> Vec<KeyBinding> {
-    let predicate = Some(Rc::new(
-        KeyBindingContextPredicate::parse(CONTEXT).expect("a valid key context"),
-    ));
-    vec![KeyBinding::load(
-        "secondary-f",
-        Box::new(FindInPane),
-        predicate,
-        false,
-        None,
-        cx,
-    )
-    .expect("a valid keystroke")]
+    let bind = |keys: &str, action: Box<dyn gpui::Action>, context: &str| {
+        let predicate = Some(Rc::new(
+            KeyBindingContextPredicate::parse(context).expect("a valid key context"),
+        ));
+        KeyBinding::load(keys, action, predicate, false, None, cx).expect("a valid keystroke")
+    };
+    let in_editor = format!("{EDITABLE} > Input");
+    vec![
+        bind("secondary-f", Box::new(FindInPane), CONTEXT),
+        bind("tab", Box::new(FocusNext), &in_editor),
+        bind("shift-tab", Box::new(FocusPrevious), &in_editor),
+        bind("secondary-/", Box::new(ToggleComment), &in_editor),
+    ]
+}
+
+/// The comment of a language as CodeMirror's language packages give it: JavaScript a
+/// line comment, HTML and XML a block one; JSON, CSS (no language loaded), plain text
+/// and HTTP messages none, where ⌘/ does nothing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum CommentTokens {
+    Line(&'static str),
+    Block(&'static str, &'static str),
+}
+
+fn comment_tokens(language: BodyLanguage) -> Option<CommentTokens> {
+    match language {
+        BodyLanguage::Javascript => Some(CommentTokens::Line("//")),
+        BodyLanguage::Html | BodyLanguage::Xml => Some(CommentTokens::Block("<!--", "-->")),
+        _ => None,
+    }
+}
+
+/// One edit of the text: the byte range it replaces and what goes there.
+type TextEdit = (Range<usize>, String);
+
+/// The lines a selection touches: from the start of its first line to the end of its last.
+/// A selection ending at the start of a line leaves that line out, as CodeMirror does.
+fn line_block(text: &str, selection: &Range<usize>) -> Range<usize> {
+    let start = text[..selection.start].rfind('\n').map_or(0, |i| i + 1);
+    let mut end_at = selection.end;
+    if selection.end > selection.start && text[..selection.end].ends_with('\n') {
+        end_at -= 1;
+    }
+    let end = text[end_at..].find('\n').map_or(text.len(), |i| end_at + i);
+    start..end.max(start)
+}
+
+/// `toggleLineComment`: with every non-blank line of the selection commented, the token
+/// (and one space after it) goes; otherwise the token and a space go in at the smallest
+/// indentation of those lines.
+fn toggle_line_comment(text: &str, selection: &Range<usize>, token: &str) -> Vec<TextEdit> {
+    let block = line_block(text, selection);
+    let mut lines = Vec::new();
+    let mut at = block.start;
+    for line in text[block.clone()].split('\n') {
+        lines.push((at, line));
+        at += line.len() + 1;
+    }
+    let filled: Vec<(usize, &str)> = lines
+        .iter()
+        .copied()
+        .filter(|(_, line)| !line.trim().is_empty())
+        .collect();
+    // A single blank line takes a comment too.
+    let filled = if filled.is_empty() {
+        lines[..1].to_vec()
+    } else {
+        filled
+    };
+    let indent = |line: &str| line.len() - line.trim_start_matches([' ', '\t']).len();
+    let commented = filled
+        .iter()
+        .all(|(_, line)| line[indent(line)..].starts_with(token));
+    if commented && !filled.iter().all(|(_, line)| line.trim().is_empty()) {
+        filled
+            .iter()
+            .map(|(start, line)| {
+                let from = start + indent(line);
+                let rest = &line[indent(line) + token.len()..];
+                let len = token.len() + usize::from(rest.starts_with(' '));
+                (from..from + len, String::new())
+            })
+            .collect()
+    } else {
+        let column = filled
+            .iter()
+            .map(|(_, line)| indent(line))
+            .min()
+            .unwrap_or(0);
+        filled
+            .iter()
+            .map(|(start, _)| (start + column..start + column, format!("{token} ")))
+            .collect()
+    }
+}
+
+/// `toggleBlockCommentByLine`: the selection's lines inside one block comment, or out of
+/// the one they are in.
+fn toggle_block_comment(
+    text: &str,
+    selection: &Range<usize>,
+    open: &str,
+    close: &str,
+) -> Vec<TextEdit> {
+    let block = line_block(text, selection);
+    let inner = &text[block.clone()];
+    let lead = inner.len() - inner.trim_start().len();
+    let trail = inner.len() - inner.trim_end().len();
+    let (from, to) = (block.start + lead, block.end - trail);
+    if from >= to {
+        return Vec::new();
+    }
+    let body = &text[from..to];
+    if body.len() >= open.len() + close.len() && body.starts_with(open) && body.ends_with(close) {
+        let open_len = open.len() + usize::from(body[open.len()..].starts_with(' '));
+        let before_close = &body[..body.len() - close.len()];
+        let close_len =
+            close.len() + usize::from(before_close.len() > open_len && before_close.ends_with(' '));
+        vec![
+            (from..from + open_len, String::new()),
+            (to - close_len..to, String::new()),
+        ]
+    } else {
+        vec![
+            (from..from, format!("{open} ")),
+            (to..to, format!(" {close}")),
+        ]
+    }
+}
+
+/// Where `offset` lands once `edits` (in order, not overlapping) are made; an offset
+/// inside a removed range goes to its start, one at an insertion stays before it unless
+/// `after` asks to follow it.
+fn map_offset(offset: usize, edits: &[TextEdit], after: bool) -> usize {
+    let mut shift: isize = 0;
+    for (range, text) in edits {
+        let grows = text.len() as isize - range.len() as isize;
+        if range.end < offset || (range.end == offset && (after || !range.is_empty())) {
+            shift += grows;
+        } else if range.start < offset {
+            shift -= (offset - range.start) as isize;
+        }
+    }
+    (offset as isize + shift).max(0) as usize
 }
 
 /// The name the editor's highlighter knows a language by; CSS and text have none.
@@ -297,6 +446,13 @@ pub struct CodeView {
     find_marks: TextDecorationCollection,
     /// The owner's ranges (the Diff screen's differences).
     marks: TextDecorationCollection,
+    /// An editable view's HTTP message colours. An editor is never made again for another
+    /// language, which would take the keyboard, the cursor and the undo history from
+    /// the user typing (CodeMirror switches the language in place); and only one
+    /// highlighter factory can be installed, so HTTP is painted as decorations there.
+    http_marks: TextDecorationCollection,
+    /// The editor has had its first text: later texts go in as edits that can be undone.
+    loaded: bool,
     http_colors: Rc<Cell<HttpColors>>,
     _subscriptions: Vec<Subscription>,
 }
@@ -308,12 +464,7 @@ impl CodeView {
         register_languages();
         let http_colors = Rc::new(Cell::new(HttpColors::of(cx.tokens())));
         let editor = Self::build_editor(options, &http_colors, window, cx);
-        let (find_marks, marks) = editor.update(cx, |state, cx| {
-            (
-                state.create_decorations_collection(Vec::new(), cx),
-                state.create_decorations_collection(Vec::new(), cx),
-            )
-        });
+        let [find_marks, marks, http_marks] = Self::collections(&editor, cx);
         let mut view = Self {
             editor,
             options,
@@ -324,11 +475,22 @@ impl CodeView {
             reveal: None,
             find_marks,
             marks,
+            http_marks,
+            loaded: false,
             http_colors,
             _subscriptions: Vec::new(),
         };
         view.subscribe(window, cx);
         view
+    }
+
+    fn collections(
+        editor: &Entity<EditorState>,
+        cx: &mut Context<Self>,
+    ) -> [TextDecorationCollection; 3] {
+        editor.update(cx, |state, cx| {
+            [(); 3].map(|_| state.create_decorations_collection(Vec::new(), cx))
+        })
     }
 
     fn build_editor(
@@ -346,7 +508,7 @@ impl CodeView {
                 .soft_wrap(options.wrap)
                 // codeTheme.ts: a viewer has no line to point at until it has the cursor.
                 .active_line_only_when_focused(true);
-            if options.language == BodyLanguage::Http {
+            if options.language == BodyLanguage::Http && !options.editable {
                 state.set_highlighter_factory(http_highlighter_factory(http_colors), cx);
             }
             state.set_readonly(!options.editable, cx);
@@ -363,8 +525,13 @@ impl CodeView {
                 |this, editor, event: &InputEvent, _, cx| {
                     if matches!(event, InputEvent::Change) && this.options.editable {
                         let text = editor.read(cx).value().to_string();
+                        // The owner's own text, put in by `set_content`, is no edit.
+                        if text == this.value {
+                            return;
+                        }
                         this.value = text.clone();
                         this.refind(cx);
+                        this.paint_http(cx);
                         cx.emit(CodeViewEvent::Changed(text));
                     }
                 },
@@ -373,6 +540,7 @@ impl CodeView {
             cx.observe_global::<AppTheme>(|this, cx| {
                 this.http_colors.set(HttpColors::of(cx.tokens()));
                 this.paint_find_marks(cx);
+                this.paint_http(cx);
                 let placeholder = fold_placeholder(cx.tokens());
                 this.editor.update(cx, |state, cx| {
                     state.set_fold_placeholder_renderer(Some(placeholder), cx)
@@ -396,39 +564,93 @@ impl CodeView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if language != self.options.language {
+        let language_changed = language != self.options.language;
+        if language_changed {
             let was_http = self.options.language == BodyLanguage::Http;
             self.options.language = language;
-            if was_http || language == BodyLanguage::Http {
-                // The HTTP highlighter is installed when the editor is made, so a change
-                // to or from it makes the editor again.
+            if !self.options.editable && (was_http || language == BodyLanguage::Http) {
+                // A viewer's HTTP highlighter is installed when the editor is made, so a
+                // change to or from it makes the editor again.
                 self.editor = Self::build_editor(self.options, &self.http_colors, window, cx);
-                let (find_marks, marks) = self.editor.update(cx, |state, cx| {
-                    (
-                        state.create_decorations_collection(Vec::new(), cx),
-                        state.create_decorations_collection(Vec::new(), cx),
-                    )
-                });
+                let [find_marks, marks, http_marks] = Self::collections(&self.editor, cx);
                 self.find_marks = find_marks;
                 self.marks = marks;
+                self.http_marks = http_marks;
                 self.subscribe(window, cx);
                 self.value.clear();
+                self.loaded = false;
             } else {
                 self.editor.update(cx, |state, cx| {
                     state.set_highlighter(language_name(language), cx)
                 });
             }
         }
-        let current = self.editor.read(cx).value();
-        if current.as_ref() != value {
-            let text = value.to_string();
-            self.editor
-                .update(cx, |state, cx| state.set_value(text, window, cx));
+        let changed = self.editor.read(cx).value().as_ref() != value;
+        if changed {
+            let current = self.editor.read(cx).value().to_string();
+            // Read by the change it causes: the owner's text is no edit of the user's.
+            self.value = value.to_string();
+            if self.options.editable && self.loaded {
+                // An ordinary change, as CodeMirror's dispatch is: ⌘Z takes it back, and
+                // the cursor and the scroll stay where they were.
+                let edit = minimal_edit(&current, value);
+                self.editor
+                    .update(cx, |state, cx| apply_edits(state, &[edit], window, cx));
+            } else {
+                let text = value.to_string();
+                self.editor
+                    .update(cx, |state, cx| state.set_value(text, window, cx));
+            }
         }
-        if self.value != value {
+        self.loaded = true;
+        if changed || self.value != value {
             self.value = value.to_string();
             self.refind(cx);
         }
+        if changed || language_changed {
+            self.paint_http(cx);
+        }
+    }
+
+    /// An editable HTTP message, coloured as the viewer's highlighter colours it.
+    fn paint_http(&self, cx: &mut App) {
+        if !(self.options.editable && self.options.language == BodyLanguage::Http) {
+            self.http_marks.clear(cx);
+            return;
+        }
+        let colors = self.http_colors.get();
+        let marks = tokenize(&self.value)
+            .iter()
+            .map(|token| TextDecoration::new(token.range.clone(), colors.style(token)))
+            .collect();
+        self.http_marks.set(marks, cx);
+    }
+
+    fn focus_next(&mut self, _: &FocusNext, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus_next(cx);
+    }
+
+    fn focus_previous(&mut self, _: &FocusPrevious, window: &mut Window, cx: &mut Context<Self>) {
+        window.focus_prev(cx);
+    }
+
+    /// `toggleComment`: a line comment where the language has one, else a block comment
+    /// around the lines; nothing in a language without comments.
+    fn toggle_comment(&mut self, _: &ToggleComment, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(tokens) = comment_tokens(self.options.language) else {
+            return;
+        };
+        self.editor.update(cx, |state, cx| {
+            let text = state.value().to_string();
+            let selection = state.selected_range();
+            let edits = match tokens {
+                CommentTokens::Line(token) => toggle_line_comment(&text, &selection, token),
+                CommentTokens::Block(open, close) => {
+                    toggle_block_comment(&text, &selection, open, close)
+                }
+            };
+            apply_edits(state, &edits, window, cx);
+        });
     }
 
     /// The owner's find box: None closes it, which takes the marks away.
@@ -523,6 +745,69 @@ impl CodeView {
     fn back(&mut self, _: &Back, _: &mut Window, _: &mut Context<Self>) {}
 }
 
+/// The one edit that turns `old` into `new`: what lies between their common start and
+/// their common end.
+fn minimal_edit(old: &str, new: &str) -> TextEdit {
+    let mut prefix = old
+        .bytes()
+        .zip(new.bytes())
+        .take_while(|(a, b)| a == b)
+        .count();
+    while !old.is_char_boundary(prefix) || !new.is_char_boundary(prefix) {
+        prefix -= 1;
+    }
+    let room = old.len().min(new.len()) - prefix;
+    let mut suffix = old
+        .bytes()
+        .rev()
+        .zip(new.bytes().rev())
+        .take(room)
+        .take_while(|(a, b)| a == b)
+        .count();
+    while !old.is_char_boundary(old.len() - suffix) || !new.is_char_boundary(new.len() - suffix) {
+        suffix -= 1;
+    }
+    (
+        prefix..old.len() - suffix,
+        new[prefix..new.len() - suffix].to_string(),
+    )
+}
+
+/// Makes `edits` (in order, not overlapping) as one change the user can undo, the way
+/// typing would, but without what typing adds (closing brackets, completion). The
+/// selection follows the edits and the scroll position stays.
+fn apply_edits(
+    state: &mut EditorState,
+    edits: &[TextEdit],
+    window: &mut Window,
+    cx: &mut Context<EditorState>,
+) {
+    let (Some(first), Some(last)) = (edits.first(), edits.last()) else {
+        return;
+    };
+    let text = state.value().to_string();
+    let span = first.0.start..last.0.end;
+    let mut replacement = String::new();
+    let mut at = span.start;
+    for (range, insert) in edits {
+        replacement.push_str(&text[at..range.start]);
+        replacement.push_str(insert);
+        at = range.end;
+    }
+    let selection = state.selected_range();
+    let reversed = state.is_selection_reversed();
+    let scroll = state.scroll_y_f64();
+    let after = if selection.is_empty() {
+        map_offset(selection.start, edits, false)..map_offset(selection.start, edits, false)
+    } else {
+        map_offset(selection.start, edits, false)..map_offset(selection.end, edits, true)
+    };
+    state.set_selected_range(span, cx);
+    state.replace(replacement, window, cx);
+    state.set_selected_range_with_direction(after, reversed, cx);
+    state.set_scroll_y_f64(scroll, cx);
+}
+
 /// Scrolls the editor so the line holding `offset` is in the middle of the view
 /// (`EditorView.scrollIntoView(.., { y: 'center' })`), without moving the selection.
 fn center_on(state: &mut EditorState, offset: usize, cx: &mut Context<EditorState>) {
@@ -568,8 +853,17 @@ impl Render for CodeView {
         }
         // `.cm-editor`: 12px mono at a 21px line, on whatever the view sits on.
         div()
-            .key_context(CONTEXT)
+            .key_context(if self.options.editable {
+                EDITOR_CONTEXT
+            } else {
+                CONTEXT
+            })
             .on_action(cx.listener(Self::back))
+            .when(self.options.editable, |this| {
+                this.on_action(cx.listener(Self::focus_next))
+                    .on_action(cx.listener(Self::focus_previous))
+                    .on_action(cx.listener(Self::toggle_comment))
+            })
             .size_full()
             .min_h_0()
             .overflow_hidden()
@@ -640,5 +934,299 @@ mod tests {
         assert_eq!(language_name(BodyLanguage::Json), "json");
         assert_eq!(language_name(BodyLanguage::Http), "http");
         assert_eq!(language_name(BodyLanguage::Css), "text");
+    }
+
+    // ------------------------------------------------------------ comments and edits
+
+    fn apply(text: &str, edits: &[TextEdit]) -> String {
+        let mut out = text.to_string();
+        for (range, insert) in edits.iter().rev() {
+            out.replace_range(range.clone(), insert);
+        }
+        out
+    }
+
+    #[test]
+    fn a_line_comment_goes_in_at_the_smallest_indent_and_comes_out_again() {
+        let text = "function f() {\n  let a = 1;\n\n    a += 1;\n}\n";
+        let start = text.find("  let").unwrap();
+        let end = text.find("}\n").unwrap();
+        let edits = toggle_line_comment(text, &(start..end), "//");
+        let commented = apply(text, &edits);
+        assert_eq!(
+            commented,
+            "function f() {\n  // let a = 1;\n\n  //   a += 1;\n}\n"
+        );
+        // The same lines again: the comments go, with the space after them.
+        let end = commented.find("}\n").unwrap();
+        let back = apply(
+            &commented,
+            &toggle_line_comment(&commented, &(start..end), "//"),
+        );
+        assert_eq!(back, text);
+        // A cursor alone comments its line.
+        let at = text.find("let").unwrap();
+        assert_eq!(
+            apply(text, &toggle_line_comment(text, &(at..at), "//")),
+            "function f() {\n  // let a = 1;\n\n    a += 1;\n}\n"
+        );
+    }
+
+    #[test]
+    fn a_block_comment_wraps_the_lines_and_unwraps_them() {
+        let text = "<a>\n  <b/>\n</a>\n";
+        let at = text.find("<b").unwrap();
+        let commented = apply(text, &toggle_block_comment(text, &(at..at), "<!--", "-->"));
+        assert_eq!(commented, "<a>\n  <!-- <b/> -->\n</a>\n");
+        let at = commented.find("<b").unwrap();
+        let back = apply(
+            &commented,
+            &toggle_block_comment(&commented, &(at..at), "<!--", "-->"),
+        );
+        assert_eq!(back, text);
+    }
+
+    #[test]
+    fn languages_without_comments_have_no_tokens() {
+        assert_eq!(comment_tokens(BodyLanguage::Json), None);
+        assert_eq!(comment_tokens(BodyLanguage::Http), None);
+        assert_eq!(
+            comment_tokens(BodyLanguage::Javascript),
+            Some(CommentTokens::Line("//"))
+        );
+    }
+
+    #[test]
+    fn the_minimal_edit_is_what_differs_between_common_ends() {
+        assert_eq!(minimal_edit("abcdef", "abXYef"), (2..4, "XY".to_string()));
+        assert_eq!(minimal_edit("aaa", "aaaa"), (3..3, "a".to_string()));
+        assert_eq!(minimal_edit("é1", "é2"), (2..3, "2".to_string()));
+        assert_eq!(minimal_edit("same", "same"), (4..4, String::new()));
+        let edits = [(2..4, "XYZ".to_string())];
+        assert_eq!(map_offset(1, &edits, false), 1);
+        assert_eq!(map_offset(3, &edits, false), 2);
+        assert_eq!(map_offset(5, &edits, false), 6);
+        let insert = [(2..2, "// ".to_string())];
+        assert_eq!(map_offset(2, &insert, false), 2);
+        assert_eq!(map_offset(2, &insert, true), 5);
+    }
+
+    // ------------------------------------------------------------ the editable view
+
+    use gpui::{FocusHandle, Focusable as _, TestAppContext, VisualTestContext};
+
+    struct Harness {
+        before: FocusHandle,
+        after: FocusHandle,
+        code: Entity<CodeView>,
+    }
+
+    impl Render for Harness {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .key_context("Window")
+                .size_full()
+                .flex()
+                .flex_col()
+                .child(div().id("before").track_focus(&self.before).h(px(20.)))
+                .child(
+                    div()
+                        .debug_selector(|| "code".into())
+                        .h(px(300.))
+                        .child(self.code.clone()),
+                )
+                .child(div().id("after").track_focus(&self.after).h(px(20.)))
+        }
+    }
+
+    fn view<'a>(
+        cx: &'a mut TestAppContext,
+        options: CodeViewOptions,
+        text: &str,
+    ) -> (Entity<Harness>, Entity<CodeView>, &'a mut VisualTestContext) {
+        cx.update(|cx| {
+            gpui_component::init(cx);
+            crate::theme::apply(
+                crate::theme::ThemeChoice::Theme(crate::theme::ThemeId::Dark),
+                cx,
+            );
+            let bindings = crate::actions::bindings(cx);
+            cx.bind_keys(bindings);
+        });
+        let text = text.to_string();
+        let (harness, cx) = cx.add_window_view(|window, cx| {
+            let code = cx.new(|cx| CodeView::new(options, window, cx));
+            code.update(cx, |code, cx| {
+                code.set_content(&text, options.language, window, cx)
+            });
+            Harness {
+                before: cx.focus_handle().tab_stop(true),
+                after: cx.focus_handle().tab_stop(true),
+                code,
+            }
+        });
+        cx.run_until_parked();
+        let code = harness.read_with(cx, |harness, _| harness.code.clone());
+        (harness, code, cx)
+    }
+
+    fn editable(language: BodyLanguage) -> CodeViewOptions {
+        CodeViewOptions {
+            language,
+            editable: true,
+            wrap: false,
+            owns_find: false,
+        }
+    }
+
+    fn value(code: &Entity<CodeView>, cx: &mut VisualTestContext) -> String {
+        code.read_with(cx, |code, cx| code.editor.read(cx).value().to_string())
+    }
+
+    fn focus_editor(code: &Entity<CodeView>, cx: &mut VisualTestContext) {
+        code.update_in(cx, |code, window, cx| {
+            let handle = code.editor.focus_handle(cx);
+            window.focus(&handle, cx);
+        });
+        cx.run_until_parked();
+    }
+
+    fn editor_focused(code: &Entity<CodeView>, cx: &mut VisualTestContext) -> bool {
+        code.update_in(cx, |code, window, cx| {
+            code.editor.focus_handle(cx).is_focused(window)
+        })
+    }
+
+    #[gpui::test]
+    fn the_language_turns_to_http_and_back_under_the_user_typing(cx: &mut TestAppContext) {
+        let (_, code, cx) = view(cx, editable(BodyLanguage::Json), "{}");
+        let editor = code.read_with(cx, |code, _| code.editor.entity_id());
+        let heard: Rc<std::cell::RefCell<Vec<String>>> = Rc::default();
+        let log = heard.clone();
+        cx.update(|_, cx| {
+            cx.subscribe(&code, move |_, event: &CodeViewEvent, _| {
+                let CodeViewEvent::Changed(text) = event;
+                log.borrow_mut().push(text.clone());
+            })
+            .detach()
+        });
+        focus_editor(&code, cx);
+        code.update(cx, |code, cx| {
+            code.editor
+                .update(cx, |state, cx| state.set_selected_range(0..2, cx))
+        });
+
+        // Typing turns the text into an HTTP message; the owner says so, as the mock's
+        // file card does from its detection.
+        cx.simulate_input("HTTP/1.1 200 OK\n\n");
+        let text = value(&code, cx);
+        code.update_in(cx, |code, window, cx| {
+            code.set_content(&text, BodyLanguage::Http, window, cx)
+        });
+        cx.run_until_parked();
+        assert!(code.read_with(cx, |code, cx| !code.http_marks.get_ranges(cx).is_empty()));
+        cx.simulate_input("x");
+        // And back to JSON.
+        let text = value(&code, cx);
+        code.update_in(cx, |code, window, cx| {
+            code.set_content(&text, BodyLanguage::Json, window, cx)
+        });
+        cx.run_until_parked();
+        cx.simulate_input("y");
+        cx.run_until_parked();
+
+        assert_eq!(
+            code.read_with(cx, |code, _| code.editor.entity_id()),
+            editor
+        );
+        assert!(editor_focused(&code, cx));
+        assert_eq!(value(&code, cx), "HTTP/1.1 200 OK\n\nxy");
+        // The owner's calls are not edits of the user's.
+        assert_eq!(
+            heard.borrow().last().map(String::as_str),
+            Some("HTTP/1.1 200 OK\n\nxy")
+        );
+        // The HTTP colours went with the language.
+        assert!(code.read_with(cx, |code, cx| code.http_marks.get_ranges(cx).is_empty()));
+
+        cx.simulate_keystrokes("cmd-z");
+        cx.run_until_parked();
+        assert_ne!(value(&code, cx), "HTTP/1.1 200 OK\n\nxy");
+        for _ in 0..10 {
+            cx.simulate_keystrokes("cmd-z");
+        }
+        cx.run_until_parked();
+        assert_eq!(value(&code, cx), "{}");
+    }
+
+    #[gpui::test]
+    fn a_new_text_from_the_owner_can_be_undone_and_keeps_the_cursor(cx: &mut TestAppContext) {
+        let text = "line 1\nline 2\nline 3\n";
+        let (_, code, cx) = view(cx, editable(BodyLanguage::Text), text);
+        focus_editor(&code, cx);
+        // First text: nothing to undo.
+        cx.simulate_keystrokes("cmd-z");
+        cx.run_until_parked();
+        assert_eq!(value(&code, cx), text);
+
+        code.update(cx, |code, cx| {
+            code.editor
+                .update(cx, |state, cx| state.set_selected_range(18..18, cx))
+        });
+        // The owner puts in a new text (Discard, Format, a rule changed elsewhere).
+        code.update_in(cx, |code, window, cx| {
+            code.set_content("LINE 1\nline 2\nline 3\n", BodyLanguage::Text, window, cx)
+        });
+        cx.run_until_parked();
+        assert_eq!(value(&code, cx), "LINE 1\nline 2\nline 3\n");
+        let cursor = code.read_with(cx, |code, cx| code.editor.read(cx).selected_range());
+        assert_eq!(cursor, 18..18);
+
+        cx.simulate_keystrokes("cmd-z");
+        cx.run_until_parked();
+        assert_eq!(value(&code, cx), text);
+    }
+
+    #[gpui::test]
+    fn tab_leaves_an_editor_and_a_viewer_is_unchanged(cx: &mut TestAppContext) {
+        let (harness, code, cx) = view(cx, editable(BodyLanguage::Javascript), "a\n");
+        focus_editor(&code, cx);
+        cx.simulate_keystrokes("tab");
+        cx.run_until_parked();
+        assert_eq!(value(&code, cx), "a\n");
+        assert!(harness.update_in(cx, |harness, window, _| harness.after.is_focused(window)));
+
+        focus_editor(&code, cx);
+        cx.simulate_keystrokes("shift-tab");
+        cx.run_until_parked();
+        assert_eq!(value(&code, cx), "a\n");
+        assert!(harness.update_in(cx, |harness, window, _| harness.before.is_focused(window)));
+
+        // ⌘/ comments the line, and again takes the comment away; one ⌘Z each.
+        focus_editor(&code, cx);
+        cx.simulate_keystrokes("cmd-/");
+        cx.run_until_parked();
+        assert_eq!(value(&code, cx), "// a\n");
+        cx.simulate_keystrokes("cmd-/");
+        cx.run_until_parked();
+        assert_eq!(value(&code, cx), "a\n");
+        cx.simulate_keystrokes("cmd-z");
+        cx.run_until_parked();
+        assert_eq!(value(&code, cx), "// a\n");
+    }
+
+    #[gpui::test]
+    fn a_viewer_is_made_again_for_http_as_before(cx: &mut TestAppContext) {
+        let (_, code, cx) = view(cx, CodeViewOptions::default(), "{}");
+        let before = code.read_with(cx, |code, _| code.editor.entity_id());
+        code.update_in(cx, |code, window, cx| {
+            code.set_content("HTTP/1.1 200 OK\n\n", BodyLanguage::Http, window, cx)
+        });
+        cx.run_until_parked();
+        assert_ne!(
+            code.read_with(cx, |code, _| code.editor.entity_id()),
+            before
+        );
+        assert_eq!(value(&code, cx), "HTTP/1.1 200 OK\n\n");
     }
 }

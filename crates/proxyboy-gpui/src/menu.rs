@@ -7,48 +7,38 @@
 //! (⌘K, ⌘F, ⌘,, ⌘N, ⌘S) is that key's action, dispatched to where the focus is as a press
 //! of the key would be (menu.ts plays the key back). Find is the one whose key means
 //! something else in a code view: the frame plays ⌘F back there (`views::frame`, `find`).
-//! The others are `MenuCommand`s, run here as the command bar would run them.
+//! The others are `MenuCommand`s, run by `commands::run_command` as the command bar runs
+//! them.
 
 use gpui::{
     App, AppContext as _, Context, Entity, Menu, MenuItem, OsAction, Subscription, SystemMenuType,
 };
 use gpui_component::input::{Copy, Cut, Paste, Redo, SelectAll, Undo};
-use proxy_host::mcp::McpPrefs;
 
 use crate::actions::{
     About, BringAllToFront, CloseWindow, Find, Hide, HideOthers, MenuCommand, Minimize, NewRule,
     OpenDocs, OpenSettings, OpenWebsite, Quit, Save, ShowAll, ToggleCommandBar, Zoom,
 };
-use crate::bridge;
-use crate::logic::command::{CaptureAction, Command, LayoutChoice};
+use crate::commands::{self, Stores};
+use crate::logic::command::LayoutChoice;
 use crate::logic::menu::{
     capturing_item, is_checked, menu_themes, MenuAction, MenuContext, MenuState, MENU_ITEMS,
     THEME_ITEM_PREFIX,
 };
 use crate::model::app::AppModel;
-use crate::model::ui::{self, ConnectPart, DetailLayout, RuleToolView, ToolTarget, Ui, View};
+use crate::model::ui::{DetailLayout, Ui};
 use crate::theme::AppTheme;
 
 /// The app's name in the menus (Tauri's `package_info().name`).
 const NAME: &str = "Proxyboy";
 pub const WEBSITE_URL: &str = "https://hexboy.github.io/Proxyboy-website/";
 pub const DOCS_URL: &str = "https://hexboy.github.io/Proxyboy-website/docs/";
-/// mcp.ts: the endpoint's port when none was saved.
-const MCP_DEFAULT_PORT: u16 = 9191;
 
 fn layout_choice(layout: DetailLayout) -> LayoutChoice {
     match layout {
         DetailLayout::Right => LayoutChoice::Right,
         DetailLayout::Bottom => LayoutChoice::Bottom,
         DetailLayout::Hidden => LayoutChoice::Hidden,
-    }
-}
-
-fn detail_layout(layout: LayoutChoice) -> DetailLayout {
-    match layout {
-        LayoutChoice::Right => DetailLayout::Right,
-        LayoutChoice::Bottom => DetailLayout::Bottom,
-        LayoutChoice::Hidden => DetailLayout::Hidden,
     }
 }
 
@@ -209,7 +199,8 @@ impl MenuBar {
 }
 
 /// menu.ts `choose`: what a `MenuCommand` does now.
-pub fn choose(id: &str, ui: &Entity<Ui>, app: &Entity<AppModel>, cx: &mut App) {
+pub fn choose(id: &str, stores: &Stores, cx: &mut App) {
+    let (ui, app) = (&stores.ui, &stores.app);
     // The update dialog is modal; the menu waits for it like the keys do.
     if ui.read(cx).dialog.is_some() {
         return;
@@ -235,115 +226,9 @@ pub fn choose(id: &str, ui: &Entity<Ui>, app: &Entity<AppModel>, cx: &mut App) {
                     ui.set_command_open(false, cx);
                 }
             });
-            run(command, ui, app, cx);
+            commands::run_command(command, None, stores, cx);
         }
     }
-}
-
-/// `run` of src/features/commands.ts for the commands the menu gives: each without its
-/// arguments. The command bar's runner (WP12, `commands.rs`) takes this over.
-fn run(command: Command, ui: &Entity<Ui>, app: &Entity<AppModel>, cx: &mut App) {
-    let open_tool = |tool, cx: &mut App| {
-        ui.update(cx, |ui, cx| {
-            ui.open_tool_view(tool, ToolTarget::default(), cx)
-        })
-    };
-    match command {
-        Command::Capture { action } => {
-            ui.update(cx, |ui, cx| ui.set_view(View::Capture, cx));
-            match action {
-                CaptureAction::Pause | CaptureAction::Resume => app.update(cx, |app, cx| {
-                    app.set_capturing(action == CaptureAction::Resume, cx)
-                }),
-                // Clears the trace lines too: the engine keeps them with the flows.
-                CaptureAction::Clear => bridge::host(cx).clear_flows(None),
-                CaptureAction::Show => {}
-            }
-        }
-        Command::Mock { .. } => open_tool(RuleToolView::Mock, cx),
-        Command::Redirect { .. } => open_tool(RuleToolView::Redirect, cx),
-        Command::Script { .. } => open_tool(RuleToolView::Script, cx),
-        Command::Expose { .. } => open_tool(RuleToolView::Expose, cx),
-        // The pair panel picks a paired-only port, and offers to make one when there is
-        // none.
-        Command::Pair { port } => ui.update(cx, |ui, cx| {
-            ui.open_tool_view(
-                RuleToolView::Expose,
-                ToolTarget {
-                    pair: Some(ui::PairRequest { port }),
-                    ..ToolTarget::default()
-                },
-                cx,
-            )
-        }),
-        // With two flows selected, their answers side by side (commands.ts `diff`).
-        Command::Diff { a, b } => crate::screens::diff::model::diff_command(a, b, ui, cx),
-        Command::Trace { text } => ui.update(cx, |ui, cx| {
-            ui.set_trace_filter(|filter| filter.text = text, cx);
-            ui.set_view(View::Trace, cx);
-        }),
-        Command::Connect { card } => {
-            ui.update(cx, |ui, cx| ui.open_connect(card.map(connect_part), cx))
-        }
-        Command::Skip { .. } => {
-            ui.update(cx, |ui, cx| ui.open_connect(Some(ConnectPart::Skip), cx))
-        }
-        Command::Settings => ui.update(cx, |ui, cx| {
-            ui.open_connect(Some(ConnectPart::Settings), cx)
-        }),
-        Command::Delegate { on } => delegate(on, ui.clone(), app.clone(), cx),
-        Command::Theme { theme } => ui::set_theme(theme, cx),
-        Command::Layout { layout } => {
-            ui.update(cx, |ui, cx| ui.set_detail_layout(detail_layout(layout), cx))
-        }
-        Command::Sources => ui.update(cx, |ui, cx| ui.toggle_sources(cx)),
-        Command::Follow { on } => ui.update(cx, |ui, cx| ui.set_follow(on, cx)),
-        Command::Update => crate::model::update::check_for_update(ui.clone(), cx),
-        // Not given by the menu: the command bar's (WP12).
-        Command::Find { .. } | Command::Jump { .. } => {}
-    }
-}
-
-fn connect_part(card: crate::logic::command::Card) -> ConnectPart {
-    use crate::logic::command::Card;
-    match card {
-        Card::Mac => ConnectPart::Mac,
-        Card::Android => ConnectPart::Android,
-        Card::Ios => ConnectPart::Ios,
-        Card::Agents => ConnectPart::Agents,
-    }
-}
-
-/// commands.ts `delegate`: switches the endpoint and says where agents connect.
-fn delegate(on: bool, ui: Entity<Ui>, app: Entity<AppModel>, cx: &mut App) {
-    cx.spawn(async move |cx| {
-        let toast = |message: String, cx: &mut gpui::AsyncApp| {
-            ui.update(cx, |ui, cx| ui.show_toast(message, cx));
-        };
-        if app.read_with(cx, |app, _| app.mcp.is_none()) {
-            let loaded = app.update(cx, |app, cx| app.load_mcp(cx));
-            if let Err(error) = loaded.await {
-                return toast(error, cx);
-            }
-        }
-        let port = app.read_with(cx, |app, _| {
-            app.mcp.as_ref().map_or(MCP_DEFAULT_PORT, |mcp| mcp.port)
-        });
-        let saved = app.update(cx, |app, cx| {
-            app.save_mcp_prefs(McpPrefs { enabled: on, port }, cx)
-        });
-        let message = match saved.await {
-            Err(error) => error,
-            Ok(_) if !on => "AI agents: off".to_string(),
-            Ok(status) => match status.error {
-                Some(error) => format!("AI agents could not start: {error}"),
-                None if status.running => format!("AI agents connect at {}", status.url),
-                None => "AI agents: not running".to_string(),
-            },
-        };
-        toast(message, cx);
-    })
-    .detach();
 }
 
 #[cfg(test)]

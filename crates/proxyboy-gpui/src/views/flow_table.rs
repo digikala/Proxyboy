@@ -30,6 +30,8 @@ use proxy_core::FlowSummary;
 
 use crate::assets;
 use crate::bridge;
+use crate::commands::{diff_flows, run_flow_verb, FlowVerb};
+use crate::logic::diff_parts::ComparePart;
 use crate::logic::filters::short_type;
 use crate::logic::format::{format_bytes, format_clock_local, format_duration, to_curl};
 use crate::model::app::AppModel;
@@ -981,20 +983,30 @@ impl FlowTable {
             );
         }
         // A diff needs exactly two flows, so the entries only appear then.
-        if ids.len() == 2 {
+        if let [a, b] = ids[..] {
             items.push(MenuItem::Separator);
-            // TODO(WP12): flowActions `diffFlows(ids, 'response')`, through commands.rs
-            // and the Compare store of WP18.
-            items.push(MenuEntry::new("Diff answers", |_, _| {}).into());
-            // TODO(WP12): flowActions `diffFlows(ids, 'request')`.
-            items.push(MenuEntry::new("Diff requests", |_, _| {}).into());
+            for (label, part) in [
+                ("Diff answers", ComparePart::Response),
+                ("Diff requests", ComparePart::Request),
+            ] {
+                let ui = self.ui.clone();
+                items.push(
+                    MenuEntry::new(label, move |_, cx| diff_flows([a, b], part, &ui, cx)).into(),
+                );
+            }
         }
         items.push(MenuItem::Separator);
-        // TODO(WP12): flowActions `mockFromFlow`, `redirectFromFlow`, `scriptFromFlow`,
-        // run through commands.rs once it exists.
-        items.push(MenuEntry::new("Mock this answer…", |_, _| {}).into());
-        items.push(MenuEntry::new("Redirect this host…", |_, _| {}).into());
-        items.push(MenuEntry::new("Change with a script…", |_, _| {}).into());
+        let flow = Rc::new(flow);
+        for (label, verb) in [
+            ("Mock this answer…", FlowVerb::Mock),
+            ("Redirect this host…", FlowVerb::Redirect),
+            ("Change with a script…", FlowVerb::Script),
+        ] {
+            let (ui, flow) = (self.ui.clone(), flow.clone());
+            items.push(
+                MenuEntry::new(label, move |_, cx| run_flow_verb(verb, &flow, &ui, cx)).into(),
+            );
+        }
         items.push(MenuItem::Separator);
         {
             let ui = self.ui.clone();
@@ -1388,7 +1400,7 @@ impl FlowTable {
 
 /// Whether Ctrl is down right now, as the window server sees it.
 #[cfg(target_os = "macos")]
-fn control_held() -> bool {
+pub(crate) fn control_held() -> bool {
     #[link(name = "CoreGraphics", kind = "framework")]
     extern "C" {
         fn CGEventSourceFlagsState(state_id: i32) -> u64;
@@ -1402,7 +1414,7 @@ fn control_held() -> bool {
 
 /// Elsewhere a Ctrl-click stays a left click, which `row_mouse_down` handles.
 #[cfg(not(target_os = "macos"))]
-fn control_held() -> bool {
+pub(crate) fn control_held() -> bool {
     false
 }
 

@@ -1,7 +1,7 @@
 //! The small parts of `src/features/connect/parts.tsx` (`CardButton`, `ConnectCard`,
 //! `CardNote`, `ErrorLine`, `copyText`), the inline `Mono` of cards.tsx as runs of one
-//! paragraph (`Rich`), and `UnsavedBar` of `src/features/rules/RuleScreen.tsx`, which
-//! Connect shows while something waits on its unsaved settings.
+//! paragraph (`Rich`). Connect's `UnsavedBar` is the rule screens' one
+//! (`screens::rules::unsaved_bar`).
 
 use std::cell::Cell;
 use std::ops::Range;
@@ -277,117 +277,6 @@ impl RenderOnce for Rich {
             )
             .into_any_element()
     }
-}
-
-/// What the unsaved bar was answered with.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Choice {
-    Save,
-    Discard,
-    Stay,
-}
-
-/// A `Button size="sm"` (raised or ghost) that the bar can put the focus on.
-fn bar_button(
-    id: &'static str,
-    label: &'static str,
-    raised: bool,
-    focus: Option<&FocusHandle>,
-    t: &Tokens,
-    on_click: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
-) -> Stateful<Div> {
-    let ring = focus_ring(t);
-    div()
-        .id(id)
-        .role(Role::Button)
-        .when_some(focus, |this, focus| this.track_focus(focus))
-        .tab_index(0)
-        .flex()
-        .flex_none()
-        .items_center()
-        .justify_center()
-        .h(px(24.))
-        .rounded(px(5.))
-        .px(px(9.))
-        .border_1()
-        .border_color(t.strong)
-        .text_size(px(12.))
-        .whitespace_nowrap()
-        .map(|this| {
-            if raised {
-                let (hover, active) = (t.raised_hover, t.raised_active);
-                this.bg(t.raised)
-                    .text_color(t.fg)
-                    .hover(move |s| s.bg(hover))
-                    .active(move |s| s.bg(active))
-            } else {
-                let (hover, fg) = (t.hover, t.fg);
-                this.text_color(t.muted)
-                    .hover(move |s| s.bg(hover).text_color(fg))
-            }
-        })
-        .focus_visible(move |s| s.shadow(ring))
-        .on_mouse_down(MouseButton::Left, |_, window, _| window.prevent_default())
-        .on_click(on_click)
-        .child(label)
-}
-
-/// `UnsavedBar`: `flex flex-wrap items-center gap-2 rounded-lg border border-warn/45
-/// bg-panel px-3 py-2 text-[12px]`. Save has the focus when it appears.
-pub fn unsaved_bar(
-    noun: &str,
-    save_focus: &FocusHandle,
-    t: &Tokens,
-    on_choice: impl Fn(Choice, &mut Window, &mut App) + 'static,
-) -> Div {
-    let on_choice = Rc::new(on_choice);
-    let choose = |choice: Choice| {
-        let on_choice = on_choice.clone();
-        move |_: &ClickEvent, window: &mut Window, cx: &mut App| on_choice(choice, window, cx)
-    };
-    div()
-        .flex()
-        .flex_wrap()
-        .items_center()
-        .gap(px(8.))
-        .rounded(px(8.))
-        .border_1()
-        .border_color(t.warn.opacity(0.45))
-        .bg(t.panel)
-        .px(px(12.))
-        .py(px(8.))
-        .text_size(px(12.))
-        .child(
-            div()
-                .min_w_0()
-                .flex_1()
-                .flex_basis(px(200.))
-                .child(format!("This {noun} has unsaved edits.")),
-        )
-        .child(bar_button(
-            "unsaved-save",
-            "Save",
-            true,
-            Some(save_focus),
-            t,
-            choose(Choice::Save),
-        ))
-        .child(bar_button(
-            "unsaved-discard",
-            "Discard",
-            false,
-            None,
-            t,
-            choose(Choice::Discard),
-        ))
-        .child(bar_button(
-            "unsaved-stay",
-            "Stay",
-            false,
-            None,
-            t,
-            choose(Choice::Stay),
-        ))
 }
 
 /// What is dragged while the skip list is made taller.

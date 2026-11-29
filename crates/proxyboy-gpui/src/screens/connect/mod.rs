@@ -38,9 +38,10 @@ use crate::views::status_bar::{hint, status_bar};
 use crate::widgets::select::{select_state, Options, SelectOption};
 use crate::widgets::text_input::input_state;
 
+use crate::screens::rules::unsaved_bar::{unsaved_bar, Choice};
 use devices::Listed;
 use draft::{agents_port, changes, digits, engine_of, saved_form, shown, Changes, SettingsForm};
-use parts::{BoundsCell, Choice, SkipResize};
+use parts::{BoundsCell, SkipResize};
 use settings::CheckState;
 
 /// The screen for `View::Connect`: kept while Connect is painted frame after frame, made
@@ -808,21 +809,14 @@ impl Render for ConnectScreen {
             .min_h_0()
             .when(self.pending.is_some(), |this| {
                 let screen = cx.weak_entity();
-                this.child(
-                    div()
-                        .flex_none()
-                        .px(px(24.))
-                        .pt(px(20.))
-                        .child(parts::unsaved_bar(
-                            "screen",
-                            &self.save_focus,
-                            &t,
-                            move |choice, window, cx| {
-                                let _ = screen
-                                    .update(cx, |this, cx| this.on_choice(choice, window, cx));
-                            },
-                        )),
-                )
+                this.child(div().flex_none().px(px(24.)).pt(px(20.)).child(unsaved_bar(
+                    "screen",
+                    &self.save_focus,
+                    &t,
+                    move |choice, window, cx| {
+                        let _ = screen.update(cx, |this, cx| this.on_choice(choice, window, cx));
+                    },
+                )))
             })
             .child(main)
             .child(

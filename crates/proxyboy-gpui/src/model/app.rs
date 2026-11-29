@@ -62,7 +62,9 @@ impl AppModel {
         })
     }
 
-    pub fn save_rules(&mut self, rules: Rules, cx: &mut Context<Self>) -> Task<()> {
+    /// Resolves to an error only when the save failed and the rules could not be read
+    /// back either (app.ts: the `getRules` of the catch rejects `saveRules`).
+    pub fn save_rules(&mut self, rules: Rules, cx: &mut Context<Self>) -> Task<Result<(), String>> {
         // Optimistic: the dialogs edit a copy and expect the list to update at once.
         self.rules = Some(rules.clone());
         cx.notify();
@@ -73,19 +75,21 @@ impl AppModel {
                     app.status = Some(status);
                     cx.notify();
                 });
+                Ok(())
             }
             Err(error) => {
                 let Ok(rules) = this.update(cx, |_, cx| {
                     cx.emit(AppEvent::Toast(format!("Could not save rules: {error}")));
                     bridge::host(cx).get_rules()
                 }) else {
-                    return;
+                    return Ok(());
                 };
-                let Ok(rules) = rules.await else { return };
+                let rules = rules.await?;
                 let _ = this.update(cx, |app, cx| {
                     app.rules = Some(rules);
                     cx.notify();
                 });
+                Ok(())
             }
         })
     }
