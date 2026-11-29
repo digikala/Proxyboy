@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/proxyboy-core", "crates/proxyboy-host", "crates/proxyboy-logic", "crates/proxyboy-app", "xtask"]
+members = ["crates/proxyboy-core", "crates/proxyboy-host", "crates/proxyboy-logic", "crates/proxyboy-app", "crates/proxyboy-tui", "xtask"]
 resolver = "2"
 
 # What every crate of the app shares. The version is the app's version: the bundle
