@@ -2,11 +2,15 @@
 //! region is a placeholder in its real size and colours (TopBar.tsx, Sources.tsx,
 //! FlowTable.tsx, Inspector.tsx, StatusBar.tsx); WP7 to WP10 fill them in.
 
-use gpui::{div, prelude::*, px, Context, FontWeight, MouseButton, MouseMoveEvent, Pixels, Window};
+use gpui::{
+    div, prelude::*, px, Context, Entity, FontWeight, MouseButton, MouseMoveEvent, Pixels,
+    SharedString, Subscription, Window,
+};
 
 use gpui_component::InteractiveElementExt as _;
 
 use crate::assets;
+use crate::model::app::AppModel;
 use crate::theme::{self, ActiveTokens, Tokens};
 
 /// TopBar.tsx: `h-[49px]`.
@@ -32,19 +36,49 @@ pub struct Frame {
     /// The press on the top bar may become a window move (gpui-component's TitleBar does
     /// the same): set on mouse down unless a control took the press.
     moving: bool,
+    app: Entity<AppModel>,
+    _observe_app: Subscription,
 }
 
 impl Frame {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(app: Entity<AppModel>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         cx.observe_window_appearance(window, |_, window, cx| {
             theme::system_appearance_changed(window.appearance(), cx);
         })
         .detach();
-        Self { moving: false }
+        let _observe_app = cx.observe(&app, |_, _, cx| cx.notify());
+        Self {
+            moving: false,
+            app,
+            _observe_app,
+        }
+    }
+
+    /// The listening chip of TopBar.tsx in words, until WP7 draws it: the engine's state
+    /// and the address, or the error that stopped it.
+    fn status_text(&self, cx: &Context<Self>) -> (SharedString, bool) {
+        let Some(status) = &self.app.read(cx).status else {
+            return ("starting".into(), false);
+        };
+        let engine = &status.engine;
+        if let Some(error) = &engine.error {
+            return (error.clone().into(), true);
+        }
+        if !engine.running {
+            return ("starting".into(), false);
+        }
+        let state = if engine.capturing {
+            "listening"
+        } else {
+            "paused"
+        };
+        let ip = engine.addresses.first().map_or("127.0.0.1", String::as_str);
+        (format!("{state} {ip}:{}", engine.port).into(), false)
     }
 
     fn top_bar(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let t = cx.tokens().clone();
+        let (status, failed) = self.status_text(cx);
         div()
             .id("top-bar")
             .flex()
@@ -79,15 +113,16 @@ impl Frame {
             }))
             .on_double_click(|_, window, _| window.titlebar_double_click())
             .child(placeholder("top bar", t.faint))
+            .child(placeholder(status, if failed { t.err } else { t.faint }))
     }
 }
 
-fn placeholder(name: &'static str, color: gpui::Hsla) -> impl IntoElement {
+fn placeholder(name: impl Into<SharedString>, color: gpui::Hsla) -> impl IntoElement {
     div()
         .font_family(assets::MONO)
         .text_size(px(11.))
         .text_color(color)
-        .child(name)
+        .child(name.into())
 }
 
 fn region(name: &'static str, color: gpui::Hsla) -> gpui::Div {
