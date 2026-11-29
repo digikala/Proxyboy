@@ -3,7 +3,7 @@
 #
 #   git tag v1.2.0 && git push origin v1.2.0
 #
-# The tag has to be `v` and the version in crates/proxyboy-gpui/Cargo.toml, on a commit
+# The tag has to be `v` and the version in the root Cargo.toml ([workspace.package]), on a commit
 # that is on main. Anything else stops the run before a build starts.
 #
 # Windows releases are paused: the app has not been built or run on Windows yet. The
@@ -45,19 +45,22 @@ jobs:
             exit 1
           fi
 
-      # cargo reads the version as Cargo.toml has it (jq is on the runner).
-      - uses: dtolnay/rust-toolchain@stable
+      # cargo reads the version as the workspace has it (jq is on the runner).
+      # rust-toolchain.toml names the toolchain and its components; with no arguments
+      # rustup installs the one it names (rustup is on the runner).
+      - name: Install the Rust toolchain
+        run: rustup toolchain install
 
       - name: The tag matches the app's version
         id: version
         run: |
-          version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "proxyboy-gpui") | .version')"
+          version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "proxyboy-app") | .version')"
           if [ -z "$version" ] || [ "$version" = null ]; then
-            echo "::error::Could not read the app's version from crates/proxyboy-gpui/Cargo.toml."
+            echo "::error::Could not read the app's version from the root Cargo.toml."
             exit 1
           fi
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::The tag is $GITHUB_REF_NAME but crates/proxyboy-gpui/Cargo.toml says $version. Set the version first (see Releasing in the README), or tag v$version."
+            echo "::error::The tag is $GITHUB_REF_NAME but the root Cargo.toml says $version. Set the version first (see Releasing in the README), or tag v$version."
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -93,7 +96,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: dtolnay/rust-toolchain@stable
+      # rust-toolchain.toml names the toolchain and its components; with no arguments
+      # rustup installs the one it names (rustup is on the runner).
+      - name: Install the Rust toolchain
+        run: rustup toolchain install
 
       - uses: Swatinem/rust-cache@v2
 

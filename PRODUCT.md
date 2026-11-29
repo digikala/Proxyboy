@@ -12,7 +12,7 @@ Developers debugging their own app's API traffic on macOS and QA / mobile tester
 
 Proxyboy is a macOS HTTP(S) debugging proxy: "the gate your app's traffic runs through." It captures an app's API calls as flows, answers matching requests from local files, sends them to other servers, changes them with JavaScript scripts, exposes remote servers on local ports, and lets coding agents inspect traffic and manage rules. Success is seeing and controlling an app's traffic without changing the app or its server, with rules and captured evidence available in one window.
 
-The desktop app is one native Rust program (macOS 13+): a GPUI and gpui-component window (`crates/proxyboy-gpui`) on the shell logic (`crates/proxy-host`) and the engine (`crates/proxy-core`). Windows builds are paused. The website, in its own repository (github.com/hexboy/Proxyboy-website, published at https://hexboy.github.io/Proxyboy-website/), is part of the same product: landing page, user guide at `/docs`, and update endpoint at `/api/latest`.
+The desktop app is one native Rust program (macOS 13+): a GPUI and gpui-component window (`crates/proxyboy-app`) on the shell logic (`crates/proxyboy-host`) and the engine (`crates/proxyboy-core`). Windows builds are paused. The website, in its own repository (github.com/hexboy/Proxyboy-website, published at https://hexboy.github.io/Proxyboy-website/), is part of the same product: landing page, user guide at `/docs`, and update endpoint at `/api/latest`.
 
 ## Positioning
 
@@ -28,7 +28,7 @@ The desktop app is one native Rust program (macOS 13+): a GPUI and gpui-componen
 - The window is one frame — top bar, view, status bar — with sources on the left, flows in the middle, and the inspector on the right by default (also bottom or hidden). Rule screens edit a draft: the switch applies at once, other changes on Save.
 - All settings, rules, mock files, certificate, and paired devices live in `~/Library/Application Support/com.proxyboy.desktop/`. The root certificate's private key never leaves the Mac. Flows and trace lines are in memory only and are gone when the app quits.
 - Updates: the app checks the configured server shortly after launch and every 6 hours, announces a newer version in the status bar, and downloads the zip itself because the app is not notarized. Releases and change logs are the repository's GitHub releases; the website on GitHub Pages builds the feed from them when its Pages workflow runs (by hand after a release, and daily).
-- Developer workflows: `cargo run -p proxyboy-gpui` runs the app; with `-- --mock` it runs against generated traffic on a scratch data folder, with every operation that would change the machine faked; `cargo test --workspace`, `cargo clippy --workspace -- -D warnings`, and `cargo fmt --all --check` are the checks (the website repository has its own `bun test`); `cargo xtask bundle` exports the release app. The headless engine runs with `cargo run -p proxy-core --example headless`.
+- Developer workflows: `cargo run -p proxyboy-app` runs the app; with `-- --mock` it runs against generated traffic on a scratch data folder, with every operation that would change the machine faked; `cargo test --workspace`, `cargo clippy --workspace --all-targets -- -D warnings`, and `cargo fmt --all --check` are the checks (the website repository has its own `bun test`); `cargo xtask bundle` exports the release app. The headless engine runs with `cargo run -p proxyboy-core --example headless`.
 
 ## Capabilities and Constraints
 
@@ -50,7 +50,7 @@ The desktop app is one native Rust program (macOS 13+): a GPUI and gpui-componen
 
 - `README.md` is the full product brief and user guide: commands, keys, data paths, script API, trace format, agent tools, pairing, and limits. In the website repository, `README.md` and `src/docs.ts` document the site, its guide, and the release feed.
 - `docs/redesign/` holds the approved new word set, screen artboards, rendered references, and icon. Design source and reference captures are evidence of decisions already made, not of future features.
-- `crates/proxyboy-gpui/src/mock_traffic.rs` provides runnable generated traffic (the `--mock` flag); unit and end-to-end tests pin the command grammar, filters, engine behavior, and update contract.
+- `crates/proxyboy-app/src/mock_traffic.rs` provides runnable generated traffic (the `--mock` flag); unit and end-to-end tests pin the command grammar, filters, engine behavior, and update contract.
 - Absences future work must not fabricate: no named customers, testimonials, usage numbers, benchmarks, or pricing exist in the repository; the license is MIT (`LICENSE`). Website screenshots show the current window against the mock backend, in both themes.
 
 ## Product Principles

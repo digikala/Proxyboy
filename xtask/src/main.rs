@@ -10,7 +10,7 @@
 //! On Windows:
 //!   release/Proxyboy-<version>-windows-<arch>.zip   Proxyboy.exe, zipped (no installer yet)
 //!
-//! The zip names are the ones the update check looks for (`proxy-host/src/update.rs`).
+//! The zip names are the ones the update check looks for (`proxyboy-host/src/update.rs`).
 
 use std::env;
 use std::fs;
@@ -20,7 +20,7 @@ use std::process::{exit, Command};
 /// The app's name, and the name of its executable (`[[bin]]` of the app's crate).
 const PRODUCT: &str = "Proxyboy";
 /// The cargo package of the app.
-const PACKAGE: &str = "proxyboy-gpui";
+const PACKAGE: &str = "proxyboy-app";
 
 const USAGE: &str = "\
 cargo xtask bundle [options]
@@ -99,7 +99,7 @@ fn bundle(options: Options) {
     }
 }
 
-/// `cargo build --release -p proxyboy-gpui`; returns the folder holding the executable.
+/// `cargo build --release -p proxyboy-app`; returns the folder holding the executable.
 fn build_release(root: &Path, options: &Options) -> PathBuf {
     let mut cargo = Command::new(env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
     cargo
@@ -240,19 +240,21 @@ fn release_arch(rust_arch: &str) -> &'static str {
     }
 }
 
-/// The app's version is its crate's (`CARGO_PKG_VERSION` at run time).
+/// The app's version is the workspace's, which every crate of the app inherits
+/// (`CARGO_PKG_VERSION` at run time).
 fn app_version(root: &Path) -> String {
-    let manifest = read(&root.join("crates").join(PACKAGE).join("Cargo.toml"));
-    version_in(&manifest)
-        .unwrap_or_else(|| fail("Could not read the app's version from its Cargo.toml."))
+    let manifest = read(&root.join("Cargo.toml"));
+    version_in(&manifest).unwrap_or_else(|| {
+        fail("Could not read the version from [workspace.package] in the root Cargo.toml.")
+    })
 }
 
-/// The `version = "…"` of the `[package]` table.
+/// The `version = "…"` of the `[workspace.package]` table.
 fn version_in(manifest: &str) -> Option<String> {
     let mut in_package = false;
     for line in manifest.lines().map(str::trim) {
         if line.starts_with('[') {
-            in_package = line == "[package]";
+            in_package = line == "[workspace.package]";
         } else if in_package {
             if let Some(rest) = line.strip_prefix("version") {
                 let value = rest.trim_start().strip_prefix('=')?.trim();
@@ -343,11 +345,23 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_the_version_of_the_package_table_only() {
-        let manifest =
-            "[package]\nname = \"app\"\nversion = \"1.2.3\"\n\n[dependencies]\nversion = \"9\"\n";
+    fn reads_the_version_of_the_workspace_package_table_only() {
+        let manifest = "[workspace]\nmembers = [\"app\"]\n\n[workspace.package]\nversion = \"1.2.3\"\nedition = \"2021\"\n\n[workspace.dependencies]\nversion = \"9\"\n";
         assert_eq!(version_in(manifest).as_deref(), Some("1.2.3"));
-        assert_eq!(version_in("[dependencies]\nversion = \"9\"\n"), None);
+        // A member's own table is not the workspace's, and neither is a dependency.
+        assert_eq!(version_in("[package]\nversion = \"9\"\n"), None);
+        assert_eq!(
+            version_in("[workspace.dependencies]\nversion = \"9\"\n"),
+            None
+        );
+    }
+
+    #[test]
+    fn reads_the_version_of_this_workspace() {
+        let version = app_version(&workspace_root());
+        let parts: Vec<&str> = version.split('.').collect();
+        assert_eq!(parts.len(), 3, "{version}");
+        assert!(parts[0].parse::<u32>().is_ok(), "{version}");
     }
 
     #[test]

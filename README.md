@@ -124,10 +124,10 @@ Rule screens work on a draft: a rule's switch applies at once, everything else o
 
 ## Run
 
-Prerequisites: Rust (stable). On macOS the Xcode Command Line Tools are enough: the Metal shaders are compiled when the app starts.
+Prerequisites: Rust, installed with [rustup](https://rustup.rs). `rust-toolchain.toml` pins the toolchain (1.100.0, with rustfmt and clippy), and rustup installs it the first time cargo runs in this folder. On macOS the Xcode Command Line Tools are enough: the Metal shaders are compiled when the app starts.
 
 ```bash
-cargo run -p proxyboy-gpui
+cargo run -p proxyboy-app
 ```
 
 Build the release app and export it to `release/` (`Proxyboy.app`, plus `Proxyboy-<version>-<arch>.zip` for sharing):
@@ -164,14 +164,14 @@ What differs from macOS, in the code that is kept for it:
 
 | Command | What it does |
 | --- | --- |
-| `cargo run -p proxyboy-gpui -- --mock` | The app against generated traffic, with a made-up update server that reports a newer version |
-| `cargo run -p proxyboy-gpui --example gallery` | The widget gallery: every widget in every state, in all six themes, without the engine |
-| `cargo test -p proxyboy-gpui` | App unit tests: the command parser, filters, the screens' logic and the keys |
-| `cargo test -p proxy-host` | Tests of the shell logic: the agent endpoint and the update check |
-| `cargo test -p proxy-core` | Engine unit tests and end-to-end tests on loopback |
-| `cargo clippy --workspace -- -D warnings` | Lint |
+| `cargo run -p proxyboy-app -- --mock` | The app against generated traffic, with a made-up update server that reports a newer version |
+| `cargo run -p proxyboy-app --example gallery` | The widget gallery: every widget in every state, in all six themes, without the engine |
+| `cargo test -p proxyboy-app` | App unit tests: the command parser, filters, the screens' logic and the keys |
+| `cargo test -p proxyboy-host` | Tests of the shell logic: the agent endpoint and the update check |
+| `cargo test -p proxyboy-core` | Engine unit tests and end-to-end tests on loopback |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Lint: clippy's default set with no warnings left, as `[workspace.lints]` in the root `Cargo.toml` states |
 | `cargo fmt --all` | Format |
-| `cargo run -p proxy-core --example headless` | The engine without the app, printing requests to the terminal |
+| `cargo run -p proxyboy-core --example headless` | The engine without the app, printing requests to the terminal |
 
 Flags that go with `--mock` (ignored without it):
 
@@ -195,7 +195,7 @@ curl -x http://127.0.0.1:9090 --cacert "$TMPDIR/proxyboy-headless/ca/proxyboy-ca
 ## Layout
 
 ```
-crates/proxy-core/      Engine: no UI dependency
+crates/proxyboy-core/    Engine: no UI dependency
   src/pipeline.rs         the path every request takes (capture, rules, forwarding, the proxy's own pages)
   src/forward.rs          forward proxy with HTTPS interception (hudsucker)
   src/expose.rs           exposed port listeners
@@ -206,14 +206,14 @@ crates/proxy-core/      Engine: no UI dependency
   src/devices.rs          pairing code and paired devices
   src/ca.rs               root certificate
   tests/engine.rs         end-to-end tests
-crates/proxy-host/      Shell logic with no UI
+crates/proxyboy-host/    Shell logic with no UI
   src/core.rs             the engine and what the UI asks of it, shared by the UI and the MCP endpoint
   src/files.rs            the saved files in the data folder
   src/stream.rs           flow events batched for the UI
   src/mcp/                MCP endpoint for AI agents: server, tools, tests
   src/update.rs           update check and download
   src/system/             macOS proxy and keychain, adb, simctl, and the Windows proxy and certificate store
-crates/proxyboy-gpui/   The app
+crates/proxyboy-app/     The app
   src/main.rs             startup: engine, saved look, window, menus, keys
   src/bridge.rs           the engine's async work and flow events, brought to the UI
   src/actions.rs          the app's actions and their keys
@@ -231,6 +231,8 @@ crates/proxyboy-gpui/   The app
   assets/                 fonts and icons
   packaging/              Info.plist and the icon of Proxyboy.app
 xtask/                  Build tasks: `cargo xtask bundle`
+Cargo.toml              The workspace: the version, the shared dependencies and the lint rule
+rust-toolchain.toml     The pinned Rust toolchain
 .github/workflows/      Release and Windows workflows
 ```
 
@@ -276,13 +278,13 @@ The address is a URL that answers a GET with the latest release as JSON. The web
 - A 404 with `{"error": "..."}` means no release has been published yet, which counts as up to date.
 - The zip is saved to `~/Downloads` under its `fileName`, else the name at the end of its `url`, else `Proxyboy-<version>-<arch>.zip` (as `Proxyboy-1.2.0-arm64 (1).zip` and so on if the name is taken), and is kept only if it is a zip archive and matches `sha256` (or, without a checksum, `size`) when the endpoint gives one. The link has to answer with the zip itself, not with a page that offers it. To install, quit Proxyboy, unzip the file and replace `Proxyboy.app` in Applications. The app downloads the zip itself because it is not notarized: a zip saved by a browser is quarantined and macOS then refuses to open the app inside.
 - Update requests never go through a proxy, so they do not appear among the captured flows even while Proxyboy is the system proxy. Certificates are checked by macOS, so a server with a certificate from a company CA in the keychain works, as does plain `http://`.
-- The address a fresh install starts with is `DEFAULT_UPDATE_ENDPOINT` in `crates/proxy-host/src/update.rs`: `https://hexboy.github.io/Proxyboy-website/api/latest`.
+- The address a fresh install starts with is `DEFAULT_UPDATE_ENDPOINT` in `crates/proxyboy-host/src/update.rs`: `https://hexboy.github.io/Proxyboy-website/api/latest`.
 - On Windows the app would take the entry whose `arch` is `windows-arm64` or `windows-x64`. Windows builds are paused, so no release carries one for now.
 
 ### Releasing
 
-1. Set the version in `crates/proxyboy-gpui/Cargo.toml` (the app's version, which the bundle and the update check use), `crates/proxy-host/Cargo.toml` and `crates/proxy-core/Cargo.toml`, and get that commit onto `main`.
-2. Tag it `v<version>` and push the tag: `git tag v1.2.0 && git push origin v1.2.0`. The Release workflow (`.github/workflows/release.yml`) builds the Apple silicon app on a macOS runner with `cargo xtask bundle`, creates the GitHub release for the tag and attaches `Proxyboy-<version>-arm64.zip`. It stops before building when the tag is not on `main` or does not match the version in `crates/proxyboy-gpui/Cargo.toml`. Windows releases are paused: nothing for Windows is built or attached.
+1. Set `version` under `[workspace.package]` in the root `Cargo.toml` and get that commit onto `main`. It is the only place: the three crates inherit it, and the bundle, the update check and the agent endpoint use it. `Cargo.lock` follows on the next build; commit it too.
+2. Tag it `v<version>` and push the tag: `git tag v1.2.0 && git push origin v1.2.0`. The Release workflow (`.github/workflows/release.yml`) builds the Apple silicon app on a macOS runner with `cargo xtask bundle`, creates the GitHub release for the tag and attaches `Proxyboy-<version>-arm64.zip`. It stops before building when the tag is not on `main` or does not match that version. Windows releases are paused: nothing for Windows is built or attached.
 
    The release notes are the change log, one change per line. They are the tag's own message when the tag has one (`git tag -a v1.2.0`, a change per line), and otherwise the subject of each commit since the last version tag. Edit them on the release afterwards if they need it.
 

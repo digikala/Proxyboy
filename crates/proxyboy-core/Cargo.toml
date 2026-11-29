@@ -1,0 +1,54 @@
+[package]
+name = "proxyboy-core"
+version.workspace = true
+edition.workspace = true
+description = "Proxyboy engine: forward proxy with HTTPS interception, exposed ports, capture store and rules"
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+hudsucker = { version = "0.25", features = ["http2"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "time", "sync", "fs", "process", "io-util"] }
+hyper = { workspace = true, features = ["client", "server", "http1", "http2"] }
+hyper-util = { workspace = true, features = ["client-legacy", "server-auto", "http1", "http2", "tokio"] }
+hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "tls12", "aws-lc-rs"] }
+rustls-platform-verifier = "0.6"
+http-body-util = { workspace = true }
+bytes = { workspace = true }
+futures = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+regex = { workspace = true }
+rquickjs = "0.14"
+form_urlencoded = "1"
+serde_json = { workspace = true, features = ["preserve_order"] }
+base64 = "0.22"
+flate2 = "1"
+brotli = "8"
+zstd = "0.13"
+sha2 = { workspace = true }
+time = { version = "0.3", features = ["formatting"] }
+thiserror = "2"
+tracing = "0.1"
+libc = "0.2"
+# JSON Schema for the rule types, for callers that describe them to other programs.
+schemars = { workspace = true, optional = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_NetworkManagement_IpHelper",
+  "Win32_NetworkManagement_Ndis",
+  "Win32_Networking_WinSock",
+  "Win32_System_Threading",
+] }
+
+[features]
+schema = ["dep:schemars"]
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["full"] }
+tokio-rustls = { workspace = true }
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls-webpki-roots-no-provider", "gzip", "json", "http2"] }
+tempfile = { workspace = true }

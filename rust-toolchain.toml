@@ -1,0 +1,5 @@
+# The toolchain the workspace is built, tested and linted with. rustup installs and
+# selects it on the first cargo command run in this folder; the workflows read it too.
+[toolchain]
+channel = "1.100.0"
+components = ["rustfmt", "clippy"]
