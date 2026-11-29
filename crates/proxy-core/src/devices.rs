@@ -53,7 +53,13 @@ impl Default for DeviceAccess {
 impl DeviceAccess {
     /// Starts with a fresh token and no devices.
     pub fn new() -> Self {
-        Self { state: RwLock::new(DeviceList { token: new_token(), devices: Vec::new() }), changed: watch::channel(0).0 }
+        Self {
+            state: RwLock::new(DeviceList {
+                token: new_token(),
+                devices: Vec::new(),
+            }),
+            changed: watch::channel(0).0,
+        }
     }
 
     /// Puts back a saved list. A list saved without a token keeps the fresh one.
@@ -78,7 +84,14 @@ impl DeviceAccess {
     /// This Mac is always let through; that covers emulators, simulators and `adb reverse`.
     pub fn allows(&self, ip: IpAddr) -> bool {
         let ip = ip.to_canonical();
-        ip.is_loopback() || self.state.read().unwrap().devices.iter().any(|device| device.ip == ip)
+        ip.is_loopback()
+            || self
+                .state
+                .read()
+                .unwrap()
+                .devices
+                .iter()
+                .any(|device| device.ip == ip)
     }
 
     /// Pairs the device at `ip` if it knows the token. Pairing again renames the device.
@@ -87,7 +100,11 @@ impl DeviceAccess {
             return Err("This pairing code is not valid any more. Show the QR code in Proxyboy again and scan it.".into());
         }
         let ip = ip.to_canonical();
-        let device = Device { ip, name: name.trim().chars().take(MAX_NAME_CHARS).collect(), paired_at: now_ms() };
+        let device = Device {
+            ip,
+            name: name.trim().chars().take(MAX_NAME_CHARS).collect(),
+            paired_at: now_ms(),
+        };
         // Nothing to remember for this Mac: it is allowed anyway.
         if !ip.is_loopback() {
             self.change(|list| {
@@ -104,7 +121,14 @@ impl DeviceAccess {
     /// Takes a device off the list. False when it was not on it.
     pub fn remove(&self, ip: IpAddr) -> bool {
         let ip = ip.to_canonical();
-        if !self.state.read().unwrap().devices.iter().any(|device| device.ip == ip) {
+        if !self
+            .state
+            .read()
+            .unwrap()
+            .devices
+            .iter()
+            .any(|device| device.ip == ip)
+        {
             return false;
         }
         self.change(|list| list.devices.retain(|device| device.ip != ip));
@@ -129,12 +153,18 @@ impl DeviceAccess {
 pub fn new_token() -> String {
     let mut bytes = [0u8; 16];
     let provider = hudsucker::rustls::crypto::aws_lc_rs::default_provider();
-    provider.secure_random.fill(&mut bytes).expect("the system's random number source works");
+    provider
+        .secure_random
+        .fill(&mut bytes)
+        .expect("the system's random number source works");
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
 }
 
 fn now_ms() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| elapsed.as_millis() as u64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|elapsed| elapsed.as_millis() as u64)
+        .unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -156,7 +186,9 @@ mod tests {
         assert!(access.pair("", ip("192.168.1.44"), "Pixel").is_err());
         assert!(!access.allows(ip("192.168.1.44")));
 
-        let device = access.pair(&token, ip("192.168.1.44"), "  Pixel 8  ").unwrap();
+        let device = access
+            .pair(&token, ip("192.168.1.44"), "  Pixel 8  ")
+            .unwrap();
         assert_eq!(device.name, "Pixel 8");
         assert!(device.paired_at > 0);
         assert!(access.allows(ip("192.168.1.44")));
@@ -168,7 +200,9 @@ mod tests {
         let access = DeviceAccess::new();
         let token = access.snapshot().token;
         access.pair(&token, ip("192.168.1.44"), "Pixel").unwrap();
-        access.pair(&token, ip("192.168.1.44"), &"x".repeat(200)).unwrap();
+        access
+            .pair(&token, ip("192.168.1.44"), &"x".repeat(200))
+            .unwrap();
         let devices = access.snapshot().devices;
         assert_eq!(devices.len(), 1);
         assert_eq!(devices[0].name.len(), MAX_NAME_CHARS);
@@ -183,7 +217,10 @@ mod tests {
         assert!(access.allows(ip("::ffff:127.0.0.1")));
         let token = access.snapshot().token;
         access.pair(&token, ip("127.0.0.1"), "this Mac").unwrap();
-        assert!(access.snapshot().devices.is_empty(), "this Mac is not listed");
+        assert!(
+            access.snapshot().devices.is_empty(),
+            "this Mac is not listed"
+        );
     }
 
     #[test]
@@ -212,11 +249,21 @@ mod tests {
     fn an_empty_saved_token_is_replaced() {
         let access = DeviceAccess::new();
         let fresh = access.snapshot().token;
-        access.restore(DeviceList { token: "  ".into(), devices: vec![Device { ip: ip("10.0.0.7"), name: "old".into(), paired_at: 1 }] });
+        access.restore(DeviceList {
+            token: "  ".into(),
+            devices: vec![Device {
+                ip: ip("10.0.0.7"),
+                name: "old".into(),
+                paired_at: 1,
+            }],
+        });
         assert_eq!(access.snapshot().token, fresh);
         assert!(access.allows(ip("10.0.0.7")));
 
-        access.restore(DeviceList { token: "saved".into(), devices: Vec::new() });
+        access.restore(DeviceList {
+            token: "saved".into(),
+            devices: Vec::new(),
+        });
         assert_eq!(access.snapshot().token, "saved");
         assert!(!access.allows(ip("10.0.0.7")));
     }
@@ -237,10 +284,23 @@ mod tests {
 
     #[test]
     fn the_list_is_saved_in_the_ui_json_shape() {
-        let list = DeviceList { token: "t".into(), devices: vec![Device { ip: ip("192.168.1.44"), name: "Pixel".into(), paired_at: 5 }] };
+        let list = DeviceList {
+            token: "t".into(),
+            devices: vec![Device {
+                ip: ip("192.168.1.44"),
+                name: "Pixel".into(),
+                paired_at: 5,
+            }],
+        };
         let json = serde_json::to_string(&list).unwrap();
-        assert_eq!(json, r#"{"token":"t","devices":[{"ip":"192.168.1.44","name":"Pixel","pairedAt":5}]}"#);
+        assert_eq!(
+            json,
+            r#"{"token":"t","devices":[{"ip":"192.168.1.44","name":"Pixel","pairedAt":5}]}"#
+        );
         assert_eq!(serde_json::from_str::<DeviceList>(&json).unwrap(), list);
-        assert_eq!(serde_json::from_str::<DeviceList>("{}").unwrap(), DeviceList::default());
+        assert_eq!(
+            serde_json::from_str::<DeviceList>("{}").unwrap(),
+            DeviceList::default()
+        );
     }
 }

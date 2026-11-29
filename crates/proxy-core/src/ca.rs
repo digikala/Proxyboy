@@ -1,6 +1,9 @@
 //! The root certificate authority used to sign per-host certificates.
 
-use hudsucker::rcgen::{BasicConstraints, CertificateParams, DistinguishedName, DnType, IsCa, Issuer, KeyPair, KeyUsagePurpose};
+use hudsucker::rcgen::{
+    BasicConstraints, CertificateParams, DistinguishedName, DnType, IsCa, Issuer, KeyPair,
+    KeyUsagePurpose,
+};
 use hudsucker::rustls::pki_types::{pem::PemObject, CertificateDer};
 use sha2::{Digest, Sha256};
 use std::path::{Path, PathBuf};
@@ -57,13 +60,25 @@ impl CertificateAuthority {
 
         let cert_pem = std::fs::read_to_string(&cert_path)?;
         let key_pem = std::fs::read_to_string(&key_path)?;
-        let der = CertificateDer::from_pem_slice(cert_pem.as_bytes()).map_err(|e| CaError::Certificate(e.to_string()))?;
-        let fingerprint = Sha256::digest(der.as_ref()).iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(":");
+        let der = CertificateDer::from_pem_slice(cert_pem.as_bytes())
+            .map_err(|e| CaError::Certificate(e.to_string()))?;
+        let fingerprint = Sha256::digest(der.as_ref())
+            .iter()
+            .map(|b| format!("{b:02X}"))
+            .collect::<Vec<_>>()
+            .join(":");
         let not_after = expiry_of(&der).unwrap_or_else(|| "unknown".to_string());
 
         let common_name = common_name_of(&der).unwrap_or_default();
 
-        let ca = Self { cert_pem, key_pem, cert_path, fingerprint, not_after, common_name };
+        let ca = Self {
+            cert_pem,
+            key_pem,
+            cert_path,
+            fingerprint,
+            not_after,
+            common_name,
+        };
         // Fail now, not on the first HTTPS request, if the pair on disk is unusable.
         ca.issuer()?;
         Ok(ca)
@@ -71,8 +86,10 @@ impl CertificateAuthority {
 
     /// The signer handed to the proxy for minting per-host certificates.
     pub fn issuer(&self) -> Result<Issuer<'static, KeyPair>, CaError> {
-        let key = KeyPair::from_pem(&self.key_pem).map_err(|e| CaError::Certificate(e.to_string()))?;
-        Issuer::from_ca_cert_pem(&self.cert_pem, key).map_err(|e| CaError::Certificate(e.to_string()))
+        let key =
+            KeyPair::from_pem(&self.key_pem).map_err(|e| CaError::Certificate(e.to_string()))?;
+        Issuer::from_ca_cert_pem(&self.cert_pem, key)
+            .map_err(|e| CaError::Certificate(e.to_string()))
     }
 }
 
@@ -99,7 +116,10 @@ fn set_aside(path: &Path) -> Result<(), CaError> {
     if !path.exists() {
         return Ok(());
     }
-    let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
     let mut aside = path.with_file_name(format!("{name}.{SET_ASIDE_SUFFIX}"));
     let mut n = 2;
     while aside.exists() {
@@ -107,7 +127,11 @@ fn set_aside(path: &Path) -> Result<(), CaError> {
         n += 1;
     }
     std::fs::rename(path, &aside)?;
-    tracing::warn!("{} has no matching certificate or key; moved it to {} and making a new root certificate", path.display(), aside.display());
+    tracing::warn!(
+        "{} has no matching certificate or key; moved it to {} and making a new root certificate",
+        path.display(),
+        aside.display()
+    );
     Ok(())
 }
 
@@ -118,14 +142,20 @@ fn generate() -> Result<(String, String), CaError> {
     name.push(DnType::OrganizationName, ORGANIZATION);
     params.distinguished_name = name;
     params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
-    params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign, KeyUsagePurpose::DigitalSignature];
+    params.key_usages = vec![
+        KeyUsagePurpose::KeyCertSign,
+        KeyUsagePurpose::CrlSign,
+        KeyUsagePurpose::DigitalSignature,
+    ];
     let now = OffsetDateTime::now_utc();
     // Backdated a day so devices with a slightly wrong clock accept it.
     params.not_before = now - Duration::days(1);
     params.not_after = now + Duration::days(VALIDITY_DAYS);
 
     let key = KeyPair::generate().map_err(|e| CaError::Certificate(e.to_string()))?;
-    let cert = params.self_signed(&key).map_err(|e| CaError::Certificate(e.to_string()))?;
+    let cert = params
+        .self_signed(&key)
+        .map_err(|e| CaError::Certificate(e.to_string()))?;
     Ok((cert.pem(), key.serialize_pem()))
 }
 
@@ -161,11 +191,19 @@ fn expiry_of(der: &[u8]) -> Option<String> {
                 let year = if digits == 2 {
                     // RFC 5280: two-digit years below 50 are 20xx.
                     let yy: u32 = text[..2].parse().ok()?;
-                    if yy < 50 { 2000 + yy } else { 1900 + yy }
+                    if yy < 50 {
+                        2000 + yy
+                    } else {
+                        1900 + yy
+                    }
                 } else {
                     text[..4].parse().ok()?
                 };
-                times.push(format!("{year}-{}-{}", &text[digits..digits + 2], &text[digits + 2..digits + 4]));
+                times.push(format!(
+                    "{year}-{}-{}",
+                    &text[digits..digits + 2],
+                    &text[digits + 2..digits + 4]
+                ));
                 i += 2 + len;
                 continue;
             }
@@ -186,7 +224,12 @@ fn der_element(input: &[u8]) -> Option<(u8, &[u8], &[u8])> {
         if count == 0 || count > 4 || rest.len() < count {
             return None;
         }
-        (rest[..count].iter().fold(0usize, |acc, b| (acc << 8) | *b as usize), &rest[count..])
+        (
+            rest[..count]
+                .iter()
+                .fold(0usize, |acc, b| (acc << 8) | *b as usize),
+            &rest[count..],
+        )
     };
     if rest.len() < len {
         return None;
@@ -253,7 +296,11 @@ mod tests {
         let ca = CertificateAuthority::load_or_create(dir.path()).unwrap();
         let year: i32 = ca.not_after[..4].parse().expect("a year");
         let this_year = OffsetDateTime::now_utc().year();
-        assert!((this_year + 9..=this_year + 10).contains(&year), "not_after = {}", ca.not_after);
+        assert!(
+            (this_year + 9..=this_year + 10).contains(&year),
+            "not_after = {}",
+            ca.not_after
+        );
     }
 
     #[test]
@@ -276,7 +323,9 @@ mod tests {
     fn the_common_name_comes_from_the_certificate_not_from_the_constant() {
         let dir = tempfile::tempdir().unwrap();
         let mut params = CertificateParams::default();
-        params.distinguished_name.push(DnType::CommonName, "Older Name CA");
+        params
+            .distinguished_name
+            .push(DnType::CommonName, "Older Name CA");
         params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
         let key = KeyPair::generate().unwrap();
         let cert = params.self_signed(&key).unwrap();
@@ -297,10 +346,19 @@ mod tests {
     // ---- the files on disk
 
     /// Writes a certificate and its key under the given file names.
-    fn write_pair(dir: &Path, cert_file: &str, key_file: &str, common_name: &str) -> (String, String) {
+    fn write_pair(
+        dir: &Path,
+        cert_file: &str,
+        key_file: &str,
+        common_name: &str,
+    ) -> (String, String) {
         let mut params = CertificateParams::default();
-        params.distinguished_name.push(DnType::CommonName, common_name);
-        params.distinguished_name.push(DnType::OrganizationName, ORGANIZATION);
+        params
+            .distinguished_name
+            .push(DnType::CommonName, common_name);
+        params
+            .distinguished_name
+            .push(DnType::OrganizationName, ORGANIZATION);
         params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
         let key = KeyPair::generate().unwrap();
         let cert = params.self_signed(&key).unwrap();
@@ -311,7 +369,10 @@ mod tests {
     }
 
     fn files_in(dir: &Path) -> Vec<String> {
-        let mut names: Vec<String> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
         names.sort();
         names
     }
@@ -345,8 +406,15 @@ mod tests {
 
         let ca = CertificateAuthority::load_or_create(dir.path()).unwrap();
         assert_ne!(ca.cert_pem, orphan);
-        assert_eq!(read(dir.path(), "proxyboy-ca.pem.orphaned"), orphan, "kept, not overwritten");
-        assert_eq!(files_in(dir.path()), [KEY_FILE, CERT_FILE, "proxyboy-ca.pem.orphaned"]);
+        assert_eq!(
+            read(dir.path(), "proxyboy-ca.pem.orphaned"),
+            orphan,
+            "kept, not overwritten"
+        );
+        assert_eq!(
+            files_in(dir.path()),
+            [KEY_FILE, CERT_FILE, "proxyboy-ca.pem.orphaned"]
+        );
     }
 
     #[test]
@@ -362,6 +430,10 @@ mod tests {
         assert_eq!(read(dir.path(), "proxyboy-ca.key.orphaned"), "earlier");
         assert_ne!(read(dir.path(), KEY_FILE), orphan);
         #[cfg(unix)]
-        assert_eq!(mode_of(&dir.path().join("proxyboy-ca.key.orphaned-2")), 0o600, "a key moved aside stays private");
+        assert_eq!(
+            mode_of(&dir.path().join("proxyboy-ca.key.orphaned-2")),
+            0o600,
+            "a key moved aside stays private"
+        );
     }
 }

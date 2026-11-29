@@ -40,7 +40,11 @@ async fn bind_with_patience(addr: SocketAddr) -> std::io::Result<TcpListener> {
 }
 
 /// Binds `rule.local_port` and serves it until the handle is dropped.
-pub async fn spawn(rule: ExposedPort, bind_ip: IpAddr, pipeline: Arc<Pipeline>) -> std::io::Result<ExposeHandle> {
+pub async fn spawn(
+    rule: ExposedPort,
+    bind_ip: IpAddr,
+    pipeline: Arc<Pipeline>,
+) -> std::io::Result<ExposeHandle> {
     let listener = bind_with_patience(SocketAddr::new(bind_ip, rule.local_port)).await?;
     let shared = Arc::new(rule);
 

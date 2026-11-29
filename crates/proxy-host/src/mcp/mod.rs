@@ -49,7 +49,10 @@ pub struct McpPrefs {
 
 impl Default for McpPrefs {
     fn default() -> Self {
-        Self { enabled: false, port: DEFAULT_PORT }
+        Self {
+            enabled: false,
+            port: DEFAULT_PORT,
+        }
     }
 }
 
@@ -102,7 +105,10 @@ impl Running {
     async fn stop(mut self) {
         self.cancel.cancel();
         // The task ends on its own; do not wait forever for it before the port is reused.
-        if tokio::time::timeout(Duration::from_secs(2), &mut self.task).await.is_err() {
+        if tokio::time::timeout(Duration::from_secs(2), &mut self.task)
+            .await
+            .is_err()
+        {
             self.task.abort();
         }
     }
@@ -123,14 +129,26 @@ pub struct McpServer {
 impl McpServer {
     /// Nothing listens until [`McpServer::apply`] is called with enabled preferences.
     pub fn new(core: Core, notify: Notify) -> Self {
-        Self { core, notify, inner: tokio::sync::Mutex::new(Inner { prefs: McpPrefs::default(), running: None, error: None }) }
+        Self {
+            core,
+            notify,
+            inner: tokio::sync::Mutex::new(Inner {
+                prefs: McpPrefs::default(),
+                running: None,
+                error: None,
+            }),
+        }
     }
 
     /// Starts, stops or moves the endpoint to match `prefs`. A port that cannot be opened
     /// is reported in the status rather than returned, like the proxy's own port.
     pub async fn apply(&self, prefs: McpPrefs) -> McpStatus {
         let mut inner = self.inner.lock().await;
-        let keep = prefs.enabled && inner.running.as_ref().is_some_and(|running| running.requested_port == prefs.port);
+        let keep = prefs.enabled
+            && inner
+                .running
+                .as_ref()
+                .is_some_and(|running| running.requested_port == prefs.port);
         if !keep {
             if let Some(running) = inner.running.take() {
                 running.stop().await;
@@ -152,7 +170,10 @@ impl McpServer {
     }
 
     fn status_of(inner: &Inner) -> McpStatus {
-        let port = inner.running.as_ref().map_or(inner.prefs.port, |running| running.addr.port());
+        let port = inner
+            .running
+            .as_ref()
+            .map_or(inner.prefs.port, |running| running.addr.port());
         McpStatus {
             enabled: inner.prefs.enabled,
             port: inner.prefs.port,
@@ -167,18 +188,31 @@ impl McpServer {
         // on whichever side starts second.
         if port != 0 {
             if port == self.core.engine.settings().await.port {
-                return Err(format!("Port {port} is the proxy's own port. Choose another one."));
+                return Err(format!(
+                    "Port {port} is the proxy's own port. Choose another one."
+                ));
             }
             let rules = self.core.engine.rules().await;
-            if rules.exposed_ports_enabled && rules.exposed_ports.iter().any(|rule| rule.enabled && rule.local_port == port) {
-                return Err(format!("Port {port} is used by an exposed port. Choose another one."));
+            if rules.exposed_ports_enabled
+                && rules
+                    .exposed_ports
+                    .iter()
+                    .any(|rule| rule.enabled && rule.local_port == port)
+            {
+                return Err(format!(
+                    "Port {port} is used by an exposed port. Choose another one."
+                ));
             }
         }
         // Loopback only, whatever the proxy's own "allow LAN" setting says.
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port)).await.map_err(|err| match err.kind() {
-            std::io::ErrorKind::AddrInUse => format!("Port {port} is already in use by another program."),
-            _ => format!("Cannot listen on port {port}: {err}"),
-        })?;
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, port))
+            .await
+            .map_err(|err| match err.kind() {
+                std::io::ErrorKind::AddrInUse => {
+                    format!("Port {port} is already in use by another program.")
+                }
+                _ => format!("Cannot listen on port {port}: {err}"),
+            })?;
         let addr = listener.local_addr().map_err(|err| err.to_string())?;
 
         let cancel = CancellationToken::new();
@@ -191,10 +225,19 @@ impl McpServer {
             .enforce_origin_validation()
             .with_cancellation_token(cancel.child_token());
         let (core, notify) = (self.core.clone(), Arc::clone(&self.notify));
-        let service: McpService = StreamableHttpService::new(move || Ok(ProxyboyTools::new(core.clone(), Arc::clone(&notify))), Arc::default(), config);
+        let service: McpService = StreamableHttpService::new(
+            move || Ok(ProxyboyTools::new(core.clone(), Arc::clone(&notify))),
+            Arc::default(),
+            config,
+        );
 
         let task = tokio::spawn(serve(listener, service, cancel.clone()));
-        Ok(Running { addr, requested_port: port, cancel, task })
+        Ok(Running {
+            addr,
+            requested_port: port,
+            cancel,
+            task,
+        })
     }
 }
 

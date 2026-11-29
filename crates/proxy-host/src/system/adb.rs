@@ -44,7 +44,10 @@ async fn adb_path() -> Result<&'static Path, String> {
             from_login_shell().await
         })
         .await;
-    found.as_deref().ok_or_else(|| "adb was not found. Install the Android SDK platform tools, or add adb to your PATH.".to_string())
+    found.as_deref().ok_or_else(|| {
+        "adb was not found. Install the Android SDK platform tools, or add adb to your PATH."
+            .to_string()
+    })
 }
 
 #[cfg(windows)]
@@ -55,7 +58,16 @@ const ADB_NAME: &str = "adb";
 /// Where Android Studio and the package managers put adb.
 #[cfg(windows)]
 fn usual_places() -> Vec<PathBuf> {
-    std::env::var_os("LOCALAPPDATA").map(|local| PathBuf::from(local).join("Android").join("Sdk").join("platform-tools").join(ADB_NAME)).into_iter().collect()
+    std::env::var_os("LOCALAPPDATA")
+        .map(|local| {
+            PathBuf::from(local)
+                .join("Android")
+                .join("Sdk")
+                .join("platform-tools")
+                .join(ADB_NAME)
+        })
+        .into_iter()
+        .collect()
 }
 
 #[cfg(not(windows))]
@@ -76,9 +88,21 @@ async fn from_login_shell() -> Option<PathBuf> {
 /// Asks the login shell, whose PATH has what the user set up in their profile.
 #[cfg(not(windows))]
 async fn from_login_shell() -> Option<PathBuf> {
-            let from_shell = run("/bin/zsh", ["-lic", "command -v adb"], Duration::from_secs(10)).await.ok()?;
-            // An interactive shell may print a banner; the path is the last line.
-            from_shell.lines().rev().map(str::trim).find(|line| line.starts_with('/')).map(PathBuf::from).filter(|p| p.is_file())
+    let from_shell = run(
+        "/bin/zsh",
+        ["-lic", "command -v adb"],
+        Duration::from_secs(10),
+    )
+    .await
+    .ok()?;
+    // An interactive shell may print a banner; the path is the last line.
+    from_shell
+        .lines()
+        .rev()
+        .map(str::trim)
+        .find(|line| line.starts_with('/'))
+        .map(PathBuf::from)
+        .filter(|p| p.is_file())
 }
 
 async fn adb(args: &[&str]) -> Result<String, String> {
@@ -88,15 +112,32 @@ async fn adb(args: &[&str]) -> Result<String, String> {
 
 fn check_serial(serial: &str) -> Result<(), String> {
     // Serials are passed as an argument (never through a shell), but reject anything odd anyway.
-    let ok = !serial.is_empty() && serial.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'));
-    if ok { Ok(()) } else { Err(format!("Invalid device serial: {serial}")) }
+    let ok = !serial.is_empty()
+        && serial
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | ':'));
+    if ok {
+        Ok(())
+    } else {
+        Err(format!("Invalid device serial: {serial}"))
+    }
 }
 
 pub async fn list_devices() -> Result<Vec<AndroidDevice>, String> {
     let mut devices = parse_devices(&adb(&["devices", "-l"]).await?);
     for device in &mut devices {
         if device.state == "device" {
-            let value = adb(&["-s", &device.serial, "shell", "settings", "get", "global", "http_proxy"]).await.unwrap_or_default();
+            let value = adb(&[
+                "-s",
+                &device.serial,
+                "shell",
+                "settings",
+                "get",
+                "global",
+                "http_proxy",
+            ])
+            .await
+            .unwrap_or_default();
             device.proxy = normalize_proxy(&value);
         }
     }
@@ -109,14 +150,34 @@ pub async fn set_proxy(serial: &str, port: u16) -> Result<(), String> {
     check_serial(serial)?;
     let forward = format!("tcp:{port}");
     adb(&["-s", serial, "reverse", &forward, &forward]).await?;
-    adb(&["-s", serial, "shell", "settings", "put", "global", "http_proxy", &format!("localhost:{port}")]).await?;
+    adb(&[
+        "-s",
+        serial,
+        "shell",
+        "settings",
+        "put",
+        "global",
+        "http_proxy",
+        &format!("localhost:{port}"),
+    ])
+    .await?;
     Ok(())
 }
 
 pub async fn clear_proxy(serial: &str, port: u16) -> Result<(), String> {
     check_serial(serial)?;
     // ":0" is Android's way of saying "no proxy"; deleting the key leaves a stale cache on some versions.
-    adb(&["-s", serial, "shell", "settings", "put", "global", "http_proxy", ":0"]).await?;
+    adb(&[
+        "-s",
+        serial,
+        "shell",
+        "settings",
+        "put",
+        "global",
+        "http_proxy",
+        ":0",
+    ])
+    .await?;
     let _ = adb(&["-s", serial, "reverse", "--remove", &format!("tcp:{port}")]).await;
     Ok(())
 }
@@ -125,8 +186,24 @@ pub async fn clear_proxy(serial: &str, port: u16) -> Result<(), String> {
 /// user finishes the install (Android does not allow doing that part remotely).
 pub async fn push_certificate(serial: &str, cert: &Path) -> Result<String, String> {
     check_serial(serial)?;
-    adb(&["-s", serial, "push", &cert.to_string_lossy(), DEVICE_CERT_PATH]).await?;
-    let _ = adb(&["-s", serial, "shell", "am", "start", "-a", "android.settings.SECURITY_SETTINGS"]).await;
+    adb(&[
+        "-s",
+        serial,
+        "push",
+        &cert.to_string_lossy(),
+        DEVICE_CERT_PATH,
+    ])
+    .await?;
+    let _ = adb(&[
+        "-s",
+        serial,
+        "shell",
+        "am",
+        "start",
+        "-a",
+        "android.settings.SECURITY_SETTINGS",
+    ])
+    .await;
     Ok(DEVICE_CERT_PATH.to_string())
 }
 
@@ -139,8 +216,17 @@ fn parse_devices(output: &str) -> Vec<AndroidDevice> {
             let mut fields = line.split_whitespace();
             let serial = fields.next()?;
             let state = fields.next()?;
-            let model = fields.find_map(|field| field.strip_prefix("model:")).unwrap_or("").replace('_', " ");
-            Some(AndroidDevice { serial: serial.to_string(), model, state: state.to_string(), is_emulator: serial.starts_with("emulator-"), proxy: String::new() })
+            let model = fields
+                .find_map(|field| field.strip_prefix("model:"))
+                .unwrap_or("")
+                .replace('_', " ");
+            Some(AndroidDevice {
+                serial: serial.to_string(),
+                model,
+                state: state.to_string(),
+                is_emulator: serial.starts_with("emulator-"),
+                proxy: String::new(),
+            })
         })
         .collect()
 }

@@ -3,8 +3,8 @@
 //! Trace lines sent by apps live here too. They take their ids from the same sequence as
 //! flows, so sorting both by id gives the order in which things happened.
 
-use crate::trace::{TraceLine, NewTraceLine};
 use crate::flow::{Flow, FlowDetail, FlowEvent, FlowSummary, SearchScope};
+use crate::trace::{NewTraceLine, TraceLine};
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::Mutex;
@@ -34,7 +34,11 @@ impl FlowStore {
         // Slow subscribers lag and resync from a snapshot; see `subscribe`.
         let (events, _) = broadcast::channel(4096);
         Self {
-            inner: Mutex::new(Inner { flows: HashMap::new(), order: VecDeque::new(), trace_lines: VecDeque::new() }),
+            inner: Mutex::new(Inner {
+                flows: HashMap::new(),
+                order: VecDeque::new(),
+                trace_lines: VecDeque::new(),
+            }),
             next_id: AtomicU64::new(1),
             max_flows: AtomicUsize::new(max_flows.max(1)),
             capturing: AtomicBool::new(true),
@@ -60,7 +64,12 @@ impl FlowStore {
 
     pub fn snapshot(&self) -> Vec<FlowSummary> {
         let inner = self.inner.lock().unwrap();
-        inner.order.iter().filter_map(|id| inner.flows.get(id)).map(|f| f.summary.clone()).collect()
+        inner
+            .order
+            .iter()
+            .filter_map(|id| inner.flows.get(id))
+            .map(|f| f.summary.clone())
+            .collect()
     }
 
     pub fn detail(&self, id: u64) -> Option<FlowDetail> {
@@ -81,9 +90,18 @@ impl FlowStore {
         // Bodies are reference-counted, so the copy is headers and metadata only.
         let flows: Vec<Flow> = {
             let inner = self.inner.lock().unwrap();
-            inner.order.iter().filter_map(|id| inner.flows.get(id)).cloned().collect()
+            inner
+                .order
+                .iter()
+                .filter_map(|id| inner.flows.get(id))
+                .cloned()
+                .collect()
         };
-        flows.iter().filter(|flow| flow.contains(&needle, scope)).map(|flow| flow.summary.id).collect()
+        flows
+            .iter()
+            .filter(|flow| flow.contains(&needle, scope))
+            .map(|flow| flow.summary.id)
+            .collect()
     }
 
     /// The id of the newest flow or trace line ever stored, or 0 before the first. Ids only
@@ -102,7 +120,13 @@ impl FlowStore {
 
     /// The trace lines kept, oldest first.
     pub fn trace_lines(&self) -> Vec<TraceLine> {
-        self.inner.lock().unwrap().trace_lines.iter().cloned().collect()
+        self.inner
+            .lock()
+            .unwrap()
+            .trace_lines
+            .iter()
+            .cloned()
+            .collect()
     }
 
     pub fn trace_line_count(&self) -> usize {
@@ -110,14 +134,31 @@ impl FlowStore {
     }
 
     /// Stores a trace line and returns its id.
-    pub fn insert_trace_line(&self, line: NewTraceLine, client: String, client_addr: String) -> u64 {
-        let time = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or(0);
+    pub fn insert_trace_line(
+        &self,
+        line: NewTraceLine,
+        client: String,
+        client_addr: String,
+    ) -> u64 {
+        let time = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
         let mut evicted = Vec::new();
         let entry = {
             let mut inner = self.inner.lock().unwrap();
             // The id is taken under the lock so that the ring stays sorted by id.
             let id = self.next_id.fetch_add(1, Ordering::Relaxed);
-            let entry = TraceLine { id, time, level: line.level, tag: line.tag, message: line.message, data: line.data, client, client_addr };
+            let entry = TraceLine {
+                id,
+                time,
+                level: line.level,
+                tag: line.tag,
+                message: line.message,
+                data: line.data,
+                client,
+                client_addr,
+            };
             inner.trace_lines.push_back(entry.clone());
             while inner.trace_lines.len() > MAX_TRACE_LINES {
                 if let Some(old) = inner.trace_lines.pop_front() {
@@ -130,7 +171,9 @@ impl FlowStore {
         if !evicted.is_empty() {
             let _ = self.events.send(FlowEvent::Removed { ids: evicted });
         }
-        let _ = self.events.send(FlowEvent::TraceLines { lines: vec![entry] });
+        let _ = self
+            .events
+            .send(FlowEvent::TraceLines { lines: vec![entry] });
         id
     }
 
@@ -141,10 +184,14 @@ impl FlowStore {
             let mut inner = self.inner.lock().unwrap();
             if let Some(flow) = inner.flows.get_mut(&id) {
                 flow.summary.client = name;
-                FlowEvent::Upsert { flows: vec![flow.summary.clone()] }
+                FlowEvent::Upsert {
+                    flows: vec![flow.summary.clone()],
+                }
             } else if let Ok(index) = inner.trace_lines.binary_search_by_key(&id, |line| line.id) {
                 inner.trace_lines[index].client = name;
-                FlowEvent::TraceLines { lines: vec![inner.trace_lines[index].clone()] }
+                FlowEvent::TraceLines {
+                    lines: vec![inner.trace_lines[index].clone()],
+                }
             } else {
                 return;
             }
@@ -173,7 +220,9 @@ impl FlowStore {
         if !evicted.is_empty() {
             let _ = self.events.send(FlowEvent::Removed { ids: evicted });
         }
-        let _ = self.events.send(FlowEvent::Upsert { flows: vec![summary] });
+        let _ = self.events.send(FlowEvent::Upsert {
+            flows: vec![summary],
+        });
         id
     }
 
@@ -181,11 +230,15 @@ impl FlowStore {
     pub fn update(&self, id: u64, change: impl FnOnce(&mut Flow)) {
         let summary = {
             let mut inner = self.inner.lock().unwrap();
-            let Some(flow) = inner.flows.get_mut(&id) else { return };
+            let Some(flow) = inner.flows.get_mut(&id) else {
+                return;
+            };
             change(flow);
             flow.summary.clone()
         };
-        let _ = self.events.send(FlowEvent::Upsert { flows: vec![summary] });
+        let _ = self.events.send(FlowEvent::Upsert {
+            flows: vec![summary],
+        });
     }
 
     /// Removes the given flows and trace lines, or everything when `ids` is `None`.
@@ -259,19 +312,37 @@ mod tests {
     }
 
     fn trace(store: &FlowStore, message: &str) -> u64 {
-        store.insert_trace_line(NewTraceLine { message: message.into(), ..NewTraceLine::default() }, "This Mac".into(), "127.0.0.1:5000".into())
+        store.insert_trace_line(
+            NewTraceLine {
+                message: message.into(),
+                ..NewTraceLine::default()
+            },
+            "This Mac".into(),
+            "127.0.0.1:5000".into(),
+        )
     }
 
     #[test]
     fn trace_lines_and_flows_share_one_id_sequence() {
         let store = FlowStore::new(100);
-        let ids = [trace(&store, "before"), store.insert(flow("/a")), trace(&store, "after"), store.insert(flow("/b"))];
+        let ids = [
+            trace(&store, "before"),
+            store.insert(flow("/a")),
+            trace(&store, "after"),
+            store.insert(flow("/b")),
+        ];
         assert_eq!(ids, [1, 2, 3, 4]);
         assert_eq!(store.last_id(), 4);
         assert_eq!(store.len(), 2, "len counts flows only");
         assert_eq!(store.trace_line_count(), 2);
         let lines = store.trace_lines();
-        assert_eq!(lines.iter().map(|l| (l.id, l.message.as_str())).collect::<Vec<_>>(), [(1, "before"), (3, "after")]);
+        assert_eq!(
+            lines
+                .iter()
+                .map(|l| (l.id, l.message.as_str()))
+                .collect::<Vec<_>>(),
+            [(1, "before"), (3, "after")]
+        );
         assert!(lines[0].time > 0);
     }
 
@@ -284,7 +355,10 @@ mod tests {
 
         store.clear(Some(vec![first, request]));
         assert!(store.is_empty());
-        assert_eq!(store.trace_lines().iter().map(|l| l.id).collect::<Vec<_>>(), [second]);
+        assert_eq!(
+            store.trace_lines().iter().map(|l| l.id).collect::<Vec<_>>(),
+            [second]
+        );
 
         store.clear(None);
         assert_eq!(store.trace_line_count(), 0);
@@ -328,8 +402,15 @@ mod tests {
 
         assert_eq!(store.trace_lines()[0].client, "node");
         assert_eq!(store.snapshot()[0].client, "curl");
-        assert!(matches!(events.try_recv(), Ok(FlowEvent::TraceLines { lines }) if lines[0].client == "node"));
-        assert!(matches!(events.try_recv(), Ok(FlowEvent::Upsert { flows }) if flows[0].client == "curl"));
-        assert!(events.try_recv().is_err(), "an unknown id announces nothing");
+        assert!(
+            matches!(events.try_recv(), Ok(FlowEvent::TraceLines { lines }) if lines[0].client == "node")
+        );
+        assert!(
+            matches!(events.try_recv(), Ok(FlowEvent::Upsert { flows }) if flows[0].client == "curl")
+        );
+        assert!(
+            events.try_recv().is_err(),
+            "an unknown id announces nothing"
+        );
     }
 }

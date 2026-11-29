@@ -62,14 +62,23 @@ pub fn networks() -> Vec<Network> {
     // Without a way to list interfaces, the route's address is still worth showing.
     if found.is_empty() {
         if let Some(ip) = route {
-            found.push(Found { ip, interface: String::new(), point_to_point: false, known: None });
+            found.push(Found {
+                ip,
+                interface: String::new(),
+                point_to_point: false,
+                known: None,
+            });
         }
     }
     let ports = hardware_ports(&found);
     rank(found, route, &ports)
 }
 
-fn rank(found: Vec<Found>, route: Option<Ipv4Addr>, ports: &HashMap<String, String>) -> Vec<Network> {
+fn rank(
+    found: Vec<Found>,
+    route: Option<Ipv4Addr>,
+    ports: &HashMap<String, String>,
+) -> Vec<Network> {
     let mut listed: Vec<(usize, Found, NetworkKind, String)> = found
         .into_iter()
         .enumerate()
@@ -77,18 +86,35 @@ fn rank(found: Vec<Found>, route: Option<Ipv4Addr>, ports: &HashMap<String, Stri
             let (kind, label) = match found.known {
                 // The interface's name is already the one the system shows ("Wi-Fi", "Ethernet 2").
                 Some(kind) => (kind, found.interface.clone()),
-                None => classify(&found.interface, found.point_to_point, ports.get(&found.interface).map(String::as_str)),
+                None => classify(
+                    &found.interface,
+                    found.point_to_point,
+                    ports.get(&found.interface).map(String::as_str),
+                ),
             };
             (index, found, kind, label)
         })
         .collect();
     // A self-assigned address (169.254.x.x) means the network gave none, so it goes last.
     // Among local networks the one macOS routes through comes first, then Wi-Fi, where phones are.
-    listed.sort_by_key(|(index, found, kind, _)| (found.ip.is_link_local(), kind.rank(), Some(found.ip) != route, *kind != NetworkKind::Wifi, *index));
+    listed.sort_by_key(|(index, found, kind, _)| {
+        (
+            found.ip.is_link_local(),
+            kind.rank(),
+            Some(found.ip) != route,
+            *kind != NetworkKind::Wifi,
+            *index,
+        )
+    });
     listed.dedup_by(|a, b| a.1.ip == b.1.ip);
     listed
         .into_iter()
-        .map(|(_, found, kind, label)| Network { ip: found.ip.to_string(), interface: found.interface, label, kind })
+        .map(|(_, found, kind, label)| Network {
+            ip: found.ip.to_string(),
+            interface: found.interface,
+            label,
+            kind,
+        })
         .collect()
 }
 
@@ -158,11 +184,22 @@ fn interfaces() -> Vec<Found> {
             if (*entry.ifa_addr).sa_family as libc::c_int != libc::AF_INET {
                 continue;
             }
-            Ipv4Addr::from(u32::from_be((*(entry.ifa_addr as *const libc::sockaddr_in)).sin_addr.s_addr))
+            Ipv4Addr::from(u32::from_be(
+                (*(entry.ifa_addr as *const libc::sockaddr_in))
+                    .sin_addr
+                    .s_addr,
+            ))
         };
         // SAFETY: `ifa_name` is a NUL-terminated string owned by the list.
-        let interface = unsafe { CStr::from_ptr(entry.ifa_name) }.to_string_lossy().into_owned();
-        found.push(Found { ip, interface, point_to_point: flags & libc::IFF_POINTOPOINT != 0, known: None });
+        let interface = unsafe { CStr::from_ptr(entry.ifa_name) }
+            .to_string_lossy()
+            .into_owned();
+        found.push(Found {
+            ip,
+            interface,
+            point_to_point: flags & libc::IFF_POINTOPOINT != 0,
+            known: None,
+        });
     }
     // SAFETY: `list` came from getifaddrs and is freed once.
     unsafe { libc::freeifaddrs(list) };
@@ -175,7 +212,12 @@ fn interfaces() -> Vec<Found> {
         .into_iter()
         .map(|adapter| {
             let kind = windows_kind(adapter.if_type, &adapter.name);
-            Found { ip: adapter.ip, interface: adapter.name, point_to_point: kind == NetworkKind::Vpn, known: Some(kind) }
+            Found {
+                ip: adapter.ip,
+                interface: adapter.name,
+                point_to_point: kind == NetworkKind::Vpn,
+                known: Some(kind),
+            }
         })
         .collect()
 }
@@ -194,7 +236,16 @@ fn windows_kind(if_type: u32, name: &str) -> NetworkKind {
     const ETHERNET: u32 = 6;
     const PPP: u32 = 23;
     const TUNNEL: u32 = 131;
-    const VPN_NAMES: [&str; 8] = ["vpn", "wireguard", "tailscale", "openvpn", "zerotier", "tap-", "wintun", "anyconnect"];
+    const VPN_NAMES: [&str; 8] = [
+        "vpn",
+        "wireguard",
+        "tailscale",
+        "openvpn",
+        "zerotier",
+        "tap-",
+        "wintun",
+        "anyconnect",
+    ];
     let lower = name.to_ascii_lowercase();
     if matches!(if_type, PPP | TUNNEL) || VPN_NAMES.iter().any(|vpn| lower.contains(vpn)) {
         NetworkKind::Vpn
@@ -219,18 +270,33 @@ fn hardware_ports(found: &[Found]) -> HashMap<String, String> {
     use std::time::{Duration, Instant};
 
     static KNOWN: Mutex<Option<(Instant, HashMap<String, String>)>> = Mutex::new(None);
-    let mut known = KNOWN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let unknown = |ports: &HashMap<String, String>| found.iter().any(|f| f.interface.starts_with("en") && !ports.contains_key(&f.interface));
+    let mut known = KNOWN
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let unknown = |ports: &HashMap<String, String>| {
+        found
+            .iter()
+            .any(|f| f.interface.starts_with("en") && !ports.contains_key(&f.interface))
+    };
     let stale = match &*known {
         None => true,
         Some((asked, ports)) => unknown(ports) && asked.elapsed() > Duration::from_secs(30),
     };
     if stale {
-        let output = std::process::Command::new("/usr/sbin/networksetup").arg("-listallhardwareports").output();
-        let ports = output.ok().filter(|o| o.status.success()).map(|o| parse_ports(&String::from_utf8_lossy(&o.stdout))).unwrap_or_default();
+        let output = std::process::Command::new("/usr/sbin/networksetup")
+            .arg("-listallhardwareports")
+            .output();
+        let ports = output
+            .ok()
+            .filter(|o| o.status.success())
+            .map(|o| parse_ports(&String::from_utf8_lossy(&o.stdout)))
+            .unwrap_or_default();
         *known = Some((Instant::now(), ports));
     }
-    known.as_ref().map(|(_, ports)| ports.clone()).unwrap_or_default()
+    known
+        .as_ref()
+        .map(|(_, ports)| ports.clone())
+        .unwrap_or_default()
 }
 
 #[cfg(not(target_os = "macos"))]
@@ -260,7 +326,12 @@ mod tests {
     use super::*;
 
     fn found(ip: &str, interface: &str) -> Found {
-        Found { ip: ip.parse().unwrap(), interface: interface.into(), point_to_point: interface.starts_with("utun"), known: None }
+        Found {
+            ip: ip.parse().unwrap(),
+            interface: interface.into(),
+            point_to_point: interface.starts_with("utun"),
+            known: None,
+        }
     }
 
     fn ports() -> HashMap<String, String> {
@@ -272,44 +343,97 @@ mod tests {
     }
 
     fn summary(networks: &[Network]) -> Vec<(&str, NetworkKind, &str)> {
-        networks.iter().map(|n| (n.ip.as_str(), n.kind, n.label.as_str())).collect()
+        networks
+            .iter()
+            .map(|n| (n.ip.as_str(), n.kind, n.label.as_str()))
+            .collect()
     }
 
     #[test]
     fn hardware_ports_map_each_device_to_its_name() {
         let ports = ports();
         assert_eq!(ports.get("en0").map(String::as_str), Some("Wi-Fi"));
-        assert_eq!(ports.get("en4").map(String::as_str), Some("Ethernet Adapter (en4)"));
+        assert_eq!(
+            ports.get("en4").map(String::as_str),
+            Some("Ethernet Adapter (en4)")
+        );
         assert_eq!(ports.len(), 3);
     }
 
     #[test]
     fn the_wifi_address_comes_before_the_vpn_that_carries_the_traffic() {
-        let listed = rank(vec![found("10.250.230.10", "utun6"), found("192.168.1.196", "en0")], Some("10.250.230.10".parse().unwrap()), &ports());
-        assert_eq!(summary(&listed), vec![("192.168.1.196", NetworkKind::Wifi, "Wi-Fi"), ("10.250.230.10", NetworkKind::Vpn, "VPN")]);
+        let listed = rank(
+            vec![
+                found("10.250.230.10", "utun6"),
+                found("192.168.1.196", "en0"),
+            ],
+            Some("10.250.230.10".parse().unwrap()),
+            &ports(),
+        );
+        assert_eq!(
+            summary(&listed),
+            vec![
+                ("192.168.1.196", NetworkKind::Wifi, "Wi-Fi"),
+                ("10.250.230.10", NetworkKind::Vpn, "VPN")
+            ]
+        );
     }
 
     #[test]
     fn the_routed_local_network_comes_first_then_wifi() {
         let interfaces = vec![found("192.168.1.196", "en0"), found("10.0.0.5", "en4")];
-        let routed_wired = rank(interfaces.clone(), Some("10.0.0.5".parse().unwrap()), &ports());
-        assert_eq!(summary(&routed_wired)[0], ("10.0.0.5", NetworkKind::Ethernet, "Ethernet Adapter (en4)"));
+        let routed_wired = rank(
+            interfaces.clone(),
+            Some("10.0.0.5".parse().unwrap()),
+            &ports(),
+        );
+        assert_eq!(
+            summary(&routed_wired)[0],
+            ("10.0.0.5", NetworkKind::Ethernet, "Ethernet Adapter (en4)")
+        );
         let behind_vpn = rank(interfaces, Some("10.8.0.2".parse().unwrap()), &ports());
         assert_eq!(summary(&behind_vpn)[0].0, "192.168.1.196");
     }
 
     #[test]
     fn self_assigned_addresses_go_last_and_bridges_before_vpns() {
-        let listed = rank(vec![found("169.254.10.2", "en0"), found("10.8.0.2", "utun3"), found("192.168.2.1", "bridge100")], None, &ports());
-        assert_eq!(summary(&listed), vec![("192.168.2.1", NetworkKind::Bridge, "Bridge"), ("10.8.0.2", NetworkKind::Vpn, "VPN"), ("169.254.10.2", NetworkKind::Wifi, "Wi-Fi")]);
+        let listed = rank(
+            vec![
+                found("169.254.10.2", "en0"),
+                found("10.8.0.2", "utun3"),
+                found("192.168.2.1", "bridge100"),
+            ],
+            None,
+            &ports(),
+        );
+        assert_eq!(
+            summary(&listed),
+            vec![
+                ("192.168.2.1", NetworkKind::Bridge, "Bridge"),
+                ("10.8.0.2", NetworkKind::Vpn, "VPN"),
+                ("169.254.10.2", NetworkKind::Wifi, "Wi-Fi")
+            ]
+        );
     }
 
     #[test]
     fn interfaces_without_a_macos_name_are_named_by_their_prefix() {
-        assert_eq!(classify("wlan0", false, None), (NetworkKind::Wifi, "Wi-Fi".into()));
-        assert_eq!(classify("eth0", false, None), (NetworkKind::Ethernet, "Ethernet".into()));
-        assert_eq!(classify("vmnet8", false, None), (NetworkKind::Other, "vmnet8".into()));
-        assert_eq!(classify("ppp0", true, None), (NetworkKind::Vpn, "VPN".into()));
+        assert_eq!(
+            classify("wlan0", false, None),
+            (NetworkKind::Wifi, "Wi-Fi".into())
+        );
+        assert_eq!(
+            classify("eth0", false, None),
+            (NetworkKind::Ethernet, "Ethernet".into())
+        );
+        assert_eq!(
+            classify("vmnet8", false, None),
+            (NetworkKind::Other, "vmnet8".into())
+        );
+        assert_eq!(
+            classify("ppp0", true, None),
+            (NetworkKind::Vpn, "VPN".into())
+        );
     }
 
     #[test]
@@ -320,19 +444,38 @@ mod tests {
         assert_eq!(windows_kind(6, "OpenVPN TAP-Windows6"), NetworkKind::Vpn);
         assert_eq!(windows_kind(53, "Tailscale"), NetworkKind::Vpn);
         assert_eq!(windows_kind(131, "Teredo"), NetworkKind::Vpn);
-        assert_eq!(windows_kind(53, "Bluetooth Network Connection"), NetworkKind::Other);
+        assert_eq!(
+            windows_kind(53, "Bluetooth Network Connection"),
+            NetworkKind::Other
+        );
     }
 
     #[test]
     fn a_known_kind_keeps_the_systems_name() {
-        let wifi = Found { ip: "192.168.1.20".parse().unwrap(), interface: "Wi-Fi 2".into(), point_to_point: false, known: Some(NetworkKind::Wifi) };
+        let wifi = Found {
+            ip: "192.168.1.20".parse().unwrap(),
+            interface: "Wi-Fi 2".into(),
+            point_to_point: false,
+            known: Some(NetworkKind::Wifi),
+        };
         let listed = rank(vec![wifi], None, &HashMap::new());
-        assert_eq!((listed[0].kind, listed[0].label.as_str()), (NetworkKind::Wifi, "Wi-Fi 2"));
+        assert_eq!(
+            (listed[0].kind, listed[0].label.as_str()),
+            (NetworkKind::Wifi, "Wi-Fi 2")
+        );
     }
 
     #[test]
     fn serialises_for_the_window() {
-        let network = Network { ip: "192.168.1.196".into(), interface: "en0".into(), label: "Wi-Fi".into(), kind: NetworkKind::Wifi };
-        assert_eq!(serde_json::to_value(&network).unwrap(), serde_json::json!({ "ip": "192.168.1.196", "interface": "en0", "label": "Wi-Fi", "kind": "wifi" }));
+        let network = Network {
+            ip: "192.168.1.196".into(),
+            interface: "en0".into(),
+            label: "Wi-Fi".into(),
+            kind: NetworkKind::Wifi,
+        };
+        assert_eq!(
+            serde_json::to_value(&network).unwrap(),
+            serde_json::json!({ "ip": "192.168.1.196", "interface": "en0", "label": "Wi-Fi", "kind": "wifi" })
+        );
     }
 }

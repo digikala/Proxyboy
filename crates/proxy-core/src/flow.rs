@@ -126,11 +126,17 @@ pub struct FlowDetail {
 #[derive(Clone, Debug, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum FlowEvent {
-    Upsert { flows: Vec<FlowSummary> },
+    Upsert {
+        flows: Vec<FlowSummary>,
+    },
     /// New trace lines, or changed ones (a line is renamed once its sender is known).
-    TraceLines { lines: Vec<TraceLine> },
+    TraceLines {
+        lines: Vec<TraceLine>,
+    },
     /// Flows and trace lines share one id sequence, so this covers both.
-    Removed { ids: Vec<u64> },
+    Removed {
+        ids: Vec<u64>,
+    },
     Cleared,
 }
 
@@ -140,8 +146,14 @@ impl Flow {
             summary: self.summary.clone(),
             request_headers: self.request_headers.clone(),
             response_headers: self.response_headers.clone(),
-            request_body: self.request_body.as_ref().map(|b| b.decode(&self.request_headers)),
-            response_body: self.response_body.as_ref().map(|b| b.decode(&self.response_headers)),
+            request_body: self
+                .request_body
+                .as_ref()
+                .map(|b| b.decode(&self.request_headers)),
+            response_body: self
+                .response_body
+                .as_ref()
+                .map(|b| b.decode(&self.response_headers)),
             status_text: self.status_text.clone(),
             upstream_url: self.upstream_url.clone(),
             requested_url: self.requested_url.clone(),
@@ -165,8 +177,10 @@ pub enum SearchScope {
 impl Flow {
     /// Case-insensitive substring search. `needle` must already be lower-case.
     pub fn contains(&self, needle: &str, scope: SearchScope) -> bool {
-        let request_body = || body_contains(self.request_body.as_ref(), &self.request_headers, needle);
-        let response_body = || body_contains(self.response_body.as_ref(), &self.response_headers, needle);
+        let request_body =
+            || body_contains(self.request_body.as_ref(), &self.request_headers, needle);
+        let response_body =
+            || body_contains(self.response_body.as_ref(), &self.response_headers, needle);
         match scope {
             SearchScope::RequestHeader => headers_contain(&self.request_headers, needle),
             SearchScope::ResponseHeader => headers_contain(&self.response_headers, needle),
@@ -186,7 +200,11 @@ impl Flow {
 
 /// Matches a header's name, its value, or the two written as "name: value".
 fn headers_contain(headers: &[Header], needle: &str) -> bool {
-    headers.iter().any(|h| format!("{}: {}", h.name, h.value).to_lowercase().contains(needle))
+    headers.iter().any(|h| {
+        format!("{}: {}", h.name, h.value)
+            .to_lowercase()
+            .contains(needle)
+    })
 }
 
 fn body_contains(body: Option<&CapturedBody>, headers: &[Header], needle: &str) -> bool {
@@ -195,23 +213,37 @@ fn body_contains(body: Option<&CapturedBody>, headers: &[Header], needle: &str) 
         return false;
     }
     // Media is not text; decoding megabytes of it for a text search would only cost time.
-    let content_type = header_value(headers, "content-type").unwrap_or("").to_ascii_lowercase();
-    if ["image/", "video/", "audio/", "font/"].iter().any(|prefix| content_type.starts_with(prefix)) {
+    let content_type = header_value(headers, "content-type")
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    if ["image/", "video/", "audio/", "font/"]
+        .iter()
+        .any(|prefix| content_type.starts_with(prefix))
+    {
         return false;
     }
-    let encoding = header_value(headers, "content-encoding").unwrap_or("").to_ascii_lowercase();
+    let encoding = header_value(headers, "content-encoding")
+        .unwrap_or("")
+        .to_ascii_lowercase();
     let decoded = decode_content(&body.data, &encoding);
-    String::from_utf8_lossy(&decoded).to_lowercase().contains(needle)
+    String::from_utf8_lossy(&decoded)
+        .to_lowercase()
+        .contains(needle)
 }
 
 pub fn header_value<'a>(headers: &'a [Header], name: &str) -> Option<&'a str> {
-    headers.iter().find(|h| h.name.eq_ignore_ascii_case(name)).map(|h| h.value.as_str())
+    headers
+        .iter()
+        .find(|h| h.name.eq_ignore_ascii_case(name))
+        .map(|h| h.value.as_str())
 }
 
 impl CapturedBody {
     /// Removes the content encoding and returns text when the result is UTF-8, base64 otherwise.
     pub fn decode(&self, headers: &[Header]) -> BodyData {
-        let encoding = header_value(headers, "content-encoding").unwrap_or("").to_ascii_lowercase();
+        let encoding = header_value(headers, "content-encoding")
+            .unwrap_or("")
+            .to_ascii_lowercase();
         let decoded = decode_content(&self.data, &encoding);
         let (text, base64) = match String::from_utf8(decoded) {
             Ok(text) => (Some(text), None),
@@ -219,14 +251,23 @@ impl CapturedBody {
                 let bytes = err.into_bytes();
                 // A capture cut mid-character is still text; only the tail is lost.
                 match std::str::from_utf8(&bytes) {
-                    Err(e) if self.truncated && e.error_len().is_none() => {
-                        (Some(String::from_utf8_lossy(&bytes[..e.valid_up_to()]).into_owned()), None)
-                    }
-                    _ => (None, Some(base64::engine::general_purpose::STANDARD.encode(&bytes))),
+                    Err(e) if self.truncated && e.error_len().is_none() => (
+                        Some(String::from_utf8_lossy(&bytes[..e.valid_up_to()]).into_owned()),
+                        None,
+                    ),
+                    _ => (
+                        None,
+                        Some(base64::engine::general_purpose::STANDARD.encode(&bytes)),
+                    ),
                 }
             }
         };
-        BodyData { text, base64, size: self.size, truncated: self.truncated }
+        BodyData {
+            text,
+            base64,
+            size: self.size,
+            truncated: self.truncated,
+        }
     }
 }
 
@@ -235,10 +276,17 @@ pub(crate) fn decode_content(data: &[u8], encoding: &str) -> Vec<u8> {
     let mut out = Vec::new();
     // Encodings are listed in the order applied, so undo them right to left.
     let mut current = data.to_vec();
-    for coding in encoding.split(',').map(str::trim).filter(|c| !c.is_empty()).rev() {
+    for coding in encoding
+        .split(',')
+        .map(str::trim)
+        .filter(|c| !c.is_empty())
+        .rev()
+    {
         out.clear();
         let result = match coding {
-            "gzip" | "x-gzip" => flate2::read::MultiGzDecoder::new(&current[..]).read_to_end(&mut out),
+            "gzip" | "x-gzip" => {
+                flate2::read::MultiGzDecoder::new(&current[..]).read_to_end(&mut out)
+            }
             "deflate" => {
                 // Servers send either zlib-wrapped or raw deflate under this name.
                 let zlib = flate2::read::ZlibDecoder::new(&current[..]).read_to_end(&mut out);
@@ -281,8 +329,15 @@ mod tests {
 
     #[test]
     fn decodes_gzip_to_text() {
-        let body = CapturedBody { data: gzip(b"{\"ok\":true}").into(), size: 31, truncated: false };
-        let headers = vec![Header { name: "Content-Encoding".into(), value: "gzip".into() }];
+        let body = CapturedBody {
+            data: gzip(b"{\"ok\":true}").into(),
+            size: 31,
+            truncated: false,
+        };
+        let headers = vec![Header {
+            name: "Content-Encoding".into(),
+            value: "gzip".into(),
+        }];
         let decoded = body.decode(&headers);
         assert_eq!(decoded.text.as_deref(), Some("{\"ok\":true}"));
         assert!(decoded.base64.is_none());
@@ -290,7 +345,11 @@ mod tests {
 
     #[test]
     fn binary_becomes_base64() {
-        let body = CapturedBody { data: vec![0xff, 0xd8, 0xff, 0x00].into(), size: 4, truncated: false };
+        let body = CapturedBody {
+            data: vec![0xff, 0xd8, 0xff, 0x00].into(),
+            size: 4,
+            truncated: false,
+        };
         let decoded = body.decode(&[]);
         assert!(decoded.text.is_none());
         assert_eq!(decoded.base64.as_deref(), Some("/9j/AA=="));
@@ -301,15 +360,25 @@ mod tests {
         let text = "hello world ".repeat(2000);
         let mut data = gzip(text.as_bytes());
         data.truncate(data.len() / 2);
-        let body = CapturedBody { data: data.into(), size: 99, truncated: true };
-        let headers = vec![Header { name: "content-encoding".into(), value: "gzip".into() }];
+        let body = CapturedBody {
+            data: data.into(),
+            size: 99,
+            truncated: true,
+        };
+        let headers = vec![Header {
+            name: "content-encoding".into(),
+            value: "gzip".into(),
+        }];
         let decoded = body.decode(&headers).text.expect("text");
         assert!(decoded.starts_with("hello world hello world"));
         assert!(decoded.len() < text.len());
     }
 
     fn sample_flow() -> Flow {
-        let header = |name: &str, value: &str| Header { name: name.into(), value: value.into() };
+        let header = |name: &str, value: &str| Header {
+            name: name.into(),
+            value: value.into(),
+        };
         Flow {
             summary: FlowSummary {
                 id: 1,
@@ -335,10 +404,25 @@ mod tests {
                 is_websocket: false,
                 error: None,
             },
-            request_headers: vec![header("Authorization", "Bearer SECRET-token"), header("content-type", "application/json")],
-            response_headers: vec![header("content-type", "application/json"), header("content-encoding", "gzip"), header("X-Trace", "abc123")],
-            request_body: Some(CapturedBody { data: Bytes::from_static(br#"{"coupon":"BlackFriday"}"#), size: 24, truncated: false }),
-            response_body: Some(CapturedBody { data: gzip(br#"{"total": 4200, "currency": "IRR"}"#).into(), size: 50, truncated: false }),
+            request_headers: vec![
+                header("Authorization", "Bearer SECRET-token"),
+                header("content-type", "application/json"),
+            ],
+            response_headers: vec![
+                header("content-type", "application/json"),
+                header("content-encoding", "gzip"),
+                header("X-Trace", "abc123"),
+            ],
+            request_body: Some(CapturedBody {
+                data: Bytes::from_static(br#"{"coupon":"BlackFriday"}"#),
+                size: 24,
+                truncated: false,
+            }),
+            response_body: Some(CapturedBody {
+                data: gzip(br#"{"total": 4200, "currency": "IRR"}"#).into(),
+                size: 50,
+                truncated: false,
+            }),
             status_text: None,
             upstream_url: None,
             requested_url: None,
@@ -353,7 +437,10 @@ mod tests {
         assert!(!flow.contains("blackfriday", SearchScope::ResponseBody));
         assert!(flow.contains("secret-token", SearchScope::RequestHeader));
         assert!(!flow.contains("secret-token", SearchScope::ResponseHeader));
-        assert!(flow.contains("x-trace: abc", SearchScope::ResponseHeader), "name and value can be searched together");
+        assert!(
+            flow.contains("x-trace: abc", SearchScope::ResponseHeader),
+            "name and value can be searched together"
+        );
     }
 
     #[test]
@@ -375,8 +462,15 @@ mod tests {
     #[test]
     fn media_bodies_are_not_searched() {
         let mut flow = sample_flow();
-        flow.response_headers = vec![Header { name: "content-type".into(), value: "image/png".into() }];
-        flow.response_body = Some(CapturedBody { data: Bytes::from_static(b"PNG...needle..."), size: 15, truncated: false });
+        flow.response_headers = vec![Header {
+            name: "content-type".into(),
+            value: "image/png".into(),
+        }];
+        flow.response_body = Some(CapturedBody {
+            data: Bytes::from_static(b"PNG...needle..."),
+            size: 15,
+            truncated: false,
+        });
         assert!(!flow.contains("needle", SearchScope::ResponseBody));
     }
 
@@ -384,10 +478,27 @@ mod tests {
     fn events_serialize_with_a_type_tag() {
         let json = serde_json::to_string(&FlowEvent::Removed { ids: vec![3] }).unwrap();
         assert_eq!(json, r#"{"type":"removed","ids":[3]}"#);
-        assert_eq!(serde_json::to_string(&FlowEvent::Cleared).unwrap(), r#"{"type":"cleared"}"#);
-        assert_eq!(serde_json::to_string(&FlowEvent::TraceLines { lines: vec![] }).unwrap(), r#"{"type":"traceLines","lines":[]}"#);
-        let tags = [FlowTag::Mock, FlowTag::Redirect, FlowTag::Script, FlowTag::Expose];
-        assert_eq!(serde_json::to_string(&tags).unwrap(), r#"["mock","redirect","script","expose"]"#);
-        assert_eq!(serde_json::to_string(&[FlowSource::Proxy, FlowSource::Exposed]).unwrap(), r#"["proxy","exposed"]"#);
+        assert_eq!(
+            serde_json::to_string(&FlowEvent::Cleared).unwrap(),
+            r#"{"type":"cleared"}"#
+        );
+        assert_eq!(
+            serde_json::to_string(&FlowEvent::TraceLines { lines: vec![] }).unwrap(),
+            r#"{"type":"traceLines","lines":[]}"#
+        );
+        let tags = [
+            FlowTag::Mock,
+            FlowTag::Redirect,
+            FlowTag::Script,
+            FlowTag::Expose,
+        ];
+        assert_eq!(
+            serde_json::to_string(&tags).unwrap(),
+            r#"["mock","redirect","script","expose"]"#
+        );
+        assert_eq!(
+            serde_json::to_string(&[FlowSource::Proxy, FlowSource::Exposed]).unwrap(),
+            r#"["proxy","exposed"]"#
+        );
     }
 }

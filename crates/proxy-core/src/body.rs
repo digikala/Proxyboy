@@ -15,7 +15,9 @@ pub type ProxyBody = BoxBody<Bytes, io::Error>;
 pub const DEFAULT_BODY_CAP: usize = 10 * 1024 * 1024;
 
 pub fn full_body(data: impl Into<Bytes>) -> ProxyBody {
-    Full::new(data.into()).map_err(|never| match never {}).boxed()
+    Full::new(data.into())
+        .map_err(|never| match never {})
+        .boxed()
 }
 
 pub fn empty_body() -> ProxyBody {
@@ -45,8 +47,18 @@ pub struct TeeBody<B> {
 }
 
 impl<B: Body<Data = Bytes>> TeeBody<B> {
-    pub fn new(inner: B, cap: usize, on_done: impl FnOnce(CapturedBody, BodyEnd) + Send + Sync + 'static) -> Self {
-        let mut tee = Self { inner, captured: Vec::new(), size: 0, cap, on_done: Some(Box::new(on_done)) };
+    pub fn new(
+        inner: B,
+        cap: usize,
+        on_done: impl FnOnce(CapturedBody, BodyEnd) + Send + Sync + 'static,
+    ) -> Self {
+        let mut tee = Self {
+            inner,
+            captured: Vec::new(),
+            size: 0,
+            cap,
+            on_done: Some(Box::new(on_done)),
+        };
         // Bodiless messages (HEAD, 204, 304) may never be polled, so settle them now.
         if tee.inner.is_end_stream() {
             tee.finish(BodyEnd::Complete);
@@ -76,7 +88,10 @@ where
     type Data = Bytes;
     type Error = io::Error;
 
-    fn poll_frame(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Result<Frame<Bytes>, io::Error>>> {
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, io::Error>>> {
         let this = &mut *self;
         match Pin::new(&mut this.inner).poll_frame(cx) {
             Poll::Pending => Poll::Pending,
@@ -84,7 +99,8 @@ where
                 if let Some(data) = frame.data_ref() {
                     this.size += data.len() as u64;
                     let room = this.cap.saturating_sub(this.captured.len());
-                    this.captured.extend_from_slice(&data[..data.len().min(room)]);
+                    this.captured
+                        .extend_from_slice(&data[..data.len().min(room)]);
                 }
                 Poll::Ready(Some(Ok(frame)))
             }
@@ -130,7 +146,11 @@ where
             data.extend_from_slice(&chunk[..chunk.len().min(room)]);
         }
     }
-    CapturedBody { data: data.into(), size, truncated: size > cap as u64 }
+    CapturedBody {
+        data: data.into(),
+        size,
+        truncated: size > cap as u64,
+    }
 }
 
 /// Outcome of [`collect_limited`].
@@ -155,7 +175,13 @@ pub async fn collect_limited(mut body: ProxyBody, limit: usize) -> Collected {
                 if let Some(chunk) = frame.data_ref() {
                     data.extend_from_slice(chunk);
                     if data.len() > limit {
-                        return Collected::TooLarge(PrefixedBody { prefix: Some(data.into()), rest: body }.boxed());
+                        return Collected::TooLarge(
+                            PrefixedBody {
+                                prefix: Some(data.into()),
+                                rest: body,
+                            }
+                            .boxed(),
+                        );
                     }
                 }
             }
@@ -173,7 +199,10 @@ impl Body for PrefixedBody {
     type Data = Bytes;
     type Error = io::Error;
 
-    fn poll_frame(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Result<Frame<Bytes>, io::Error>>> {
+    fn poll_frame(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+    ) -> Poll<Option<Result<Frame<Bytes>, io::Error>>> {
         if let Some(prefix) = self.prefix.take() {
             return Poll::Ready(Some(Ok(Frame::data(prefix))));
         }
@@ -231,7 +260,9 @@ mod tests {
 
     #[tokio::test]
     async fn collect_limited_hands_back_large_bodies_intact() {
-        let Collected::TooLarge(body) = collect_limited(full_body("0123456789"), 4).await else { panic!("expected TooLarge") };
+        let Collected::TooLarge(body) = collect_limited(full_body("0123456789"), 4).await else {
+            panic!("expected TooLarge")
+        };
         assert_eq!(&body.collect().await.unwrap().to_bytes()[..], b"0123456789");
     }
 

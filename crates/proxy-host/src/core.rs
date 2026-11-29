@@ -53,7 +53,11 @@ pub struct Core {
 
 impl Core {
     pub fn new(engine: Arc<Engine>, data_dir: PathBuf) -> Self {
-        Self { engine, data_dir, rules_write: Arc::default() }
+        Self {
+            engine,
+            data_dir,
+            rules_write: Arc::default(),
+        }
     }
 
     pub fn settings_file(&self) -> PathBuf {
@@ -83,7 +87,10 @@ impl Core {
     /// `on_change`. Pairing happens inside the engine, when a device asks for it, so the
     /// engine's own list is followed instead of saving from the places that change it.
     /// Must be called inside the tokio runtime.
-    pub fn keep_devices_saved(&self, on_change: impl Fn(&DeviceList) + Send + 'static) -> JoinHandle<()> {
+    pub fn keep_devices_saved(
+        &self,
+        on_change: impl Fn(&DeviceList) + Send + 'static,
+    ) -> JoinHandle<()> {
         let devices = Arc::clone(self.engine.devices());
         let file = self.devices_file();
         // Subscribed before the first save, so a change in between is not missed.
@@ -113,7 +120,10 @@ impl Core {
     }
 
     pub fn status_with(&self, engine: EngineStatus) -> ProxyStatus {
-        ProxyStatus { engine, system_proxy_enabled: system_proxy::is_enabled(&self.system_proxy_backup()) }
+        ProxyStatus {
+            engine,
+            system_proxy_enabled: system_proxy::is_enabled(&self.system_proxy_backup()),
+        }
     }
 
     pub async fn status(&self) -> ProxyStatus {
@@ -125,7 +135,10 @@ impl Core {
     /// Starts streaming flow events into `send`, collected over [`BATCH_WINDOW`]. The first
     /// batch replays everything already captured. The stream ends when `send` returns
     /// false. Must be called inside the tokio runtime.
-    pub fn subscribe_flows(&self, mut send: impl FnMut(Vec<FlowEvent>) -> bool + Send + 'static) -> JoinHandle<()> {
+    pub fn subscribe_flows(
+        &self,
+        mut send: impl FnMut(Vec<FlowEvent>) -> bool + Send + 'static,
+    ) -> JoinHandle<()> {
         let store = Arc::clone(self.engine.store());
         tokio::spawn(async move {
             // Subscribe before the snapshot so nothing falls in between; duplicates are harmless.
@@ -169,10 +182,16 @@ impl Core {
     }
 
     /// Ids of flows whose headers or (decoded) bodies contain the text, case-insensitively.
-    pub async fn search_flows(&self, query: String, scope: SearchScope) -> Result<Vec<u64>, String> {
+    pub async fn search_flows(
+        &self,
+        query: String,
+        scope: SearchScope,
+    ) -> Result<Vec<u64>, String> {
         let store = Arc::clone(self.engine.store());
         // Bodies are decompressed to be searched, which is too slow for an async worker.
-        tokio::task::spawn_blocking(move || store.search(&query, scope)).await.map_err(|e| e.to_string())
+        tokio::task::spawn_blocking(move || store.search(&query, scope))
+            .await
+            .map_err(|e| e.to_string())
     }
 
     // ------------------------------------------------------------ rules
@@ -188,7 +207,11 @@ impl Core {
     /// happens in between.
     pub async fn edit_rules(&self) -> RulesEdit<'_> {
         let writing = self.rules_write.lock().await;
-        RulesEdit { rules: self.engine.rules().await, core: self, _writing: writing }
+        RulesEdit {
+            rules: self.engine.rules().await,
+            core: self,
+            _writing: writing,
+        }
     }
 
     async fn store_rules(&self, rules: Rules) -> Result<ProxyStatus, String> {
@@ -206,11 +229,16 @@ impl Core {
             .mocks
             .iter()
             .filter_map(|rule| match &rule.target {
-                MockTarget::File { path, managed: true } => Some(PathBuf::from(path)),
+                MockTarget::File {
+                    path,
+                    managed: true,
+                } => Some(PathBuf::from(path)),
                 _ => None,
             })
             .collect();
-        let Ok(entries) = std::fs::read_dir(&dir) else { return };
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            return;
+        };
         for entry in entries.flatten() {
             let path = entry.path();
             if path.is_file() && !in_use.contains(&path) {
@@ -220,14 +248,27 @@ impl Core {
     }
 
     /// Saves content for a mock in the managed folder and returns the file's path.
-    pub async fn write_mock_file(&self, rule_id: &str, content: &str, extension: &str) -> Result<String, String> {
+    pub async fn write_mock_file(
+        &self,
+        rule_id: &str,
+        content: &str,
+        extension: &str,
+    ) -> Result<String, String> {
         // Both parts end up in a file name, so only plain characters are allowed.
-        let plain = |value: &str, max: usize| !value.is_empty() && value.len() <= max && value.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_');
+        let plain = |value: &str, max: usize| {
+            !value.is_empty()
+                && value.len() <= max
+                && value
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+        };
         if !plain(rule_id, 64) || !plain(extension, 8) {
             return Err("Invalid rule id or file extension".to_string());
         }
         let dir = self.mocks_dir();
-        tokio::fs::create_dir_all(&dir).await.map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
+        tokio::fs::create_dir_all(&dir)
+            .await
+            .map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
 
         // The extension follows the content, so drop a previous file saved under another one.
         if let Ok(mut entries) = tokio::fs::read_dir(&dir).await {
@@ -238,7 +279,9 @@ impl Core {
             }
         }
         let path = dir.join(format!("{rule_id}.{extension}"));
-        tokio::fs::write(&path, content).await.map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
+        tokio::fs::write(&path, content)
+            .await
+            .map_err(|e| format!("Cannot write {}: {e}", path.display()))?;
         Ok(path.to_string_lossy().into_owned())
     }
 
@@ -248,7 +291,10 @@ impl Core {
     /// a paired-only port gets 403.
     pub fn remove_device(&self, ip: &str) -> Result<DeviceList, String> {
         let devices = self.engine.devices();
-        devices.remove(ip.parse().map_err(|_| format!("{ip} is not an IP address"))?);
+        devices.remove(
+            ip.parse()
+                .map_err(|_| format!("{ip} is not an IP address"))?,
+        );
         Ok(devices.snapshot())
     }
 
@@ -274,7 +320,9 @@ impl Core {
         // Keep the system proxy pointing at us if the port moved.
         let backup = self.system_proxy_backup();
         if status.running && system_proxy::is_enabled(&backup) {
-            tokio::task::spawn_blocking(move || system_proxy::enable(&backup, port)).await.map_err(|e| e.to_string())??;
+            tokio::task::spawn_blocking(move || system_proxy::enable(&backup, port))
+                .await
+                .map_err(|e| e.to_string())??;
         }
         Ok(self.status_with(status))
     }
@@ -306,19 +354,31 @@ impl Core {
     pub async fn set_system_proxy(&self, enabled: bool) -> Result<ProxyStatus, String> {
         let status = self.engine.status().await;
         if enabled && !status.running {
-            return Err("The proxy is not running, so it cannot be used as the system proxy".to_string());
+            return Err(
+                "The proxy is not running, so it cannot be used as the system proxy".to_string(),
+            );
         }
         let backup = self.system_proxy_backup();
         let port = status.port;
-        tokio::task::spawn_blocking(move || if enabled { system_proxy::enable(&backup, port) } else { system_proxy::disable(&backup) })
-            .await
-            .map_err(|e| e.to_string())??;
+        tokio::task::spawn_blocking(move || {
+            if enabled {
+                system_proxy::enable(&backup, port)
+            } else {
+                system_proxy::disable(&backup)
+            }
+        })
+        .await
+        .map_err(|e| e.to_string())??;
         Ok(self.status_with(status))
     }
 
     // ------------------------------------------------------------ Android
 
-    pub async fn set_android_proxy(&self, serial: &str, enabled: bool) -> Result<Vec<adb::AndroidDevice>, String> {
+    pub async fn set_android_proxy(
+        &self,
+        serial: &str,
+        enabled: bool,
+    ) -> Result<Vec<adb::AndroidDevice>, String> {
         let port = self.engine.settings().await.port;
         if enabled {
             adb::set_proxy(serial, port).await?;
@@ -355,7 +415,11 @@ impl Core {
 
     /// Saves whether agents may connect and starts or stops the endpoint. Does not touch
     /// the proxy.
-    pub async fn save_mcp_prefs(&self, mcp: &McpServer, prefs: McpPrefs) -> Result<McpStatus, String> {
+    pub async fn save_mcp_prefs(
+        &self,
+        mcp: &McpServer,
+        prefs: McpPrefs,
+    ) -> Result<McpStatus, String> {
         let prefs = prefs.validated()?;
         save_json(&self.mcp_file(), &prefs)?;
         Ok(mcp.apply(prefs).await)
@@ -384,7 +448,10 @@ mod tests {
     use std::path::Path;
 
     fn core_in(dir: &Path) -> Core {
-        Core::new(Engine::new(dir, Settings::default(), Rules::default()).unwrap(), dir.to_path_buf())
+        Core::new(
+            Engine::new(dir, Settings::default(), Rules::default()).unwrap(),
+            dir.to_path_buf(),
+        )
     }
 
     fn managed_rule(id: &str, path: String) -> proxy_core::rules::MockRule {
@@ -392,9 +459,15 @@ mod tests {
             id: id.into(),
             name: id.into(),
             enabled: true,
-            matcher: proxy_core::rules::matcher::Matcher { url: "a.test/*".into(), ..Default::default() },
+            matcher: proxy_core::rules::matcher::Matcher {
+                url: "a.test/*".into(),
+                ..Default::default()
+            },
             delay_ms: 0,
-            target: MockTarget::File { path, managed: true },
+            target: MockTarget::File {
+                path,
+                managed: true,
+            },
         }
     }
 
@@ -405,7 +478,10 @@ mod tests {
         let kept = core.write_mock_file("kept", "{}", "json").await.unwrap();
         let orphan = core.write_mock_file("orphan", "{}", "json").await.unwrap();
 
-        let rules = Rules { mocks: vec![managed_rule("kept", kept.clone())], ..Rules::default() };
+        let rules = Rules {
+            mocks: vec![managed_rule("kept", kept.clone())],
+            ..Rules::default()
+        };
         core.save_rules(rules.clone()).await.unwrap();
 
         assert_eq!(load_rules(dir.path()), rules);
@@ -422,7 +498,10 @@ mod tests {
         let mut edit = core.edit_rules().await;
         edit.rules.scripts_enabled = false;
         drop(edit);
-        assert!(core.engine.rules().await.scripts_enabled, "a dropped edit changes nothing");
+        assert!(
+            core.engine.rules().await.scripts_enabled,
+            "a dropped edit changes nothing"
+        );
         assert!(!core.rules_file().exists());
 
         let mut edit = core.edit_rules().await;
@@ -437,15 +516,31 @@ mod tests {
     async fn mock_file_names_are_kept_plain() {
         let dir = tempfile::tempdir().unwrap();
         let core = core_in(dir.path());
-        for (id, extension) in [("../escape", "json"), ("ok", "j/son"), ("", "json"), ("ok", "")] {
-            assert!(core.write_mock_file(id, "x", extension).await.is_err(), "{id:?}.{extension:?}");
+        for (id, extension) in [
+            ("../escape", "json"),
+            ("ok", "j/son"),
+            ("", "json"),
+            ("ok", ""),
+        ] {
+            assert!(
+                core.write_mock_file(id, "x", extension).await.is_err(),
+                "{id:?}.{extension:?}"
+            );
         }
         // Saving under another extension replaces the earlier file.
         core.write_mock_file("rule", "{}", "json").await.unwrap();
         let path = core.write_mock_file("rule", "text", "txt").await.unwrap();
-        let files: Vec<_> = std::fs::read_dir(core.mocks_dir()).unwrap().flatten().map(|entry| entry.path()).collect();
+        let files: Vec<_> = std::fs::read_dir(core.mocks_dir())
+            .unwrap()
+            .flatten()
+            .map(|entry| entry.path())
+            .collect();
         assert_eq!(files, [PathBuf::from(&path)]);
-        assert_eq!(PathBuf::from(path), dir.path().join("mocks/rule.txt"), "new mock files go to mocks/");
+        assert_eq!(
+            PathBuf::from(path),
+            dir.path().join("mocks/rule.txt"),
+            "new mock files go to mocks/"
+        );
     }
 
     #[tokio::test]
@@ -463,7 +558,10 @@ mod tests {
         assert!(!first.token.is_empty() && first.devices.is_empty());
         assert_eq!(load_devices(dir.path()), first);
 
-        core.engine.devices().pair(&first.token, "192.168.1.44".parse().unwrap(), "Pixel").unwrap();
+        core.engine
+            .devices()
+            .pair(&first.token, "192.168.1.44".parse().unwrap(), "Pixel")
+            .unwrap();
         let second = versions.recv().await.unwrap();
         assert_eq!(second.devices[0].name, "Pixel");
         assert_eq!(load_devices(dir.path()), second);

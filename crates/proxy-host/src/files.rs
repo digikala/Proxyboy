@@ -17,14 +17,19 @@ pub fn system_proxy_backup(data_dir: &Path) -> PathBuf {
 /// Reads a JSON file, falling back to defaults when it is missing or unreadable so a
 /// damaged file never keeps the app from starting.
 pub fn load_json<T: DeserializeOwned + Default>(path: &Path) -> T {
-    std::fs::read(path).ok().and_then(|bytes| serde_json::from_slice(&bytes).ok()).unwrap_or_default()
+    std::fs::read(path)
+        .ok()
+        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
+        .unwrap_or_default()
 }
 
 /// Writes JSON through a temporary file so a crash mid-write cannot leave half a file.
 pub fn save_json<T: Serialize>(path: &Path, value: &T) -> Result<(), String> {
     let json = serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?;
     let temporary = path.with_extension("json.tmp");
-    std::fs::write(&temporary, json).and_then(|_| std::fs::rename(&temporary, path)).map_err(|e| format!("Cannot write {}: {e}", path.display()))
+    std::fs::write(&temporary, json)
+        .and_then(|_| std::fs::rename(&temporary, path))
+        .map_err(|e| format!("Cannot write {}: {e}", path.display()))
 }
 
 pub fn load_settings(data_dir: &Path) -> Settings {
@@ -49,11 +54,19 @@ pub fn load_mcp_prefs(data_dir: &Path) -> McpPrefs {
 
 /// Reads a mock file as text.
 pub async fn read_text_file(path: String) -> Result<String, String> {
-    let size = tokio::fs::metadata(&path).await.map_err(|e| format!("Cannot open {path}: {e}"))?.len();
+    let size = tokio::fs::metadata(&path)
+        .await
+        .map_err(|e| format!("Cannot open {path}: {e}"))?
+        .len();
     if size > MAX_TEXT_FILE {
-        return Err(format!("{path} is too large to show in the editor ({} MB)", size / 1024 / 1024));
+        return Err(format!(
+            "{path} is too large to show in the editor ({} MB)",
+            size / 1024 / 1024
+        ));
     }
-    let bytes = tokio::fs::read(&path).await.map_err(|e| format!("Cannot read {path}: {e}"))?;
+    let bytes = tokio::fs::read(&path)
+        .await
+        .map_err(|e| format!("Cannot read {path}: {e}"))?;
     Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
@@ -65,7 +78,11 @@ mod tests {
     fn settings_survive_a_round_trip() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("settings.json");
-        let settings = Settings { port: 8899, ssl_exclude: vec!["*.apple.com".into()], ..Settings::default() };
+        let settings = Settings {
+            port: 8899,
+            ssl_exclude: vec!["*.apple.com".into()],
+            ..Settings::default()
+        };
         save_json(&path, &settings).unwrap();
         assert_eq!(load_settings(dir.path()), settings);
         assert!(!path.with_extension("json.tmp").exists());
@@ -83,12 +100,25 @@ mod tests {
     fn update_preferences_survive_a_round_trip_and_default_when_missing() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(load_update_prefs(dir.path()), UpdatePrefs::default());
-        let prefs = UpdatePrefs { endpoint: "https://updates.example.com/api/latest".into(), auto_check: false };
+        let prefs = UpdatePrefs {
+            endpoint: "https://updates.example.com/api/latest".into(),
+            auto_check: false,
+        };
         save_json(&dir.path().join("update.json"), &prefs).unwrap();
         assert_eq!(load_update_prefs(dir.path()), prefs);
         // Saved with spaces or by hand: the address is tidied on the way in.
-        std::fs::write(dir.path().join("update.json"), br#"{"endpoint": " http://10.0.0.5/api/latest "}"#).unwrap();
-        assert_eq!(load_update_prefs(dir.path()), UpdatePrefs { endpoint: "http://10.0.0.5/api/latest".into(), auto_check: true });
+        std::fs::write(
+            dir.path().join("update.json"),
+            br#"{"endpoint": " http://10.0.0.5/api/latest "}"#,
+        )
+        .unwrap();
+        assert_eq!(
+            load_update_prefs(dir.path()),
+            UpdatePrefs {
+                endpoint: "http://10.0.0.5/api/latest".into(),
+                auto_check: true
+            }
+        );
     }
 
     #[test]

@@ -52,7 +52,10 @@ pub struct UpdatePrefs {
 
 impl Default for UpdatePrefs {
     fn default() -> Self {
-        Self { endpoint: DEFAULT_UPDATE_ENDPOINT.to_string(), auto_check: true }
+        Self {
+            endpoint: DEFAULT_UPDATE_ENDPOINT.to_string(),
+            auto_check: true,
+        }
     }
 }
 
@@ -163,7 +166,9 @@ fn parse_http_url(text: &str, what: &str) -> Result<Url, String> {
     let text = text.trim();
     let url = Url::parse(text).map_err(|_| format!("{what} is not a valid URL: {text}"))?;
     if !matches!(url.scheme(), "http" | "https") || url.host_str().is_none() {
-        return Err(format!("{what} must start with http:// or https://: {text}"));
+        return Err(format!(
+            "{what} must start with http:// or https://: {text}"
+        ));
     }
     Ok(url)
 }
@@ -194,7 +199,11 @@ fn describe(err: &reqwest::Error, url: &Url) -> String {
     } else if err.is_connect() {
         let cause = root_cause(err);
         // The verifier's wording is technical; say what it means first.
-        let hint = if cause.to_ascii_lowercase().contains("certificate") { "this Mac does not accept its certificate: " } else { "" };
+        let hint = if cause.to_ascii_lowercase().contains("certificate") {
+            "this Mac does not accept its certificate: "
+        } else {
+            ""
+        };
         format!("Could not connect to {host}: {hint}{cause}")
     } else {
         format!("The request to {host} failed: {}", root_cause(err))
@@ -206,7 +215,10 @@ async fn read_body(response: &mut Response, url: &Url) -> Result<Vec<u8>, String
     let mut body = Vec::new();
     while let Some(chunk) = response.chunk().await.map_err(|err| describe(&err, url))? {
         if body.len() + chunk.len() > MAX_MANIFEST_BYTES {
-            return Err(format!("{host} sent more than an update description: check the address", host = host_of(url)));
+            return Err(format!(
+                "{host} sent more than an update description: check the address",
+                host = host_of(url)
+            ));
         }
         body.extend_from_slice(&chunk);
     }
@@ -219,18 +231,31 @@ async fn read_body(response: &mut Response, url: &Url) -> Result<Vec<u8>, String
 ///
 /// "No release published yet" (the endpoint's 404) is an answer, not an error. `arch` is
 /// the architecture to pick a download for, in release naming (see [`machine_arch`]).
-pub async fn check(endpoint: &str, current_version: &str, arch: &str) -> Result<UpdateCheck, String> {
+pub async fn check(
+    endpoint: &str,
+    current_version: &str,
+    arch: &str,
+) -> Result<UpdateCheck, String> {
     check_within(endpoint, current_version, arch, CHECK_TIMEOUT).await
 }
 
-async fn check_within(endpoint: &str, current_version: &str, arch: &str, timeout: Duration) -> Result<UpdateCheck, String> {
+async fn check_within(
+    endpoint: &str,
+    current_version: &str,
+    arch: &str,
+    timeout: Duration,
+) -> Result<UpdateCheck, String> {
     if endpoint.trim().is_empty() {
         return Err("No update server is configured".to_string());
     }
     let url = parse_http_url(endpoint, "The update server address")?;
-    let current = parse_version(current_version).map_err(|_| format!("This app has an unusual version number: {current_version}"))?;
+    let current = parse_version(current_version)
+        .map_err(|_| format!("This app has an unusual version number: {current_version}"))?;
 
-    let request = client()?.get(url.clone()).header("accept", "application/json").timeout(timeout);
+    let request = client()?
+        .get(url.clone())
+        .header("accept", "application/json")
+        .timeout(timeout);
     let mut response = request.send().await.map_err(|err| describe(&err, &url))?;
     let status = response.status();
     // Relative download links are relative to where the answer really came from.
@@ -239,7 +264,8 @@ async fn check_within(endpoint: &str, current_version: &str, arch: &str, timeout
 
     if status == StatusCode::NOT_FOUND {
         let body = read_body(&mut response, &url).await.unwrap_or_default();
-        let no_release = serde_json::from_slice::<Value>(&body).is_ok_and(|value| value.get("error").is_some_and(Value::is_string));
+        let no_release = serde_json::from_slice::<Value>(&body)
+            .is_ok_and(|value| value.get("error").is_some_and(Value::is_string));
         if no_release {
             return Ok(UpdateCheck {
                 current_version: current.to_string(),
@@ -251,16 +277,28 @@ async fn check_within(endpoint: &str, current_version: &str, arch: &str, timeout
                 download: None,
             });
         }
-        return Err(format!("{host} has nothing at this address (HTTP 404): check the update server address"));
+        return Err(format!(
+            "{host} has nothing at this address (HTTP 404): check the update server address"
+        ));
     }
     if !status.is_success() {
-        return Err(format!("{host} answered with an error (HTTP {})", status.as_u16()));
+        return Err(format!(
+            "{host} answered with an error (HTTP {})",
+            status.as_u16()
+        ));
     }
 
     let body = read_body(&mut response, &url).await?;
-    let release: Value = serde_json::from_slice(&body).map_err(|_| format!("{host} did not answer with an update description (not JSON): check the address"))?;
-    let version_text = release.get("version").and_then(Value::as_str).ok_or_else(|| format!("The answer from {host} names no version: check the address"))?;
-    let latest = parse_version(version_text).map_err(|_| format!("{host} announced a version that is not a version number: {version_text}"))?;
+    let release: Value = serde_json::from_slice(&body).map_err(|_| {
+        format!("{host} did not answer with an update description (not JSON): check the address")
+    })?;
+    let version_text = release
+        .get("version")
+        .and_then(Value::as_str)
+        .ok_or_else(|| format!("The answer from {host} names no version: check the address"))?;
+    let latest = parse_version(version_text).map_err(|_| {
+        format!("{host} announced a version that is not a version number: {version_text}")
+    })?;
 
     Ok(UpdateCheck {
         update_available: latest > current,
@@ -281,13 +319,19 @@ fn parse_version(text: &str) -> Result<Version, semver::Error> {
 
 /// A non-empty string field; anything else counts as absent.
 fn text_field(value: &Value, name: &str) -> Option<String> {
-    value.get(name).and_then(Value::as_str).filter(|text| !text.trim().is_empty()).map(str::to_string)
+    value
+        .get(name)
+        .and_then(Value::as_str)
+        .filter(|text| !text.trim().is_empty())
+        .map(str::to_string)
 }
 
 /// The entries of the answer's `changelog` for versions newer than `current`, newest
 /// first. Entries that are not usable (no version, not a version number) are left out.
 fn changelog_since(release: &Value, current: &Version) -> Vec<ChangelogEntry> {
-    let Some(entries) = release.get("changelog").and_then(Value::as_array) else { return Vec::new() };
+    let Some(entries) = release.get("changelog").and_then(Value::as_array) else {
+        return Vec::new();
+    };
     let mut newer: Vec<(Version, ChangelogEntry)> = entries
         .iter()
         .filter_map(|entry| {
@@ -295,8 +339,23 @@ fn changelog_since(release: &Value, current: &Version) -> Vec<ChangelogEntry> {
             if version <= *current {
                 return None;
             }
-            let changes = entry.get("changes").and_then(Value::as_array).map(|changes| changes.iter().filter_map(Value::as_str).map(str::trim).filter(|change| !change.is_empty()).map(str::to_string).collect());
-            let entry = ChangelogEntry { version: version.to_string(), date: text_field(entry, "date"), changes: changes.unwrap_or_default() };
+            let changes = entry
+                .get("changes")
+                .and_then(Value::as_array)
+                .map(|changes| {
+                    changes
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::trim)
+                        .filter(|change| !change.is_empty())
+                        .map(str::to_string)
+                        .collect()
+                });
+            let entry = ChangelogEntry {
+                version: version.to_string(),
+                date: text_field(entry, "date"),
+                changes: changes.unwrap_or_default(),
+            };
             Some((version, entry))
         })
         .collect();
@@ -305,12 +364,18 @@ fn changelog_since(release: &Value, current: &Version) -> Vec<ChangelogEntry> {
 }
 
 /// The download for `arch` among the release's `downloads`, with its URL made absolute.
-fn pick_download(release: &Value, base: &Url, arch: &str, version: &Version) -> Option<UpdateDownload> {
-    let entry = release
-        .get("downloads")?
-        .as_array()?
-        .iter()
-        .find(|entry| entry.get("arch").and_then(Value::as_str).is_some_and(|name| release_arch(&name.trim().to_ascii_lowercase()) == arch))?;
+fn pick_download(
+    release: &Value,
+    base: &Url,
+    arch: &str,
+    version: &Version,
+) -> Option<UpdateDownload> {
+    let entry = release.get("downloads")?.as_array()?.iter().find(|entry| {
+        entry
+            .get("arch")
+            .and_then(Value::as_str)
+            .is_some_and(|name| release_arch(&name.trim().to_ascii_lowercase()) == arch)
+    })?;
     let url = base.join(entry.get("url")?.as_str()?.trim()).ok()?;
     if !matches!(url.scheme(), "http" | "https") {
         return None;
@@ -330,7 +395,10 @@ fn pick_download(release: &Value, base: &Url, arch: &str, version: &Version) -> 
 // ---------------------------------------------------------------- download
 
 fn name_from_url(url: &Url) -> Option<String> {
-    url.path_segments()?.next_back().filter(|name| !name.is_empty()).map(str::to_string)
+    url.path_segments()?
+        .next_back()
+        .filter(|name| !name.is_empty())
+        .map(str::to_string)
 }
 
 /// Accepts only a plain `.zip` file name: the name comes from a server and ends up in
@@ -342,12 +410,19 @@ fn check_file_name(name: &str) -> Result<(), String> {
         && !name.contains(['/', '\\', ':'])
         && !name.chars().any(char::is_control)
         && Path::new(name).file_name().is_some_and(|file| file == name);
-    let stem = name.len().checked_sub(4).and_then(|at| name.split_at_checked(at));
-    let zip = stem.is_some_and(|(stem, extension)| !stem.is_empty() && extension.eq_ignore_ascii_case(".zip"));
+    let stem = name
+        .len()
+        .checked_sub(4)
+        .and_then(|at| name.split_at_checked(at));
+    let zip = stem.is_some_and(|(stem, extension)| {
+        !stem.is_empty() && extension.eq_ignore_ascii_case(".zip")
+    });
     if plain && zip {
         Ok(())
     } else {
-        Err(format!("The update server named the download {name:?}, which is not a plain .zip file name"))
+        Err(format!(
+            "The update server named the download {name:?}, which is not a plain .zip file name"
+        ))
     }
 }
 
@@ -384,28 +459,64 @@ pub async fn download(download: &UpdateDownload, dest_dir: &Path) -> Result<Path
     check_file_name(&file_name)?;
     let host = host_of(&url);
 
-    let mut response = client()?.get(url.clone()).send().await.map_err(|err| describe(&err, &url))?;
+    let mut response = client()?
+        .get(url.clone())
+        .send()
+        .await
+        .map_err(|err| describe(&err, &url))?;
     if !response.status().is_success() {
-        return Err(format!("The download failed: {host} answered HTTP {}", response.status().as_u16()));
+        return Err(format!(
+            "The download failed: {host} answered HTTP {}",
+            response.status().as_u16()
+        ));
     }
-    let too_large = || format!("The download from {host} is larger than {} GB, which cannot be right", MAX_DOWNLOAD_BYTES / 1024 / 1024 / 1024);
-    if response.content_length().is_some_and(|length| length > MAX_DOWNLOAD_BYTES) {
+    let too_large = || {
+        format!(
+            "The download from {host} is larger than {} GB, which cannot be right",
+            MAX_DOWNLOAD_BYTES / 1024 / 1024 / 1024
+        )
+    };
+    if response
+        .content_length()
+        .is_some_and(|length| length > MAX_DOWNLOAD_BYTES)
+    {
         return Err(too_large());
     }
 
-    tokio::fs::create_dir_all(dest_dir).await.map_err(|err| format!("Cannot create {}: {err}", dest_dir.display()))?;
+    tokio::fs::create_dir_all(dest_dir)
+        .await
+        .map_err(|err| format!("Cannot create {}: {err}", dest_dir.display()))?;
     static SEQUENCE: AtomicU64 = AtomicU64::new(0);
-    let partial_path = dest_dir.join(format!(".proxyboy-update-{}-{}.part", std::process::id(), SEQUENCE.fetch_add(1, Ordering::Relaxed)));
-    let cannot_write = |err: std::io::Error| format!("Cannot write to {}: {err}", dest_dir.display());
-    let mut file = tokio::fs::OpenOptions::new().write(true).create_new(true).open(&partial_path).await.map_err(cannot_write)?;
-    let mut partial = Partial { path: partial_path, keep: false };
+    let partial_path = dest_dir.join(format!(
+        ".proxyboy-update-{}-{}.part",
+        std::process::id(),
+        SEQUENCE.fetch_add(1, Ordering::Relaxed)
+    ));
+    let cannot_write =
+        |err: std::io::Error| format!("Cannot write to {}: {err}", dest_dir.display());
+    let mut file = tokio::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&partial_path)
+        .await
+        .map_err(cannot_write)?;
+    let mut partial = Partial {
+        path: partial_path,
+        keep: false,
+    };
 
-    let not_a_zip = || format!("{host} did not send a zip file (the link may lead to a web page instead of the file), so nothing was kept");
+    let not_a_zip = || {
+        format!("{host} did not send a zip file (the link may lead to a web page instead of the file), so nothing was kept")
+    };
     let mut hasher = Sha256::new();
     let mut received: u64 = 0;
     // The first bytes, until there are enough of them to recognise a zip archive.
     let mut head: Vec<u8> = Vec::with_capacity(ZIP_MAGIC.len());
-    while let Some(chunk) = response.chunk().await.map_err(|err| format!("The download stopped early: {}", describe(&err, &url)))? {
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|err| format!("The download stopped early: {}", describe(&err, &url)))?
+    {
         received += chunk.len() as u64;
         if received > MAX_DOWNLOAD_BYTES {
             return Err(too_large());
@@ -425,13 +536,24 @@ pub async fn download(download: &UpdateDownload, dest_dir: &Path) -> Result<Path
         return Err(not_a_zip());
     }
 
-    if let Some(expected) = download.sha256.as_deref().map(str::trim).filter(|hash| !hash.is_empty()) {
-        let actual: String = hasher.finalize().iter().map(|byte| format!("{byte:02x}")).collect();
+    if let Some(expected) = download
+        .sha256
+        .as_deref()
+        .map(str::trim)
+        .filter(|hash| !hash.is_empty())
+    {
+        let actual: String = hasher
+            .finalize()
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
         if !actual.eq_ignore_ascii_case(expected) {
             return Err(format!("The downloaded file does not match the checksum {host} announced, so it was not kept. It may be damaged or may have been changed on the way."));
         }
     } else if let Some(expected) = download.size.filter(|size| *size != received) {
-        return Err(format!("The download is incomplete ({received} of {expected} bytes), so it was not kept"));
+        return Err(format!(
+            "The download is incomplete ({received} of {expected} bytes), so it was not kept"
+        ));
     }
 
     let saved = claim_free_name(dest_dir, &file_name).await?;
@@ -449,14 +571,26 @@ pub async fn download(download: &UpdateDownload, dest_dir: &Path) -> Result<Path
 async fn claim_free_name(dir: &Path, file_name: &str) -> Result<PathBuf, String> {
     let (stem, extension) = file_name.split_at(file_name.len() - 4);
     for n in 0..1000 {
-        let candidate = dir.join(if n == 0 { file_name.to_string() } else { format!("{stem} ({n}){extension}") });
-        match tokio::fs::OpenOptions::new().write(true).create_new(true).open(&candidate).await {
+        let candidate = dir.join(if n == 0 {
+            file_name.to_string()
+        } else {
+            format!("{stem} ({n}){extension}")
+        });
+        match tokio::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+            .await
+        {
             Ok(_) => return Ok(candidate),
             Err(err) if err.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(err) => return Err(format!("Cannot save {}: {err}", candidate.display())),
         }
     }
-    Err(format!("{} already holds too many copies of {file_name}", dir.display()))
+    Err(format!(
+        "{} already holds too many copies of {file_name}",
+        dir.display()
+    ))
 }
 
 /// Shows a downloaded zip in Finder.

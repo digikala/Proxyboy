@@ -21,7 +21,12 @@ pub async fn list_booted() -> Result<Vec<IosSimulator>, String> {
 
 #[cfg(target_os = "macos")]
 pub async fn list_booted() -> Result<Vec<IosSimulator>, String> {
-    let json = run("/usr/bin/xcrun", ["simctl", "list", "devices", "booted", "--json"], Duration::from_secs(20)).await?;
+    let json = run(
+        "/usr/bin/xcrun",
+        ["simctl", "list", "devices", "booted", "--json"],
+        Duration::from_secs(20),
+    )
+    .await?;
     parse_devices(&json)
 }
 
@@ -33,12 +38,19 @@ pub async fn install_root_cert(udid: &str, cert: &Path) -> Result<(), String> {
         return Err("Invalid simulator id".to_string());
     }
     let cert = cert.to_string_lossy();
-    run("/usr/bin/xcrun", ["simctl", "keychain", udid, "add-root-cert", cert.as_ref()], Duration::from_secs(30)).await.map(|_| ())
+    run(
+        "/usr/bin/xcrun",
+        ["simctl", "keychain", udid, "add-root-cert", cert.as_ref()],
+        Duration::from_secs(30),
+    )
+    .await
+    .map(|_| ())
 }
 
 #[cfg_attr(not(any(target_os = "macos", test)), allow(dead_code))]
 fn parse_devices(json: &str) -> Result<Vec<IosSimulator>, String> {
-    let value: serde_json::Value = serde_json::from_str(json).map_err(|e| format!("Unexpected simctl output: {e}"))?;
+    let value: serde_json::Value =
+        serde_json::from_str(json).map_err(|e| format!("Unexpected simctl output: {e}"))?;
     let mut simulators = Vec::new();
     for (runtime, devices) in value["devices"].as_object().into_iter().flatten() {
         for device in devices.as_array().into_iter().flatten() {
@@ -46,7 +58,11 @@ fn parse_devices(json: &str) -> Result<Vec<IosSimulator>, String> {
                 continue;
             }
             if let (Some(udid), Some(name)) = (device["udid"].as_str(), device["name"].as_str()) {
-                simulators.push(IosSimulator { udid: udid.to_string(), name: name.to_string(), runtime: runtime_name(runtime) });
+                simulators.push(IosSimulator {
+                    udid: udid.to_string(),
+                    name: name.to_string(),
+                    runtime: runtime_name(runtime),
+                });
             }
         }
     }
@@ -75,7 +91,14 @@ mod tests {
                 {"udid":"AAAA-1111","name":"iPhone 16","state":"Booted","isAvailable":true},
                 {"udid":"BBBB-2222","name":"iPhone 15","state":"Shutdown","isAvailable":true}],
             "com.apple.CoreSimulator.SimRuntime.iOS-27-0":[]}}"#;
-        assert_eq!(parse_devices(json).unwrap(), vec![IosSimulator { udid: "AAAA-1111".into(), name: "iPhone 16".into(), runtime: "iOS 18.5".into() }]);
+        assert_eq!(
+            parse_devices(json).unwrap(),
+            vec![IosSimulator {
+                udid: "AAAA-1111".into(),
+                name: "iPhone 16".into(),
+                runtime: "iOS 18.5".into()
+            }]
+        );
     }
 
     #[test]

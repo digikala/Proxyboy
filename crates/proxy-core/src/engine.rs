@@ -2,10 +2,10 @@
 
 use crate::ca::{CaError, CertificateAuthority};
 use crate::devices::DeviceAccess;
+use crate::expose::{self, ExposeHandle};
 use crate::forward::{self, ForwardHandle};
 use crate::network::{self, Network};
 use crate::pipeline::Pipeline;
-use crate::expose::{self, ExposeHandle};
 use crate::rules::{ExposedPort, Rules};
 use crate::store::FlowStore;
 use crate::upstream;
@@ -33,7 +33,14 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { port: 9090, allow_lan: true, ssl_exclude: Vec::new(), ignore_upstream_cert_errors: false, max_flows: 10_000, accept_trace_lines: true }
+        Self {
+            port: 9090,
+            allow_lan: true,
+            ssl_exclude: Vec::new(),
+            ignore_upstream_cert_errors: false,
+            max_flows: 10_000,
+            accept_trace_lines: true,
+        }
     }
 }
 
@@ -96,19 +103,45 @@ pub struct Engine {
 impl Engine {
     /// Prepares the engine. Nothing listens until [`Engine::start`].
     /// `data_dir` holds the root certificate and its key.
-    pub fn new(data_dir: &Path, settings: Settings, rules: Rules) -> Result<Arc<Self>, EngineError> {
+    pub fn new(
+        data_dir: &Path,
+        settings: Settings,
+        rules: Rules,
+    ) -> Result<Arc<Self>, EngineError> {
         // Several TLS stacks share this process; make the provider choice explicit once.
         let _ = hudsucker::rustls::crypto::aws_lc_rs::default_provider().install_default();
 
         let ca = CertificateAuthority::load_or_create(&data_dir.join("ca"))?;
         let store = Arc::new(FlowStore::new(settings.max_flows));
-        let client = upstream::build_client(settings.ignore_upstream_cert_errors).map_err(|e| EngineError::Tls(e.to_string()))?;
+        let client = upstream::build_client(settings.ignore_upstream_cert_errors)
+            .map_err(|e| EngineError::Tls(e.to_string()))?;
         let devices = Arc::new(DeviceAccess::new());
-        let pipeline = Arc::new(Pipeline::new(Arc::clone(&store), client, ca.cert_pem.clone(), Arc::clone(&devices)));
+        let pipeline = Arc::new(Pipeline::new(
+            Arc::clone(&store),
+            client,
+            ca.cert_pem.clone(),
+            Arc::clone(&devices),
+        ));
         pipeline.set_rules(&rules);
-        pipeline.configure(&settings.ssl_exclude, settings.port, settings.accept_trace_lines);
+        pipeline.configure(
+            &settings.ssl_exclude,
+            settings.port,
+            settings.accept_trace_lines,
+        );
 
-        Ok(Arc::new(Self { ca, store, pipeline, devices, inner: Mutex::new(Inner { settings, rules, forward: None, forward_error: None, exposed: Vec::new() }) }))
+        Ok(Arc::new(Self {
+            ca,
+            store,
+            pipeline,
+            devices,
+            inner: Mutex::new(Inner {
+                settings,
+                rules,
+                forward: None,
+                forward_error: None,
+                exposed: Vec::new(),
+            }),
+        }))
     }
 
     pub fn ca(&self) -> &CertificateAuthority {
@@ -167,7 +200,11 @@ impl Engine {
         let previous = std::mem::replace(&mut inner.settings, settings.clone());
 
         self.store.set_max_flows(settings.max_flows);
-        self.pipeline.configure(&settings.ssl_exclude, settings.port, settings.accept_trace_lines);
+        self.pipeline.configure(
+            &settings.ssl_exclude,
+            settings.port,
+            settings.accept_trace_lines,
+        );
         if settings.ignore_upstream_cert_errors != previous.ignore_upstream_cert_errors {
             match upstream::build_client(settings.ignore_upstream_cert_errors) {
                 Ok(client) => self.pipeline.set_client(client),
@@ -182,7 +219,8 @@ impl Engine {
             self.start_forward(&mut inner).await;
         }
         // Exposed port listeners bind to the same interface choice.
-        self.sync_exposed(&mut inner, settings.allow_lan != previous.allow_lan).await;
+        self.sync_exposed(&mut inner, settings.allow_lan != previous.allow_lan)
+            .await;
         self.status_of(&inner)
     }
 
@@ -195,14 +233,20 @@ impl Engine {
     }
 
     fn bind_ip(settings: &Settings) -> IpAddr {
-        IpAddr::V4(if settings.allow_lan { Ipv4Addr::UNSPECIFIED } else { Ipv4Addr::LOCALHOST })
+        IpAddr::V4(if settings.allow_lan {
+            Ipv4Addr::UNSPECIFIED
+        } else {
+            Ipv4Addr::LOCALHOST
+        })
     }
 
     async fn start_forward(&self, inner: &mut Inner) {
         let addr = SocketAddr::new(Self::bind_ip(&inner.settings), inner.settings.port);
         let started = match TcpListener::bind(addr).await {
             Ok(listener) => forward::spawn(listener, &self.ca, Arc::clone(&self.pipeline)),
-            Err(err) if err.kind() == std::io::ErrorKind::AddrInUse => Err(format!("Port {} is already in use", addr.port())),
+            Err(err) if err.kind() == std::io::ErrorKind::AddrInUse => {
+                Err(format!("Port {} is already in use", addr.port()))
+            }
             Err(err) => Err(format!("Cannot listen on port {}: {err}", addr.port())),
         };
         match started {
@@ -221,7 +265,13 @@ impl Engine {
     /// their listener (and open connections) unless `restart_all` is set.
     async fn sync_exposed(&self, inner: &mut Inner, restart_all: bool) {
         let wanted: Vec<ExposedPort> = if inner.rules.exposed_ports_enabled {
-            inner.rules.exposed_ports.iter().filter(|r| r.enabled && r.is_servable()).cloned().collect()
+            inner
+                .rules
+                .exposed_ports
+                .iter()
+                .filter(|r| r.enabled && r.is_servable())
+                .cloned()
+                .collect()
         } else {
             Vec::new()
         };
@@ -241,23 +291,37 @@ impl Engine {
                 continue;
             }
             let listener = if rule.local_port == inner.settings.port {
-                Err(format!("Port {} is used by the proxy itself", rule.local_port))
+                Err(format!(
+                    "Port {} is used by the proxy itself",
+                    rule.local_port
+                ))
             } else {
-                expose::spawn(rule.clone(), bind_ip, Arc::clone(&self.pipeline)).await.map_err(|err| match err.kind() {
-                    std::io::ErrorKind::AddrInUse => format!("Port {} is already in use", rule.local_port),
-                    std::io::ErrorKind::PermissionDenied => format!("No permission to use port {}", rule.local_port),
-                    _ => err.to_string(),
-                })
+                expose::spawn(rule.clone(), bind_ip, Arc::clone(&self.pipeline))
+                    .await
+                    .map_err(|err| match err.kind() {
+                        std::io::ErrorKind::AddrInUse => {
+                            format!("Port {} is already in use", rule.local_port)
+                        }
+                        std::io::ErrorKind::PermissionDenied => {
+                            format!("No permission to use port {}", rule.local_port)
+                        }
+                        _ => err.to_string(),
+                    })
             };
             started.push(rule.id.clone());
-            kept.push(ExposeSlot { rule, listener, warning: None });
+            kept.push(ExposeSlot {
+                rule,
+                listener,
+                warning: None,
+            });
         }
 
         // A misspelt remote host is the commonest mistake and otherwise only shows up as
         // a 502 on the first request, so look each new host up now. Hosts that failed
         // before are looked up again: a VPN may have come up since.
         let checks = kept.iter().map(|slot| {
-            let check = slot.listener.is_ok() && (slot.warning.is_some() || started.contains(&slot.rule.id));
+            let check = slot.listener.is_ok()
+                && (slot.warning.is_some() || started.contains(&slot.rule.id));
             async move {
                 if check {
                     host_warning(&slot.rule).await
@@ -274,8 +338,13 @@ impl Engine {
     }
 
     fn status_of(&self, inner: &Inner) -> EngineStatus {
-        let networks = if inner.settings.allow_lan { network::networks() } else { Vec::new() };
-        let mut addresses: Vec<String> = networks.iter().map(|network| network.ip.clone()).collect();
+        let networks = if inner.settings.allow_lan {
+            network::networks()
+        } else {
+            Vec::new()
+        };
+        let mut addresses: Vec<String> =
+            networks.iter().map(|network| network.ip.clone()).collect();
         addresses.push("127.0.0.1".to_string());
         EngineStatus {
             running: inner.forward.is_some(),
@@ -310,7 +379,11 @@ async fn host_warning(rule: &ExposedPort) -> Option<String> {
         };
         (!found).then_some(remote.host)
     });
-    let missing: Vec<String> = futures::future::join_all(lookups).await.into_iter().flatten().collect();
+    let missing: Vec<String> = futures::future::join_all(lookups)
+        .await
+        .into_iter()
+        .flatten()
+        .collect();
     (!missing.is_empty()).then(|| format!("Host not found: {}", missing.join(", ")))
 }
 
@@ -333,7 +406,14 @@ mod tests {
         let settings: Settings = serde_json::from_str(SETTINGS).unwrap();
         assert_eq!(
             settings,
-            Settings { port: 8899, allow_lan: false, ssl_exclude: vec!["*.apple.com".into(), "*.icloud.com".into()], ignore_upstream_cert_errors: true, max_flows: 5000, accept_trace_lines: false }
+            Settings {
+                port: 8899,
+                allow_lan: false,
+                ssl_exclude: vec!["*.apple.com".into(), "*.icloud.com".into()],
+                ignore_upstream_cert_errors: true,
+                max_flows: 5000,
+                accept_trace_lines: false
+            }
         );
 
         let saved = serde_json::to_string_pretty(&settings).unwrap();
