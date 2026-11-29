@@ -17,8 +17,9 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use gpui::{
-    div, point, prelude::*, px, AnyWindowHandle, App, Context, DragMoveEvent, Entity, FocusHandle,
-    Focusable as _, FontWeight, KeystrokeEvent, Pixels, ScrollHandle, Subscription, Task, Window,
+    div, point, prelude::*, px, AnyWindowHandle, App, Context, DragMoveEvent, Entity, EntityId,
+    FocusHandle, Focusable as _, FontWeight, Global, Pixels, ScrollHandle, Subscription, Task,
+    Window,
 };
 use gpui_component::input::{InputEvent, InputState, TextareaState};
 use gpui_component::select::{SelectEvent, SelectState};
@@ -55,6 +56,26 @@ pub fn screen(
     window.use_keyed_state("connect-screen", cx, |window, cx| {
         ConnectScreen::new(app.clone(), ui.clone(), window, cx)
     })
+}
+
+/// The Connect screen on screen: what the frame hands ⌘S and the menu's Save to when
+/// the focus is outside the screen's element (ConnectScreen.tsx listens on the window;
+/// menu.ts plays the menu item back as the key).
+#[derive(Default)]
+struct ShownConnect(Option<(EntityId, SaveHandler)>);
+
+type SaveHandler = Rc<dyn Fn(&mut Window, &mut App)>;
+
+impl Global for ShownConnect {}
+
+/// The frame's `Save` on Connect: the settings are saved, as ⌘S on the screen saves them.
+pub fn save_from_window(window: &mut Window, cx: &mut App) {
+    let handler = cx
+        .try_global::<ShownConnect>()
+        .and_then(|shown| shown.0.as_ref().map(|(_, handler)| handler.clone()));
+    if let Some(handler) = handler {
+        handler(window, cx);
+    }
 }
 
 /// What a row of the Android card is doing.
@@ -228,7 +249,6 @@ impl ConnectScreen {
             ),
             // Out of a field with Esc the focus goes to the window; it comes back to the
             // screen, as it would rest on the page in the web UI.
-            cx.observe_keystrokes(Self::save_from_window),
             cx.on_focus_out(&focus, window, |this, _, window, cx| {
                 // Nothing deeper than the frame's own context has the focus now.
                 let on_frame = window
@@ -251,6 +271,24 @@ impl ConnectScreen {
                 this.refresh(window, cx)
             }));
         }
+        // ⌘S and the menu's Save with the focus outside the screen's element come here
+        // through the frame.
+        let shown = cx.entity_id();
+        let weak = cx.weak_entity();
+        cx.set_global(ShownConnect(Some((
+            shown,
+            Rc::new(move |window: &mut Window, cx: &mut App| {
+                let _ = weak.update(cx, |this, cx| this.save_action(&Save, window, cx));
+            }),
+        ))));
+        subscriptions.push(cx.on_release(move |_, cx| {
+            if cx
+                .try_global::<ShownConnect>()
+                .is_some_and(|connect| connect.0.as_ref().is_some_and(|(id, _)| *id == shown))
+            {
+                cx.set_global(ShownConnect(None));
+            }
+        }));
 
         let mut this = Self {
             app,
@@ -626,23 +664,6 @@ impl ConnectScreen {
         self.android = android;
     }
 
-    /// ⌘S with the focus outside the screen's element (the top bar): React listens on the
-    /// whole window. Inside it, `save_action` has had it.
-    fn save_from_window(
-        &mut self,
-        event: &KeystrokeEvent,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let is_save = event
-            .action
-            .as_ref()
-            .is_some_and(|action| action.as_any().is::<Save>());
-        if is_save && !self.focus.contains_focused(window, cx) {
-            self.save_action(&Save, window, cx);
-        }
-    }
-
     fn toast(&self, message: impl Into<gpui::SharedString>, cx: &mut App) {
         let message = message.into();
         self.ui.update(cx, |ui, cx| ui.show_toast(message, cx));
@@ -865,5 +886,64 @@ mod tests {
         assert_eq!(options[0].label.as_ref(), "Dark");
         assert_eq!(options[6].value.as_ref(), "system");
         assert_eq!(options[6].label.as_ref(), format!("Match {OS}"));
+    }
+
+    // ------------------------------------------------------------ Save from the window
+
+    use gpui::TestAppContext;
+    use std::cell::Cell;
+
+    /// The frame's part (views/frame.rs): the `Window` context, where ⌘S is bound and
+    /// `Save` is handed on, and a top bar to have the focus.
+    struct Frame {
+        top_bar: FocusHandle,
+    }
+
+    impl Render for Frame {
+        fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+            div()
+                .key_context("Window")
+                .on_action(|_: &Save, window, cx| save_from_window(window, cx))
+                .size_full()
+                .child(div().id("top-bar").track_focus(&self.top_bar).h(px(20.)))
+        }
+    }
+
+    #[gpui::test]
+    fn the_menus_save_reaches_connect_with_the_focus_outside_it(cx: &mut TestAppContext) {
+        cx.update(|cx| {
+            let bindings = crate::actions::bindings(cx);
+            cx.bind_keys(bindings);
+        });
+        let saves = Rc::new(Cell::new(0));
+        let (frame, cx) = cx.add_window_view(|_, cx| Frame {
+            top_bar: cx.focus_handle(),
+        });
+        // As ConnectScreen::new registers itself.
+        let counted = saves.clone();
+        cx.update(|_, cx| {
+            cx.set_global(ShownConnect(Some((
+                frame.entity_id(),
+                Rc::new(move |_: &mut Window, _: &mut App| counted.set(counted.get() + 1)),
+            ))))
+        });
+        frame.update_in(cx, |frame, window, cx| window.focus(&frame.top_bar, cx));
+        cx.run_until_parked();
+
+        // File ▸ Save: the menu sends `Save` to the focused element.
+        cx.update(|window, cx| window.dispatch_action(Box::new(Save), cx));
+        cx.run_until_parked();
+        assert_eq!(saves.get(), 1);
+
+        // ⌘S there: once, not once per path.
+        cx.simulate_keystrokes("cmd-s");
+        cx.run_until_parked();
+        assert_eq!(saves.get(), 2);
+
+        // Connect gone: nothing to save.
+        cx.update(|_, cx| cx.set_global(ShownConnect(None)));
+        cx.update(|window, cx| window.dispatch_action(Box::new(Save), cx));
+        cx.run_until_parked();
+        assert_eq!(saves.get(), 2);
     }
 }
