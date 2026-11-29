@@ -1,0 +1,12 @@
+---
+source: crates/proxyboy-tui/src/widgets/toast.rs
+expression: out
+---
+"flows flows flows flows flows flows flows flows flows ff    "
+"flows flows flows flows flows flows flows flows flows ff    "
+"flows flows flows flows flows flows flows flows flows ff    "
+"flows flows flows flo╭────────────────╮ws flows flows ff    "
+"flows flows flows flo│ Copied the URL │ws flows flows ff    "
+"flows flows flows flo╰────────────────╯ws flows flows ff    "
+"flows flows flows flows flows flows flows flows flows ff    "
+"flows flows flows flows flows flows flows flows flows ff    "

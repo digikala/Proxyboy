@@ -1,0 +1,10 @@
+---
+source: crates/proxyboy-tui/src/widgets/splitter.rs
+expression: out
+---
+"first   │flows               │          "
+"        │                    │          "
+"        │                    │          "
+"        │───────────         │          "
+"        │inspector           │          "
+"        │                    │          "

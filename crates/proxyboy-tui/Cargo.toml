@@ -23,3 +23,18 @@ crossterm = { version = "=0.29.0", features = ["event-stream"] }
 # The loop: one task owns the terminal and the model; the engine's futures run beside it.
 tokio = { workspace = true, features = ["rt-multi-thread", "time", "sync", "macros"] }
 futures = { workspace = true }
+
+# The engine's types, the shell logic and the logic both front ends share (WP3, WP4).
+proxyboy-core = { workspace = true }
+proxyboy-host = { workspace = true }
+proxyboy-logic = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true, features = ["preserve_order"] }
+
+# WP4 widgets: single-line fields; the clipboard fallback for terminals without OSC 52.
+tui-input = { version = "=0.15.5", features = ["crossterm"] }
+arboard = { version = "3.7", default-features = false }
+unicode-width = "0.2"
+
+[dev-dependencies]
+insta = "1.49"

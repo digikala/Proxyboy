@@ -1,0 +1,10 @@
+---
+source: crates/proxyboy-tui/src/widgets/toast.rs
+expression: out
+---
+"                                        "
+"    ╭──────────────────────────────╮    "
+"    │ Could not reach the proxy e… │    "
+"    ╰──────────────────────────────╯    "
+"                                        "
+"                                        "
