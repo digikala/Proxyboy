@@ -1,7 +1,10 @@
 //! Bundled assets. The fonts replace `@fontsource/ibm-plex-sans` and
 //! `@fontsource/ibm-plex-mono` (`src/main.tsx` loads weights 400, 500 and 600 of each);
 //! the files are the TTFs of github.com/IBM/plex, under the OFL (assets/fonts/OFL.txt).
-//! WP6 adds the lucide icons the UI uses under `icons/`.
+//! The icons are the lucide icons the web UI imports from `lucide-react`, under the ISC
+//! licence (assets/icons/LICENSE-LUCIDE.txt), taken from gpui-kit-assets' copy of the
+//! set, which embeds only a hundred of them itself. `Trash2` is lucide's `trash` now.
+//! `check-bold` is the checkbox tick, drawn at `strokeWidth={3.5}` in ui.tsx.
 
 use gpui::{App, AssetSource, SharedString};
 use std::borrow::Cow;
@@ -10,7 +13,7 @@ pub const SANS: &str = "IBM Plex Sans";
 pub const MONO: &str = "IBM Plex Mono";
 
 /// Every file this app bundles, by the path an `AssetSource` is asked for.
-const FILES: [(&str, &[u8]); 6] = [
+const FILES: [(&str, &[u8]); 22] = [
     (
         "fonts/IBMPlexSans-Regular.ttf",
         include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf"),
@@ -35,6 +38,58 @@ const FILES: [(&str, &[u8]); 6] = [
         "fonts/IBMPlexMono-SemiBold.ttf",
         include_bytes!("../assets/fonts/IBMPlexMono-SemiBold.ttf"),
     ),
+    (
+        "icons/check-bold.svg",
+        include_bytes!("../assets/icons/check-bold.svg"),
+    ),
+    (
+        "icons/arrow-down-up.svg",
+        include_bytes!("../assets/icons/arrow-down-up.svg"),
+    ),
+    (
+        "icons/arrow-left-right.svg",
+        include_bytes!("../assets/icons/arrow-left-right.svg"),
+    ),
+    (
+        "icons/check.svg",
+        include_bytes!("../assets/icons/check.svg"),
+    ),
+    (
+        "icons/chevron-down.svg",
+        include_bytes!("../assets/icons/chevron-down.svg"),
+    ),
+    (
+        "icons/chevron-right.svg",
+        include_bytes!("../assets/icons/chevron-right.svg"),
+    ),
+    (
+        "icons/chevron-up.svg",
+        include_bytes!("../assets/icons/chevron-up.svg"),
+    ),
+    ("icons/copy.svg", include_bytes!("../assets/icons/copy.svg")),
+    (
+        "icons/panel-left.svg",
+        include_bytes!("../assets/icons/panel-left.svg"),
+    ),
+    (
+        "icons/pause.svg",
+        include_bytes!("../assets/icons/pause.svg"),
+    ),
+    ("icons/play.svg", include_bytes!("../assets/icons/play.svg")),
+    ("icons/plus.svg", include_bytes!("../assets/icons/plus.svg")),
+    (
+        "icons/qr-code.svg",
+        include_bytes!("../assets/icons/qr-code.svg"),
+    ),
+    (
+        "icons/search.svg",
+        include_bytes!("../assets/icons/search.svg"),
+    ),
+    (
+        "icons/trash-2.svg",
+        include_bytes!("../assets/icons/trash-2.svg"),
+    ),
+    ("icons/x.svg", include_bytes!("../assets/icons/x.svg")),
 ];
 
 /// The app's asset source: its own files, then gpui-component's icons, which its
@@ -87,5 +142,30 @@ mod tests {
         assert!(Assets.load("icons/no-such-icon.svg").is_err());
         let listed = Assets.list("fonts/").unwrap();
         assert_eq!(listed.len(), 6);
+        // Every lucide icon the web UI imports, which gpui-kit-assets does not all embed.
+        for name in [
+            "check-bold",
+            "arrow-down-up",
+            "arrow-left-right",
+            "check",
+            "chevron-down",
+            "chevron-right",
+            "chevron-up",
+            "copy",
+            "panel-left",
+            "pause",
+            "play",
+            "plus",
+            "qr-code",
+            "search",
+            "trash-2",
+            "x",
+        ] {
+            let icon = Assets.load(&format!("icons/{name}.svg")).unwrap();
+            assert!(
+                icon.is_some_and(|bytes| bytes.starts_with(b"<svg")),
+                "{name}"
+            );
+        }
     }
 }

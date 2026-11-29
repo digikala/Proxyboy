@@ -13,6 +13,7 @@ mod model;
 mod prefs;
 mod theme;
 mod views;
+mod widgets;
 
 use bridge::Host;
 use gpui::{
