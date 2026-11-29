@@ -1,8 +1,7 @@
-//! Application state shared by the shells and the MCP server.
+//! Application state shared by the app and the MCP server.
 //!
-//! Every operation of the `Backend` interface in `src/lib/backend.ts` that does more than
-//! read the engine is a method here, so the Tauri commands and the GPUI bridge run the
-//! same code.
+//! Every operation of the web UI's `Backend` interface (`src/lib/backend.ts`) that does
+//! more than read the engine is a method here; the GPUI bridge calls them.
 
 use crate::files::{load_update_prefs, save_json};
 use crate::mcp::{McpPrefs, McpServer, McpStatus};

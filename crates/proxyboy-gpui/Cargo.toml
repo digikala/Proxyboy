@@ -7,7 +7,7 @@ license = "MIT"
 publish = false
 
 [[bin]]
-name = "proxyboy-gpui"
+name = "Proxyboy"
 path = "src/main.rs"
 
 [features]
@@ -65,7 +65,7 @@ chrono = { version = "0.4", default-features = false, features = ["clock"] }
 tokio = { version = "1", features = ["rt-multi-thread", "time", "sync", "macros"] }
 futures = "0.3"
 async-channel = "2"
-# WP2: the data and Downloads folders, resolved as Tauri resolves them.
+# WP2: the data and Downloads folders, resolved as the Tauri app resolved them.
 dirs = "7"
 # WP17: the pairing code of Exposed ports (qrcode.react), drawn as rects.
 qrcode = { version = "0.15", default-features = false, features = ["std"] }

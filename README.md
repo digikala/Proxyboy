@@ -6,11 +6,11 @@
 
 The gate your app's traffic runs through.
 
-An HTTP(S) debugging proxy for macOS and Windows: capture your app's API calls, answer them from local files, send them to other servers, change them with JavaScript scripts, and expose remote servers on local ports.
+An HTTP(S) debugging proxy for macOS: capture your app's API calls, answer them from local files, send them to other servers, change them with JavaScript scripts, and expose remote servers on local ports.
 
 Website: <https://hexboy.github.io/Proxyboy-website/>, with the change log and the user guide.
 
-Built with Tauri (Rust engine, React UI).
+Built in Rust: a native window drawn with [GPUI](https://www.gpui.rs) and gpui-component, on top of the proxy engine.
 
 ## Download
 
@@ -19,7 +19,6 @@ Built with Tauri (Rust engine, React UI).
 | Machine | File |
 | --- | --- |
 | Apple silicon Mac, macOS 13 or later | `Proxyboy-<version>-arm64.zip` |
-| Windows, x64-based processor | `Proxyboy-<version>-windows-x64-setup.exe` |
 
 ### macOS
 
@@ -31,9 +30,7 @@ xattr -dr com.apple.quarantine /Applications/Proxyboy.app
 
 ### Windows
 
-Run the installer. It is not signed, so Windows may show "Windows protected your PC": choose **More info**, then **Run anyway**. It installs for your user only and needs no administrator rights.
-
-The Windows version is new and experimental. Releases carry the x64 build only; to check which processor you have, open Settings → System → About and read "System type". For Windows on ARM, build it yourself (see [Windows](#windows-experimental) under Run).
+Windows builds are paused while the app moves to its native UI (see [Windows](#windows-1) under Run). The last release with a Windows installer is [1.1.1](https://github.com/hexboy/Proxyboy/releases/tag/v1.1.1) (`Proxyboy-1.1.1-windows-x64-setup.exe`); it stays on the release page and is not updated.
 
 Once installed, the app tells you about newer versions and downloads them itself (see [Updates](#updates)).
 
@@ -65,7 +62,7 @@ The window has one frame: the top bar, the view, and the status bar. Tools open 
 - **Top bar**: the command field in the middle. On capture it is followed by the listening chip (click the IP to copy it, the port to copy `ip:port`), pause/resume and clear. The IP is the one a device on the same Wi-Fi or local network reaches; when the Mac is on more networks (a VPN beside the Wi-Fi), `+1` lists every address with its network, and a click copies one. On any other screen the field shows the open verb and what it is working on, and a `capture` link leads back.
 - **Live rules strip** (capture only): one chip per tool with rules switched on (`mock 3 on`, `expose :4000 :8888`); a click opens that tool's screen. An exposed port that failed to open, or opened with a warning, shows in the error or warning colour, with the reason as a tooltip. On the right, how many hosts are skipped, which opens the Skip setting.
 - **Sources** (left): All flows, Trace, then pinned hosts, apps on this Mac, devices and hosts. Right-click a host to pin it, copy it, skip it, or clear its flows.
-- **Flows** (middle): `#`, RULE (a tag for each tool that touched the flow), METHOD, CODE, HOST, PATH, TYPE, SIZE, TIME. Right-click for Copy URL, Copy as cURL, Copy response body, Mock this answer…, Redirect this host…, Change with a script…, and with two rows selected, Diff answers and Diff requests.
+- **Flows** (middle): `#`, METHOD, CODE, HOST, PATH, RULE (a tag for each tool that touched the flow), TYPE, SIZE, TIME. Right-click for Copy URL, Copy as cURL, Copy response body, Mock this answer…, Redirect this host…, Change with a script…, and with two rows selected, Diff answers and Diff requests.
 - **Inspector** (right by default; `layout right`, `layout bottom`, `layout hidden`): the flow's header, a banner for each rule that touched it with a link to that rule, the actions `mock`, `redirect`, `script` and `diff with…`, and the tabs Summary, Request, Response, Cookies and Auth.
 - **Status bar**: counts of flows and trace lines, the **follow** toggle (keep the newest flow selected as traffic arrives), on the right the keys of the current screen, each a button that does what it says, and at the far right a blue **Update to x.y.z** button when a newer version is out.
 
@@ -127,67 +124,67 @@ Rule screens work on a draft: a rule's switch applies at once, everything else o
 
 ## Run
 
-Prerequisites: Rust (stable), Node 20+, pnpm, Xcode command line tools.
+Prerequisites: Rust (stable). On macOS the Xcode Command Line Tools are enough: the Metal shaders are compiled when the app starts.
 
 ```bash
-pnpm install
-pnpm tauri dev
+cargo run -p proxyboy-gpui
 ```
 
-Build the release app and export it to `release/` (`Proxyboy.app`, plus a zip of it for sharing):
+Build the release app and export it to `release/` (`Proxyboy.app`, plus `Proxyboy-<version>-<arch>.zip` for sharing):
 
 ```bash
-pnpm build:app
+cargo xtask bundle
 ```
 
-### Windows (experimental)
+The app is built for the Mac it is built on, and `release/` is emptied first.
 
-The Windows port is new. It builds for both kinds of 64-bit Windows, which Settings → System → About names under "System type":
+| Option | What it does |
+| --- | --- |
+| `--sign <identity>` | signs for distribution with a "Developer ID Application: …" identity, given by name or by its SHA-1 from `security find-identity -v -p codesigning`, with the hardened runtime and a timestamp. Also read from `PROXYBOY_SIGN_IDENTITY`. Without it the signature is ad hoc |
+| `--no-runtime-shaders` | compiles the Metal shaders ahead of time. Needs full Xcode (`xcrun metal`) |
+| `--target <triple>` | Windows only: builds for another target (`aarch64-pc-windows-msvc` or `x86_64-pc-windows-msvc`) |
 
-| System type | Build | Installer |
-| --- | --- | --- |
-| 64-bit operating system, ARM-based processor | `arm64` | `Proxyboy-<version>-windows-arm64-setup.exe` |
-| 64-bit operating system, x64-based processor | `x64` | `Proxyboy-<version>-windows-x64-setup.exe` |
+The proxy listens on port 9090 by default. Type `connect` in the command bar to trust the certificate and connect devices.
 
-The ARM64 build has been installed and run on Windows on ARM. The x64 build has not been run yet.
+### Windows
 
-Prerequisites: Rust (stable), Node 20+, pnpm, and Visual Studio Build Tools with "Desktop development with C++". To build for ARM64, also install the "MSVC ARM64 build tools" component and LLVM (clang).
+Windows is paused. Since the move to the native UI the app has not been built or tested on Windows, and it is missing:
 
-Build for the machine you are on:
+- an installer (`cargo xtask bundle` on Windows only zips `Proxyboy.exe`)
+- the icon and version information in the exe
+- a menu bar
 
-```bash
-pnpm install
-pnpm build:app
-```
-
-To build for the other architecture, name the target (`aarch64-pc-windows-msvc` for ARM64, `x86_64-pc-windows-msvc` for x64):
-
-```bash
-rustup target add aarch64-pc-windows-msvc
-pnpm build:app --target aarch64-pc-windows-msvc
-```
-
-`release/` gets the installer and a zip of it, which is what the update check downloads. On ARM64 the app is a native ARM64 program; the installer itself runs under x86 emulation.
-
-The Windows workflow (Actions → Windows) builds the x64 installer on every pull request that touches the app and keeps it as an artifact named `Proxyboy-windows-x64`. Releases carry the x64 build only. The ARM64 build is switched off in both workflows (a commented entry in each turns it back on) and can still be built by hand as above.
-
-What differs from macOS:
+What differs from macOS, in the code that is kept for it:
 
 - The system proxy is the user's own setting in the registry (Settings → Network → Proxy), so no administrator prompt appears.
 - The certificate goes into the user's Trusted Root Certification Authorities. Windows shows its own warning first.
-- The update check asks for a download named `windows-arm64` or `windows-x64` in the release's `downloads`, which is a zip holding the installer.
-
-The proxy listens on port 9090 by default. Type `connect` in the command bar to trust the certificate and connect devices.
+- The update check asks for a download named `windows-arm64` or `windows-x64` in the release's `downloads`.
 
 ## Develop
 
 | Command | What it does |
 | --- | --- |
-| `pnpm dev` | UI only, in a browser, against generated traffic (`?seed=10000` to stress the table, `?quiet` for no live traffic; the mock reports an update, `?update=none` makes it up to date, `?update=error` makes the check fail, `?update=noarch` leaves out the zip for this Mac, `?update=badzip` makes the download fail) |
-| `pnpm typecheck` | TypeScript check |
-| `pnpm test` | UI unit tests (vitest): the command parser, filters and the screens' logic |
-| `cargo test --workspace` | Engine unit tests and end-to-end tests on loopback |
+| `cargo run -p proxyboy-gpui -- --mock` | The app against generated traffic, with a made-up update server that reports a newer version |
+| `cargo run -p proxyboy-gpui --example gallery` | The widget gallery: every widget in every state, in all six themes, without the engine |
+| `cargo test -p proxyboy-gpui` | App unit tests: the command parser, filters, the screens' logic and the keys |
+| `cargo test -p proxy-host` | Tests of the shell logic: the agent endpoint and the update check |
+| `cargo test -p proxy-core` | Engine unit tests and end-to-end tests on loopback |
+| `cargo clippy --workspace -- -D warnings` | Lint |
+| `cargo fmt --all` | Format |
 | `cargo run -p proxy-core --example headless` | The engine without the app, printing requests to the terminal |
+
+Flags that go with `--mock` (ignored without it):
+
+| Flag | What it does |
+| --- | --- |
+| `--seed <n>` | starts with `n` flows instead of 40 (`--seed 10000` to stress the table) |
+| `--quiet` | no live traffic |
+| `--update none` | the app is up to date |
+| `--update error` | the check fails |
+| `--update noarch` | the release has no zip for this Mac |
+| `--update badzip` | the download fails |
+
+Under `--mock` the engine still runs, on a scratch data folder (`proxyboy-mock` in the system's temporary folder, kept between runs), so rules and settings are saved for real but never in your own data folder. Everything that would change the machine is faked: the keychain, the system proxy, adb and simctl are never touched.
 
 Try the headless engine with curl:
 
@@ -198,34 +195,43 @@ curl -x http://127.0.0.1:9090 --cacert "$TMPDIR/proxyboy-headless/ca/proxyboy-ca
 ## Layout
 
 ```
-crates/proxy-core/   Engine: no UI dependency
-  src/pipeline.rs      the path every request takes (capture, rules, forwarding, the proxy's own pages)
-  src/forward.rs       forward proxy with HTTPS interception (hudsucker)
-  src/expose.rs        exposed port listeners
-  src/rules/           mocks, redirects, exposed ports, URL matcher
-  src/script.rs        JavaScript sandbox for scripts
-  src/store.rs         in-memory store of flows and trace lines, and change events
-  src/trace.rs         trace lines sent by apps
-  src/devices.rs       pairing code and paired devices
-  src/ca.rs            root certificate
-  tests/engine.rs      end-to-end tests
-crates/proxy-host/   Shell logic with no UI, shared by the desktop shells
-  src/core.rs          the engine and what the UI asks of it, shared by the UI and the MCP endpoint
-  src/files.rs         the saved files in the data folder
-  src/stream.rs        flow events batched for the UI
-  src/mcp/             MCP endpoint for AI agents: server, tools, tests
-  src/update.rs        update check and download
-  src/system/          macOS proxy and keychain, adb, simctl
-src-tauri/           Desktop shell
-  src/commands.rs      commands called by the UI
-  src/state.rs         what the shell keeps between commands
-src/                 React UI
-  lib/backend.ts       host interface (Tauri implementation + browser mock)
-  lib/types.ts         data contract shared with the Rust side
-  lib/command.ts       the command bar's grammar
-  components/          the window: top bar, command bar, live rules, sources, flow table, inspector, status bar
-  features/            each tool's screen in its own folder (mock, redirect, scripting, expose, diff, trace, connect), and what the commands do
-  store/               app state
+crates/proxy-core/      Engine: no UI dependency
+  src/pipeline.rs         the path every request takes (capture, rules, forwarding, the proxy's own pages)
+  src/forward.rs          forward proxy with HTTPS interception (hudsucker)
+  src/expose.rs           exposed port listeners
+  src/rules/              mocks, redirects, exposed ports, URL matcher
+  src/script.rs           JavaScript sandbox for scripts
+  src/store.rs            in-memory store of flows and trace lines, and change events
+  src/trace.rs            trace lines sent by apps
+  src/devices.rs          pairing code and paired devices
+  src/ca.rs               root certificate
+  tests/engine.rs         end-to-end tests
+crates/proxy-host/      Shell logic with no UI
+  src/core.rs             the engine and what the UI asks of it, shared by the UI and the MCP endpoint
+  src/files.rs            the saved files in the data folder
+  src/stream.rs           flow events batched for the UI
+  src/mcp/                MCP endpoint for AI agents: server, tools, tests
+  src/update.rs           update check and download
+  src/system/             macOS proxy and keychain, adb, simctl, and the Windows proxy and certificate store
+crates/proxyboy-gpui/   The app
+  src/main.rs             startup: engine, saved look, window, menus, keys
+  src/bridge.rs           the engine's async work and flow events, brought to the UI
+  src/actions.rs          the app's actions and their keys
+  src/menu.rs             the menu bar
+  src/commands.rs         what the commands do
+  src/prefs.rs            ui-prefs.json
+  src/mock_traffic.rs     generated traffic for --mock
+  src/model/              app state: status and rules, flows, the window's state, devices, updates
+  src/logic/              code with no UI: the command bar's grammar, filters, formatting, JSON diff, drafts
+  src/theme/              the six themes
+  src/widgets/            buttons, fields, switches, dialogs and the other small parts
+  src/views/              the window: top bar, command bar, live rules, find row, sources, flow table, inspector, status bar
+  src/screens/            each tool's screen in its own folder (mock, redirect, script, expose, diff, trace, connect), rules/ for what the rule screens share, and the update dialog
+  examples/gallery.rs     the widget gallery
+  assets/                 fonts and icons
+  packaging/              Info.plist and the icon of Proxyboy.app
+xtask/                  Build tasks: `cargo xtask bundle`
+.github/workflows/      Release and Windows workflows
 ```
 
 ## Data
@@ -234,11 +240,13 @@ Everything lives in `~/Library/Application Support/com.proxyboy.desktop/`:
 
 - `ca/` root certificate and its private key, `proxyboy-ca.pem` and `proxyboy-ca.key` (generated on first launch, never leaves the Mac)
 - `settings.json`, `rules.json`
+- `ui-prefs.json` how the window looks: the theme, pinned hosts with their order and sort, column widths and which optional columns are shown, splitter sizes. The app works without it; a missing or damaged file only means nothing is remembered
 - `update.json` update server address and whether to check automatically
 - `mcp.json` whether AI agents may connect, and on which port
 - `devices.json` the pairing code and the devices paired to use exposed ports
 - `mocks/` files written by the mock editor
 - `system-proxy-backup.json` present while Proxyboy is the macOS proxy: the settings to put back
+- `crash.log` where the app crashed and how it got there, appended on each crash (and on a failure the engine recovered from); it starts over once it grows past 256 KiB. A crash also puts back the system proxy
 
 Flows and trace lines are kept in memory only and are gone when the app quits.
 
@@ -268,16 +276,24 @@ The address is a URL that answers a GET with the latest release as JSON. The web
 - A 404 with `{"error": "..."}` means no release has been published yet, which counts as up to date.
 - The zip is saved to `~/Downloads` under its `fileName`, else the name at the end of its `url`, else `Proxyboy-<version>-<arch>.zip` (as `Proxyboy-1.2.0-arm64 (1).zip` and so on if the name is taken), and is kept only if it is a zip archive and matches `sha256` (or, without a checksum, `size`) when the endpoint gives one. The link has to answer with the zip itself, not with a page that offers it. To install, quit Proxyboy, unzip the file and replace `Proxyboy.app` in Applications. The app downloads the zip itself because it is not notarized: a zip saved by a browser is quarantined and macOS then refuses to open the app inside.
 - Update requests never go through a proxy, so they do not appear among the captured flows even while Proxyboy is the system proxy. Certificates are checked by macOS, so a server with a certificate from a company CA in the keychain works, as does plain `http://`.
-- The address a fresh install starts with is `DEFAULT_UPDATE_ENDPOINT` in `src-tauri/src/update.rs`: `https://hexboy.github.io/Proxyboy-website/api/latest`.
+- The address a fresh install starts with is `DEFAULT_UPDATE_ENDPOINT` in `crates/proxy-host/src/update.rs`: `https://hexboy.github.io/Proxyboy-website/api/latest`.
+- On Windows the app would take the entry whose `arch` is `windows-arm64` or `windows-x64`. Windows builds are paused, so no release carries one for now.
 
 ### Releasing
 
-1. Set the version in `package.json`, `src-tauri/tauri.conf.json`, `src-tauri/Cargo.toml` and `crates/proxy-core/Cargo.toml`, and get that commit onto `main`.
-2. Tag it `v<version>` and push the tag: `git tag v1.2.0 && git push origin v1.2.0`. The Release workflow builds the Apple silicon app and the Windows x64 installer, creates the GitHub release for the tag and attaches `Proxyboy-<version>-arm64.zip`, `Proxyboy-<version>-windows-x64-setup.exe` and `Proxyboy-<version>-windows-x64.zip` (the installer zipped, which the update check on Windows downloads). It stops before building when the tag is not on `main` or does not match the version in `src-tauri/tauri.conf.json`.
+1. Set the version in `crates/proxyboy-gpui/Cargo.toml` (the app's version, which the bundle and the update check use), `crates/proxy-host/Cargo.toml` and `crates/proxy-core/Cargo.toml`, and get that commit onto `main`.
+2. Tag it `v<version>` and push the tag: `git tag v1.2.0 && git push origin v1.2.0`. The Release workflow (`.github/workflows/release.yml`) builds the Apple silicon app on a macOS runner with `cargo xtask bundle`, creates the GitHub release for the tag and attaches `Proxyboy-<version>-arm64.zip`. It stops before building when the tag is not on `main` or does not match the version in `crates/proxyboy-gpui/Cargo.toml`. Windows releases are paused: nothing for Windows is built or attached.
 
    The release notes are the change log, one change per line. They are the tag's own message when the tag has one (`git tag -a v1.2.0`, a change per line), and otherwise the subject of each commit since the last version tag. Edit them on the release afterwards if they need it.
 
-   To build a release by hand instead, run `pnpm build:app`, which writes `release/Proxyboy-<version>-<arch>.zip`, publish a GitHub release tagged `v<version>` and attach the zip.
+   The workflow signs the app ad hoc: the runner has no signing identity. Signing with a Developer ID is done by hand for now, on an Apple silicon Mac with the identity in its keychain, on the tagged commit:
+
+   ```bash
+   cargo xtask bundle --sign "Developer ID Application: …"
+   gh release upload v<version> release/Proxyboy-<version>-arm64.zip --clobber
+   ```
+
+   The identity can also be set as `PROXYBOY_SIGN_IDENTITY`. The app is signed with the hardened runtime and a timestamp, but notarisation is not automated yet, so the released app is not notarized.
 3. Rebuild the website: `gh workflow run pages.yml -R hexboy/Proxyboy-website` (or Actions → Pages → Run workflow in [hexboy/Proxyboy-website](https://github.com/hexboy/Proxyboy-website)). The download page, the change log and `/api/latest` then show the new version, and installed apps offer it on their next check. Without this, the site picks the release up on its daily build.
 
 ## Trace
@@ -422,6 +438,10 @@ What to know:
 - Upstream connections use HTTP/1.1. Clients may still speak HTTP/2 to the proxy.
 - Flows that came in through an exposed port are listed under the remote server's URL, not `http://localhost:<port>/...` (the inspector's Summary shows the local URL as "Requested as"). Mocks and redirects can be written against either URL.
 - Exposed ports do not carry WebSockets.
+- The ⌥ keys (⌥S, ⌥R, ⌥W, ⌥D) go by the letter the keyboard layout gives a key, not by the key's place on the keyboard. On Dvorak or AZERTY, press the key that types the letter.
+- What versions before the native app remembered about the window (the theme, pinned hosts, column and pane sizes) is not carried over. Rules, settings, the certificate and paired devices are in the same data folder as before and stay.
+- Dates in tooltips and in the change log are written in English, whatever the system's language.
+- Windows builds are paused (see [Windows](#windows-1) under Run).
 
 ## License
 

@@ -39,8 +39,8 @@ use crate::model::app::AppModel;
 use crate::model::devices::Devices;
 use crate::model::flows::Flows;
 
-/// `identifier` of `src-tauri/tauri.conf.json`: the data folder's name, so both shells
-/// read and write the same files.
+/// The bundle identifier, which the Tauri app had too: the data folder's name, so the
+/// files an earlier version saved are read and written where they are.
 const APP_IDENTIFIER: &str = "com.proxyboy.desktop";
 
 /// The name of the runtime's threads: a panic there is caught by tokio (`run`), which
@@ -616,8 +616,8 @@ impl Host {
         })
     }
 
-    /// The crate's version is the app's version: Tauri read it from tauri.conf.json, and
-    /// WP23 keeps the two in step until the cutover removes that file.
+    /// The crate's version is the app's version: the bundle's Info.plist and the release
+    /// tag are checked against it too.
     pub fn get_app_version(&self) -> &'static str {
         if self.mock.is_some() {
             return mock_traffic::MOCK_VERSION;

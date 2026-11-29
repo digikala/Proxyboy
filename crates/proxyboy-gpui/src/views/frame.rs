@@ -34,10 +34,10 @@ use crate::views::top_bar::TopBar;
 use crate::widgets::splitter::{splitter, Direction, Fixed, SplitterOptions, SplitterState};
 use crate::widgets::toast::toast;
 
-/// The traffic lights' top edge. tauri.conf.json says (18, 24), but tao and gpui read y
-/// differently: tao grows the title bar to the button height plus y and leaves the
-/// buttons where AppKit put them in it, which centres them in the 49px bar; gpui puts
-/// the buttons' top edge at y. This is the y that centres the 14px buttons in the bar.
+/// The traffic lights' top edge. The Tauri app's tauri.conf.json said (18, 24), but tao
+/// and gpui read y differently: tao grows the title bar to the button height plus y and
+/// leaves the buttons where AppKit put them in it, which centres them in the 49px bar;
+/// gpui puts the buttons' top edge at y. This is the y that centres the 14px buttons in the bar.
 pub const TRAFFIC_LIGHT_Y: Pixels = px(17.5);
 
 pub struct Frame {

@@ -17,9 +17,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{exit, Command};
 
+/// The app's name, and the name of its executable (`[[bin]]` of the app's crate).
 const PRODUCT: &str = "Proxyboy";
-/// The cargo package and bin of the app. The bin cannot be called Proxyboy while src-tauri
-/// builds one of that name, so the bundle renames it.
+/// The cargo package of the app.
 const PACKAGE: &str = "proxyboy-gpui";
 
 const USAGE: &str = "\
@@ -125,7 +125,7 @@ fn bundle_mac(root: &Path, version: &str, options: &Options) {
     if options.target.is_some() {
         fail("--target is only supported on Windows; on macOS the app is built for this Mac.");
     }
-    let exe = build_release(root, options).join(PACKAGE);
+    let exe = build_release(root, options).join(PRODUCT);
     if !exe.exists() {
         fail(&format!(
             "The build finished but {} is missing.",
@@ -202,7 +202,9 @@ fn bundle_windows(root: &Path, version: &str, options: &Options) {
         Some(triple) => release_arch(triple.split('-').next().unwrap_or_default()),
         None => release_arch(env::consts::ARCH),
     };
-    let exe = build_release(root, options).join(format!("{PACKAGE}.exe"));
+    let dir = build_release(root, options);
+    let name = format!("{PRODUCT}.exe");
+    let exe = dir.join(&name);
     if !exe.exists() {
         fail(&format!(
             "The build finished but {} is missing.",
@@ -214,18 +216,13 @@ fn bundle_windows(root: &Path, version: &str, options: &Options) {
     // downloads.
     let out = empty_out_dir(root);
     let zip = out.join(format!("{PRODUCT}-{version}-windows-{arch}.zip"));
-    let staged = out.join(format!("{PRODUCT}.exe"));
-    copy(&exe, &staged);
     // The tar that ships with Windows 10 and later writes a zip when asked with -a.
     run(Command::new("tar")
         .args(["-a", "-c", "-f"])
         .arg(&zip)
         .arg("-C")
-        .arg(&out)
-        .arg(format!("{PRODUCT}.exe")));
-    if let Err(error) = fs::remove_file(&staged) {
-        fail(&format!("Could not remove {}: {error}", staged.display()));
-    }
+        .arg(&dir)
+        .arg(&name));
 
     println!("\n{PRODUCT} {version} exported:");
     println!("  {}  ({})", relative(root, &zip), megabytes(&zip));

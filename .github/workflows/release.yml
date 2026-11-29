@@ -1,10 +1,13 @@
-# Publishes a release when a version tag is pushed: builds the Apple silicon app and the
-# Windows x64 installer, then creates the GitHub release for the tag and attaches them.
+# Publishes a release when a version tag is pushed: builds the Apple silicon app, then
+# creates the GitHub release for the tag and attaches its zip.
 #
 #   git tag v1.2.0 && git push origin v1.2.0
 #
-# The tag has to be `v` and the version in src-tauri/tauri.conf.json, on a commit that is
-# on main. Anything else stops the run before a build starts.
+# The tag has to be `v` and the version in crates/proxyboy-gpui/Cargo.toml, on a commit
+# that is on main. Anything else stops the run before a build starts.
+#
+# Windows releases are paused: the app has not been built or run on Windows yet. The
+# Windows workflow builds it by hand (Actions → Windows → Run workflow).
 
 name: Release
 
@@ -42,12 +45,19 @@ jobs:
             exit 1
           fi
 
+      # cargo reads the version as Cargo.toml has it (jq is on the runner).
+      - uses: dtolnay/rust-toolchain@stable
+
       - name: The tag matches the app's version
         id: version
         run: |
-          version="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          version="$(cargo metadata --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "proxyboy-gpui") | .version')"
+          if [ -z "$version" ] || [ "$version" = null ]; then
+            echo "::error::Could not read the app's version from crates/proxyboy-gpui/Cargo.toml."
+            exit 1
+          fi
           if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::The tag is $GITHUB_REF_NAME but src-tauri/tauri.conf.json says $version. Set the version first (see Releasing in the README), or tag v$version."
+            echo "::error::The tag is $GITHUB_REF_NAME but crates/proxyboy-gpui/Cargo.toml says $version. Set the version first (see Releasing in the README), or tag v$version."
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
@@ -75,83 +85,10 @@ jobs:
           if-no-files-found: error
 
   build:
-    name: ${{ matrix.name }}
+    name: macOS Apple silicon app
     needs: check
-    strategy:
-      # A release with a download missing is worse than no release: stop them all.
-      fail-fast: true
-      matrix:
-        include:
-          # macos-latest is Apple silicon, so the app is built for arm64.
-          - name: macOS Apple silicon app
-            id: macos-arm64
-            runner: macos-latest
-            # The zip, which is what the website and the update check offer.
-            files: release/Proxyboy-${{ needs.check.outputs.version }}-arm64.zip
-          # The installer, for the release page, and the zip of it, which is what the
-          # update check in the Windows app downloads. The website has to tell a Windows
-          # zip from a Mac one (hexboy/Proxyboy-website#1): before that it offers this
-          # zip to Intel Macs as their x64 download.
-          - name: Windows x64 installer
-            id: windows-x64
-            runner: windows-latest
-            files: |
-              release/Proxyboy-${{ needs.check.outputs.version }}-windows-x64-setup.exe
-              release/Proxyboy-${{ needs.check.outputs.version }}-windows-x64.zip
-          # Windows on ARM is not built for releases. To build it again, add:
-          #   - name: Windows ARM64 installer
-          #     id: windows-arm64
-          #     runner: windows-11-arm
-          #     files: the two windows-arm64 files, as for x64
-          # and add windows-arm64 to the list in the publish job.
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 10
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Build
-        run: pnpm build:app
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: ${{ matrix.id }}
-          path: ${{ matrix.files }}
-          if-no-files-found: error
-
-  # The GPUI app, built beside the Tauri one until the cutover (WP24). Not part of the
-  # release: nothing here is attached to it, and a failure does not stop the publish. The
-  # zips are kept as artifacts of the run. At the cutover the build job above runs
-  # `cargo xtask bundle` (node and pnpm go), and this job is deleted. Windows is unverified.
-  gpui:
-    name: GPUI ${{ matrix.name }}
-    needs: check
-    continue-on-error: true
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: macOS Apple silicon app
-            id: macos-arm64
-            runner: macos-latest
-          - name: Windows x64 zip
-            id: windows-x64
-            runner: windows-latest
-    runs-on: ${{ matrix.runner }}
+    # macos-latest is Apple silicon, so the app is built for arm64.
+    runs-on: macos-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -160,21 +97,23 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      # Full Xcode is on the macOS runner, so the Metal shaders are compiled ahead of time
-      # there (D2); with no `xcrun metal` the flag would fail the build.
+      # Full Xcode is on the runner, so the Metal shaders are compiled ahead of time (D2);
+      # with no `xcrun metal` the flag would fail the build. The signature is ad hoc: with
+      # PROXYBOY_SIGN_IDENTITY set (a Developer ID Application identity in the runner's
+      # keychain) `cargo xtask bundle` signs for distribution instead.
       - name: Build
-        shell: bash
         run: |
-          if [ "$RUNNER_OS" = macOS ] && xcrun --find metal > /dev/null 2>&1; then
+          if xcrun --find metal > /dev/null 2>&1; then
             cargo xtask bundle --no-runtime-shaders
           else
             cargo xtask bundle
           fi
 
+      # The zip, which is what the website and the update check offer.
       - uses: actions/upload-artifact@v7
         with:
-          name: gpui-${{ matrix.id }}
-          path: release/*.zip
+          name: macos-arm64
+          path: release/Proxyboy-${{ needs.check.outputs.version }}-arm64.zip
           if-no-files-found: error
 
   publish:
@@ -196,9 +135,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           mkdir files
-          for build in macos-arm64 windows-x64; do
-            mv artifacts/"$build"/* files/
-          done
+          mv artifacts/macos-arm64/* files/
           ls -l files
           # A release made by hand for this tag keeps its notes and gets the files.
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then

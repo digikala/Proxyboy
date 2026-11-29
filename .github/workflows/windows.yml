@@ -1,21 +1,12 @@
-# Builds the Windows x64 installer and keeps it as an artifact of the run. The Windows port is experimental, so this runs only when asked
-# (Actions → Windows → Run workflow) and on pull requests that touch the code it builds.
+# Builds the Windows x64 app and keeps its zip as an artifact of the run. Windows releases
+# are paused: this has never run, and the app is unverified on Windows (no installer, no
+# menu bar, never started on a Windows machine). It runs only when asked
+# (Actions → Windows → Run workflow).
 
 name: Windows
 
 on:
   workflow_dispatch:
-  pull_request:
-    paths:
-      - 'crates/**'
-      - 'src-tauri/**'
-      - 'src/**'
-      - 'scripts/build-app.mjs'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'Cargo.toml'
-      - 'Cargo.lock'
-      - '.github/workflows/windows.yml'
 
 permissions:
   contents: read
@@ -25,82 +16,11 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  installer:
-    name: Windows ${{ matrix.arch }} installer
-    strategy:
-      # One architecture failing says nothing about the other.
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x64
-            runner: windows-latest
-          # Windows on ARM is switched off. GitHub's runner for it is free for public
-          # repositories; take the two lines out of the comment to build it again.
-          # - arch: arm64
-          #   runner: windows-11-arm
-    # The runner installs the toolchain of its own architecture, so the build needs
-    # no --target.
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-
-      - uses: pnpm/action-setup@v6
-        with:
-          version: 10
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22
-          cache: pnpm
-
-      - uses: dtolnay/rust-toolchain@stable
-
-      - uses: Swatinem/rust-cache@v2
-
-      - name: Show the tools the build uses
-        shell: bash
-        run: |
-          rustc -vV
-          cargo -V
-          node -v
-          pnpm -v
-          clang --version || echo "clang is not on PATH"
-          cmake --version || echo "cmake is not on PATH"
-
-      - run: pnpm install --frozen-lockfile
-
-      - name: Build the installer
-        run: pnpm build:app
-
-      # Only the installer. GitHub wraps every artifact in a zip of its own, so adding
-      # the release zip (which holds the same installer) would put a zip inside the zip
-      # and double the download.
-      - uses: actions/upload-artifact@v7
-        with:
-          name: Proxyboy-windows-${{ matrix.arch }}
-          path: release/*-setup.exe
-          if-no-files-found: error
-
-      # After the installer is saved, so a failing test does not cost the artifact. The
-      # tests were written on macOS; until they have run here, a failure is reported
-      # without failing the run.
-      - name: Run the Rust tests
-        continue-on-error: true
-        run: cargo test --workspace
-
-  # The GPUI app (crates/proxyboy-gpui), built beside the Tauri installer until the cutover.
-  # Unverified on Windows: it has not run on a Windows machine yet. The artifact is the
-  # release zip holding Proxyboy.exe.
-  gpui:
-    name: Windows ${{ matrix.arch }} GPUI app
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: x64
-            runner: windows-latest
-    runs-on: ${{ matrix.runner }}
+  app:
+    name: Windows x64 app
+    # The runner installs the toolchain of its own architecture, so the build needs no
+    # --target.
+    runs-on: windows-latest
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
@@ -112,8 +32,9 @@ jobs:
       - name: Build the app
         run: cargo xtask bundle
 
+      # The release zip holding Proxyboy.exe.
       - uses: actions/upload-artifact@v7
         with:
-          name: Proxyboy-gpui-windows-${{ matrix.arch }}
+          name: Proxyboy-windows-x64
           path: release/*.zip
           if-no-files-found: error
