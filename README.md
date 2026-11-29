@@ -7,8 +7,8 @@ The gate your app's traffic runs through.
 </p>
 
 [![CI](https://github.com/digikala/Proxyboy/actions/workflows/ci.yml/badge.svg)](https://github.com/digikala/Proxyboy/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/hexboy/Proxyboy)](https://github.com/hexboy/Proxyboy/releases/latest)
-[![License](https://img.shields.io/github/license/hexboy/Proxyboy)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/digikala/Proxyboy)](https://github.com/digikala/Proxyboy/releases/latest)
+[![License](https://img.shields.io/github/license/digikala/Proxyboy)](LICENSE)
 [![Website](https://img.shields.io/website?url=https%3A%2F%2Fhexboy.github.io%2FProxyboy-website%2F&label=website)](https://hexboy.github.io/Proxyboy-website/)
 
 Proxyboy is an HTTP(S) debugging proxy for macOS. It sits between your app and the network: it captures the app's API calls, answers them from local files, sends them to other servers, changes them with JavaScript, and exposes remote servers on local ports. You change the traffic, not the app or its server.
@@ -55,7 +55,7 @@ Not included yet: breakpoints, request compose/repeat, WebSocket message inspect
 
 ## Quick start
 
-**1. Get the app.** [Download the latest Proxyboy](https://github.com/hexboy/Proxyboy/releases/latest): on the release page, pick the file for your machine under Assets.
+**1. Get the app.** [Download the latest Proxyboy](https://github.com/digikala/Proxyboy/releases/latest): on the release page, pick the file for your machine under Assets.
 
 | Machine | File |
 | --- | --- |
@@ -359,7 +359,7 @@ The address is a URL that answers a GET with the latest release as JSON. The web
   "version": "1.2.0",
   "publishedAt": "2026-11-23T12:28:52Z",
   "downloads": [
-    { "arch": "arm64", "url": "https://github.com/hexboy/Proxyboy/releases/download/v1.2.0/Proxyboy-1.2.0-arm64.zip",
+    { "arch": "arm64", "url": "https://github.com/digikala/Proxyboy/releases/download/v1.2.0/Proxyboy-1.2.0-arm64.zip",
       "fileName": "Proxyboy-1.2.0-arm64.zip", "size": 8327434, "sha256": "<lowercase hex>" }
   ],
   "changelog": [
@@ -549,13 +549,13 @@ What to know:
 
 Proxyboy used to be a Tauri shell around a React UI. It is now one native Rust program with a GPUI window, on the same proxy engine. For people who used the old app, three things changed:
 
-- Windows builds are paused (see [Windows](#windows)). [1.1.1](https://github.com/hexboy/Proxyboy/releases/tag/v1.1.1) is the last release with a Windows installer.
+- Windows builds are paused (see [Windows](#windows)). [1.1.1](https://github.com/digikala/Proxyboy/releases/tag/v1.1.1) is the last release with a Windows installer.
 - What versions before the native app remembered about the window (the theme, pinned hosts, column and pane sizes) is not carried over.
 - Rules, settings, the certificate and paired devices are in the same data folder as before and stay.
 
 ## Windows
 
-Windows is paused. Since the move to the native UI the app has not been built or tested on Windows. The last release with a Windows installer is [1.1.1](https://github.com/hexboy/Proxyboy/releases/tag/v1.1.1) (`Proxyboy-1.1.1-windows-x64-setup.exe`); it stays on the release page and is not updated.
+Windows is paused. Since the move to the native UI the app has not been built or tested on Windows. The last release with a Windows installer is [1.1.1](https://github.com/digikala/Proxyboy/releases/tag/v1.1.1) (`Proxyboy-1.1.1-windows-x64-setup.exe`); it stays on the release page and is not updated.
 
 What is missing:
 
