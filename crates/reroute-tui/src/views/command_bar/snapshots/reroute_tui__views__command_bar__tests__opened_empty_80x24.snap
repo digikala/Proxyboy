@@ -1,5 +1,6 @@
 ---
 source: crates/reroute-tui/src/views/command_bar/tests.rs
+assertion_line: 79
 expression: shot(&mut model)
 ---
 "                                                                                "
@@ -18,10 +19,10 @@ expression: shot(&mut model)
 "  │ mock      mock <url> → <file | fol… Answer from a local file       1 on  │  "
 "  │ redirect  redirect <url> → <host>   Send to another server         1 on  │  "
 "  │ script    script <url>              Change it with JavaScri…       1 on  │  "
+"  │ store     store [key | clear]       What scripts keep betwe…             │  "
 "  │ expose    expose <port> → <host | … Open a local port onto …    2 ports  │  "
 "  │ pair      pair [port]               Show the QR code for a …  0 devices  │  "
 "  │ diff      diff <#a> <#b>            Compare two JSON bodies              │  "
-"  │ trace     trace [text]              App log lines between c…    7 lines  │  "
 "  │──────────────────────────────────────────────────────────────────────────│  "
 "  │ up down move   tab complete   enter run   a number jumps to that flow, … │  "
 "  ╰──────────────────────────────────────────────────────────────────────────╯  "

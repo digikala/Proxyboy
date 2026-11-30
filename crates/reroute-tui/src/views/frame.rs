@@ -322,7 +322,8 @@ fn focused_control(model: &mut Model, key: &KeyEvent, event: &Event) -> bool {
             ScreenPart::Rule(_)
             | ScreenPart::RuleList
             | ScreenPart::RuleEditor
-            | ScreenPart::RuleRail,
+            | ScreenPart::RuleRail
+            | ScreenPart::Store,
         ) if matches!(model.ui.view, View::Rule(_)) => {
             crate::screens::rules::handle_key(model, key, event)
         }
@@ -679,6 +680,9 @@ pub fn run(model: &mut Model, action: Action) {
         }
         Action::NextDifference => crate::screens::diff::step(model, 1),
         Action::PreviousDifference => crate::screens::diff::step(model, -1),
+        Action::StoreEdit | Action::StoreDelete | Action::StoreClear => {
+            crate::screens::script::store::run(model, action)
+        }
     }
 }
 
@@ -686,6 +690,10 @@ pub fn run(model: &mut Model, action: Action) {
 /// has had its turn in `handle_key`. Out of a field first; then off a tool's view back to
 /// capture; on capture, the selection goes.
 fn back(model: &mut Model) {
+    // The Store panel steps back itself: out of its editor or question, then shut.
+    if crate::screens::script::store::back(model) {
+        return;
+    }
     if tab_order::typing(model) {
         // The find row's text field steps back itself (`find_row::handle_key`).
         model.focus = tab_order::home(model.ui.view);
@@ -815,6 +823,11 @@ mod tests {
         ctrl(&mut model, 'k');
         assert!(!model.ui.command_open);
         assert_eq!(model.focus, Focus::Flows);
+        // The open bar asked for the store's keys, for `store <key>`.
+        assert!(matches!(
+            model.take_requests().as_slice(),
+            [HostRequest::KvList]
+        ));
 
         let at = model
             .frame

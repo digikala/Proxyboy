@@ -38,6 +38,8 @@ pub enum Target {
     Connect(super::connect::ConnectStop),
     /// A rule screen's list, controls and rail (WP11).
     Rule(super::rules::RuleHit),
+    /// The Store panel of Scripting.
+    Store(super::store::StoreHit),
 }
 
 /// The rectangles of the last draw, in drawing order. A click goes to the last one that

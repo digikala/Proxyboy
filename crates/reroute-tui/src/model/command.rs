@@ -9,7 +9,7 @@
 
 use reroute_core::rules::MockRule;
 use reroute_core::FlowSummary;
-use reroute_logic::suggest::UrlSuggestion;
+use reroute_logic::suggest::{KeySuggestion, UrlSuggestion};
 use reroute_logic::tools::RuleTool;
 use tui_input::Input;
 
@@ -39,6 +39,9 @@ pub struct Bar {
     pub taken_at: u64,
     pub suggestions: Option<(String, u64, Vec<UrlSuggestion>)>,
     pub counted: Option<(String, Option<String>, u64, usize)>,
+    /// The script store's keys for what is typed after `store`, and the version of the
+    /// store's list they were found in (`StoreState::version`).
+    pub key_suggestions: Option<(String, u64, Vec<KeySuggestion>)>,
     /// The first row of the list on screen.
     pub scroll: usize,
 }

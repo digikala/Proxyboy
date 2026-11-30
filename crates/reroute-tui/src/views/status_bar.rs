@@ -75,7 +75,9 @@ pub fn hints(model: &Model) -> Vec<Hint> {
         .status
         .as_ref()
         .map(|status| status.engine.capturing);
-    view_hints(model.ui.view)
+    // The Store panel's keys while it has the focus (Scripting, 0.1.1).
+    crate::screens::script::store::hints(model)
+        .unwrap_or_else(|| view_hints(model.ui.view))
         .iter()
         .filter_map(|action| {
             let b = binding(*action);
@@ -84,6 +86,7 @@ pub fn hints(model: &Model) -> Vec<Hint> {
                     true => "pause",
                     false => "resume",
                 },
+                Action::Back => crate::screens::script::store::back_does(model).unwrap_or(b.does),
                 _ => b.does,
             };
             Some(Hint {

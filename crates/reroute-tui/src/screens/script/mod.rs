@@ -29,6 +29,7 @@
 mod console;
 pub mod parts;
 mod reference;
+pub mod store;
 
 #[cfg(test)]
 mod tests;

@@ -23,6 +23,7 @@ pub mod frame;
 pub mod inspector;
 pub mod rules;
 pub mod sources;
+pub mod store;
 pub mod table;
 pub mod trace;
 pub mod ui;
@@ -80,6 +81,8 @@ pub enum ScreenPart {
     Connect(ConnectPart),
     /// A control of a rule screen beside its list, rail and tool panel (WP11).
     Rule(rules::RuleStop),
+    /// The Store panel of Scripting: its list, or its editor while a value is edited.
+    Store,
 }
 
 /// The tab stops of the top bar (`views/top_bar.rs`), in the order Tab reaches them.
@@ -178,6 +181,8 @@ pub struct Model {
     pub sources: sources::SourcesState,
     /// The rule screen shown, its draft and its counts (WP11).
     pub rules: rules::RulesState,
+    /// The Store panel of Scripting (0.1.1).
+    pub store: store::StoreState,
     /// Host calls asked for while applying messages; the loop drains them after each
     /// `update` (`take_requests`).
     pub requests: Vec<HostRequest>,
@@ -221,6 +226,7 @@ impl Model {
             table,
             sources: sources::SourcesState::default(),
             rules: rules::RulesState::default(),
+            store: store::StoreState::default(),
             trace: trace::TraceState::default(),
             requests: Vec::new(),
             focus: Focus::default(),
@@ -276,6 +282,8 @@ impl Model {
         self.dirty |= crate::views::inspector::refresh(self);
         // The rule screen follows the rules, its request and the flows (WP11).
         crate::screens::rules::refresh(self);
+        // The Store panel asks for its list while it is on screen.
+        crate::screens::script::store::refresh(self);
         crate::screens::connect::refresh(self);
         // Diff's typed text is compared once typing has paused.
         self.dirty |= self.compare.settle(self.ticks);
@@ -305,6 +313,8 @@ impl Model {
         crate::screens::connect::answered(self, &result);
         // A rule screen's save goes on (WP11), then counts as any save of the rules.
         crate::screens::rules::answered(self, &result);
+        // The Store panel's list and saves.
+        crate::screens::script::store::answered(self, &result);
         let settings_saved = matches!(result, HostResult::SettingsSaved { .. });
         match result {
             HostResult::Loaded(Ok(loaded)) => {
@@ -427,6 +437,10 @@ impl Model {
             | HostResult::CliInstalled(_)
             | HostResult::IosSimulators(_)
             | HostResult::IosCaInstalled(_)
+            | HostResult::KvEntries { .. }
+            | HostResult::KvSaved { .. }
+            | HostResult::KvCleared(_)
+            | HostResult::KvChanged
             | HostResult::UpdateRevealed(Ok(())) => {}
             // The update dialog's reveal: trouble is told in a toast, as the app does.
             HostResult::UpdateRevealed(Err(error)) => self.toast(error),

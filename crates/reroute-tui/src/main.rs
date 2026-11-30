@@ -209,13 +209,14 @@ fn main() {
         result
     });
     host.restore_system_proxy_on_quit();
+    host.save_store_on_quit();
     if let Err(err) = result {
         // The terminal is back to normal by now, so this is readable.
         eprintln!("reroute: {err}");
         std::process::exit(1);
     }
     // The engine's listeners and the MCP endpoint stop with the runtime; nothing of
-    // theirs needs saving.
+    // theirs needs saving (the script store was saved above).
     runtime.shutdown_background();
 }
 

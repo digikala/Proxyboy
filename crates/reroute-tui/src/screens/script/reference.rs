@@ -15,15 +15,19 @@ use ratatui::Frame;
 use crate::theme::Theme;
 use crate::widgets::{truncate, wrap};
 
-const API: [(&str, &str); 3] = [
+const API: [(&str, &str); 4] = [
     (
         "request",
         "method · scheme · host · port · path · headers · queries · body",
     ),
     ("response", "statusCode · headers · body · bodyFilePath"),
     (
+        "reroute.store",
+        "get · set (ttl) · update · increment · delete · keys · clear: kept between calls, shared by all scripts, survives restarts",
+    ),
+    (
         "context.sharedState",
-        "kept between calls, shared by all scripts, gone when you quit",
+        "deprecated: now kept in the store under shared. keys; use reroute.store",
     ),
 ];
 
@@ -123,6 +127,7 @@ mod tests {
         let t = theme();
         let out = render(30, height(30), |f| draw(f, f.area(), 0, false, &t));
         assert!(out.contains("WHAT A SCRIPT CAN CHANGE"));
+        assert!(out.contains("reroute.store"));
         assert!(out.contains("context.sharedState"));
         assert!(out.contains("· Mocked responses are not"));
         assert!(out.contains("  passed through onResponse."));

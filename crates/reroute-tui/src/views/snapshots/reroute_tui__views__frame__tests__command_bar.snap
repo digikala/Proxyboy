@@ -1,6 +1,6 @@
 ---
 source: crates/reroute-tui/src/views/frame.rs
-assertion_line: 814
+assertion_line: 822
 expression: shot(&mut model)
 ---
 " reroute [sources]   > mock, redirect, scri… Ctrl+K   [pair] ● listening 192.168.1.20:9090 +1 mock data [pause] [clear] "
@@ -13,6 +13,7 @@ expression: shot(&mut model)
 "   static.sh│ mock      mock <url> → <file | folder>         Answer from a local file                1 on  │            "
 "            │ redirect  redirect <url> → <host>              Send to another server                  1 on  │            "
 "            │ script    script <url>                         Change it with JavaScript               1 on  │            "
+"            │ store     store [key | clear]                  What scripts keep between runs                │            "
 "            │ expose    expose <port> → <host | any>         Open a local port onto a host        2 ports  │            "
 "            │ pair      pair [port]                          Show the QR code for a phone       0 devices  │            "
 "            │ diff      diff <#a> <#b>                       Compare two JSON bodies                       │            "
@@ -22,14 +23,13 @@ expression: shot(&mut model)
 "            │ delegate  delegate on | off                    Let AI agents connect                         │            "
 "            │ settings  settings                             Open the settings                             │            "
 "            │ theme     theme dark | light | system          Dark, light, or as macOS has it               │            "
-"            │ layout    layout right | bottom | hidden       Where the inspector sits                      │            "
-"            │ sources   sources                              Show or hide the sources column               │ it         "
+"            │ layout    layout right | bottom | hidden       Where the inspector sits                      │ it         "
+"            │ sources   sources                              Show or hide the sources column               │            "
 "            │ follow    follow on | off                      Keep the newest flow selected            off  │            "
 "            │ update    update                               Check for a new version now                   │            "
 "            │──────────────────────────────────────────────────────────────────────────────────────────────│            "
 "            │ up down move   tab complete   enter run   a number jumps to that flow, anything else search… │            "
 "            ╰──────────────────────────────────────────────────────────────────────────────────────────────╯            "
-"                          │                                              │                                              "
 "                          │                                              │                                              "
 "                          │                                              │                                              "
 "                          │                                              │                                              "

@@ -143,6 +143,16 @@ pub fn run_command(model: &mut Model, command: Command, method: Option<String>) 
             Some(url) => script(model, url, method),
             None => open_tool(model, RuleTool::Script, None),
         },
+        // Scripting with its Store panel, at a key when one is given.
+        Command::Store { key } => {
+            open_tool(model, RuleTool::Script, None);
+            crate::screens::script::store::open(model, key);
+        }
+        Command::ClearStore => {
+            open_tool(model, RuleTool::Script, None);
+            crate::screens::script::store::open(model, None);
+            crate::screens::script::store::clear(model);
+        }
         Command::Expose {
             port,
             host,

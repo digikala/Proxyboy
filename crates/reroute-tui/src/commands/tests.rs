@@ -53,6 +53,7 @@ fn sample(place: &str) -> &'static str {
         "<#b>" => "#B",
         "<host>" => "api.test",
         "<text>" => "cart",
+        "<key>" => "session:token",
         other => panic!("no sample for {other}"),
     }
 }
@@ -244,6 +245,19 @@ fn assert_does(line: &str, command: &Command, model: &mut Model) {
                 "{line}"
             );
         }
+        Command::Store { key } => {
+            assert!(at(RuleToolView::Script), "{line}");
+            assert!(model.store.open, "{line}");
+            assert_eq!(model.focus, crate::screens::script::store::FOCUS, "{line}");
+            assert_eq!(model.store.want, *key, "{line}");
+        }
+        Command::ClearStore => {
+            assert!(at(RuleToolView::Script) && model.store.open, "{line}");
+            assert!(
+                requests.iter().any(|r| matches!(r, HostRequest::KvClear)),
+                "{line}: {requests:?}"
+            );
+        }
         Command::Expose { port: None, .. } => assert!(at(RuleToolView::Expose), "{line}"),
         Command::Expose { host, .. } => {
             let port = &model.app.rules.as_ref().unwrap().exposed_ports[0];
@@ -335,7 +349,7 @@ fn every_command_of_the_readme_table_parses_and_does_what_it_says() {
     let rows = readme_rows();
     assert_eq!(
         rows.len(),
-        29,
+        32,
         "the README's command table changed: {rows:?}"
     );
     let mut verbs_seen: Vec<Verb> = Vec::new();

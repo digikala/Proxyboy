@@ -37,7 +37,9 @@ use reroute_logic::command::{
     complete_word, matching_verbs, next_step, parse_command, stored_pattern, with_slot_value,
     Command, Parsed, SlotKind, Verb, VerbInfo, VERBS,
 };
-use reroute_logic::suggest::{count_matching, suggest_urls, UrlSuggestion, DEFAULT_LIMIT};
+use reroute_logic::suggest::{
+    count_matching, suggest_keys, suggest_urls, KeySuggestion, UrlSuggestion, DEFAULT_LIMIT,
+};
 use reroute_logic::tools::live_rules;
 
 use crate::actions::{self, Action};
@@ -97,6 +99,8 @@ pub enum Row {
     },
     /// An endpoint among the captured flows, for the URL being typed.
     Url(UrlSuggestion),
+    /// A key of the script store, for `store <key>`.
+    Key(KeySuggestion),
     /// One of the fixed words the slot takes.
     Choice(String),
     /// How a mock answers.
@@ -198,7 +202,7 @@ fn focused_flow(model: &Model) -> Option<reroute_core::FlowSummary> {
 
 pub fn shape(model: &mut Model) -> Shape {
     let focused = focused_flow(model);
-    let Model { command, .. } = model;
+    let Model { command, store, .. } = model;
     let bar = command.bar.get_or_insert_with(Bar::default);
     let parsed = parse_command(&bar.input);
     let verb = parsed.verb;
@@ -239,6 +243,26 @@ pub fn shape(model: &mut Model) -> Shape {
                 bar.suggestions = Some((typed, bar.steady_gen, found));
             }
             bar.suggestions
+                .as_ref()
+                .map(|(_, _, found)| found.clone())
+                .unwrap_or_default()
+        }
+    };
+
+    let typed_key = slot
+        .as_ref()
+        .filter(|slot| slot.kind == SlotKind::Key)
+        .map(|slot| slot.value.clone());
+    let keys = match typed_key {
+        None => Vec::new(),
+        Some(typed) => {
+            let fresh = !matches!(&bar.key_suggestions,
+                Some((at, seen, _)) if *at == typed && *seen == store.version);
+            if fresh {
+                let found = suggest_keys(store.entries(), &typed, DEFAULT_LIMIT);
+                bar.key_suggestions = Some((typed, store.version, found));
+            }
+            bar.key_suggestions
                 .as_ref()
                 .map(|(_, _, found)| found.clone())
                 .unwrap_or_default()
@@ -344,6 +368,11 @@ pub fn shape(model: &mut Model) -> Shape {
                 });
             }
             preview = answers;
+        } else if slot.kind == SlotKind::Key && !keys.is_empty() {
+            sections.push(Section {
+                caption: Some("FROM THE STORE".into()),
+                rows: keys.into_iter().map(Row::Key).collect(),
+            });
         } else if slot.kind == SlotKind::Path && !answers.is_empty() {
             sections.push(Section {
                 caption: Some("THEN ANSWER WITH".into()),
@@ -511,6 +540,7 @@ fn accept(model: &mut Model, row: Row) {
             bar(model).picked = Some((suggestion.pattern.clone(), suggestion.method.clone()));
             fill(model, current, &suggestion.pattern);
         }
+        Row::Key(suggestion) => fill(model, current, &suggestion.key),
         Row::Choice(word) => fill(model, current, &word),
         Row::Answer(answer) => answer_with(model, answer),
     }
@@ -525,6 +555,13 @@ fn enter_row(model: &mut Model, row: Row, shape: &Shape) {
                 return run(model, command, shape.method.clone());
             }
         }
+    }
+    // A key opens at once, even one that reads like the verb's fixed word.
+    if let Row::Key(suggestion) = &row {
+        let command = Command::Store {
+            key: Some(suggestion.key.clone()),
+        };
+        return run(model, command, None);
     }
     if let Row::Choice(word) = &row {
         let last = shape.parsed.slots.len().checked_sub(1);
@@ -741,6 +778,7 @@ fn live_state(model: &Model, verb: Verb) -> Option<(String, bool)> {
             (plural(devices, "device"), false)
         }
         Verb::Trace => (plural(model.flows.trace_lines.len(), "line"), false),
+        Verb::Store => (plural(model.store.entries.as_ref()?.len(), "key"), false),
         Verb::Skip => (
             plural(
                 app.settings
@@ -900,6 +938,25 @@ fn row_line(model: &Model, row: &Row, active: bool, w: usize, theme: &Theme) -> 
             ]));
             spans
         }
+        Row::Key(suggestion) => {
+            // The key over 1 of the row and its value over 1.2, as the app's `fr`s; the
+            // tab hint keeps its place.
+            let tw = 4.min(w);
+            let rest = w.saturating_sub(tw + 1);
+            let kw = rest * 10 / 22;
+            let vw = rest - kw;
+            let mut spans = key_spans(suggestion, kw, theme);
+            spans.extend(cells(vec![
+                gap(),
+                (suggestion.value.clone(), vw, faint),
+                (
+                    if active { " tab".into() } else { String::new() },
+                    tw,
+                    faint,
+                ),
+            ]));
+            spans
+        }
         Row::Choice(word) => cells(vec![(word.clone(), w, theme.text())]),
         Row::Answer(answer) => answer_cells(*answer, w, theme.text(), theme),
     };
@@ -909,6 +966,30 @@ fn row_line(model: &Model, row: &Row, active: bool, w: usize, theme: &Theme) -> 
     } else {
         line
     }
+}
+
+/// A suggested key in `w` columns, muted, with what was typed in the text colour and bold.
+fn key_spans(suggestion: &KeySuggestion, w: usize, theme: &Theme) -> Vec<Span<'static>> {
+    let key = truncate(&suggestion.key, w);
+    let pad = " ".repeat(w.saturating_sub(width(&key)));
+    let muted = theme.muted_text();
+    let marked = suggestion
+        .typed
+        .filter(|(from, to)| from < to && key.is_char_boundary(*from) && key.is_char_boundary(*to));
+    let mut spans = match marked {
+        // Only where the clipped key still holds the whole of what was typed.
+        Some((from, to)) if !key[..to].ends_with('…') => vec![
+            Span::styled(key[..from].to_string(), muted),
+            Span::styled(
+                key[from..to].to_string(),
+                theme.text().add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(key[to..].to_string(), muted),
+        ],
+        _ => vec![Span::styled(key, muted)],
+    };
+    spans.push(Span::raw(pad));
+    spans
 }
 
 fn answer_cells(answer: Answer, w: usize, style: Style, theme: &Theme) -> Vec<Span<'static>> {

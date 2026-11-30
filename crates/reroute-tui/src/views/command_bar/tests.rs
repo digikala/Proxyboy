@@ -108,7 +108,7 @@ fn a_partial_verb_lists_the_verbs_that_start_so() {
             _ => "?",
         })
         .collect();
-    assert_eq!(names, ["script", "skip", "settings", "sources"]);
+    assert_eq!(names, ["script", "store", "skip", "settings", "sources"]);
     insta::assert_snapshot!("partial_verb_120x40", shot(&mut model));
 }
 
@@ -280,10 +280,13 @@ fn install_cli_asks_the_host_and_says_how_it_went() {
     ));
     key(&mut model, KeyCode::Enter);
     assert!(!model.ui.command_open && !model.quit);
-    assert!(matches!(
-        model.take_requests()[..],
-        [HostRequest::InstallCli]
-    ));
+    // The open bar also asked for the store's keys (`store <key>` suggests them).
+    let requests: Vec<HostRequest> = model
+        .take_requests()
+        .into_iter()
+        .filter(|r| !matches!(r, HostRequest::KvList))
+        .collect();
+    assert!(matches!(requests[..], [HostRequest::InstallCli]));
     // Away from the Connect screen, the answer is a toast in the card's words.
     model.update(Msg::Host(crate::msg::HostResult::CliInstalled(Err(
         "/usr/local/bin is not writable.".into(),

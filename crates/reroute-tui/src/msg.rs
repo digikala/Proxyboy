@@ -9,7 +9,7 @@
 
 use reroute_core::flow::{FlowDetail, FlowEvent, SearchScope};
 use reroute_core::script::ScriptLogEntry;
-use reroute_core::{DeviceList, Rules, Settings};
+use reroute_core::{DeviceList, KvEntry, Rules, Settings};
 use reroute_host::mcp::{Change, McpPrefs, McpStatus};
 use reroute_host::system::{adb::AndroidDevice, simctl::IosSimulator};
 use reroute_host::update::{UpdateCheck, UpdateDownload, UpdatePrefs};
@@ -86,6 +86,15 @@ pub enum HostRequest {
     /// The pair panel (WP15): `removeDevice` and `resetPairingToken`.
     RemoveDevice(String),
     ResetPairingToken,
+    /// The Store panel of Scripting: `Core::kv_entries("")`, `kv_set` (no time to live:
+    /// a key keeps the deadline it had), `kv_delete` and `kv_clear`.
+    KvList,
+    KvSet {
+        key: String,
+        value: serde_json::Value,
+    },
+    KvDelete(String),
+    KvClear,
 }
 
 pub enum Msg {
@@ -206,4 +215,17 @@ pub enum HostResult {
     McpPrefsSaved(Result<McpStatus, String>),
     /// `install cli`: where the link was made (WP18, PLAN.md decision 1).
     CliInstalled(Result<String, String>),
+    /// `KvList`: the store's live entries, sorted by key, and the clock (ms since the
+    /// epoch) they were listed at, which the panel's relative times count from.
+    KvEntries { entries: Vec<KvEntry>, now: u64 },
+    /// `KvSet`: the key written, or why the store refused it.
+    KvSaved {
+        key: String,
+        result: Result<(), String>,
+    },
+    /// `KvClear`: how many keys went, for the toast the window shows too.
+    KvCleared(usize),
+    /// The store changed (a script, the panel, an agent): `Core::keep_store_saved`'s
+    /// signal, a burst of changes in one.
+    KvChanged,
 }

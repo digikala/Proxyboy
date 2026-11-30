@@ -1,0 +1,29 @@
+---
+source: crates/reroute-tui/src/screens/script/store/tests.rs
+assertion_line: 194
+expression: shot(&mut model)
+---
+" reroute   >  script  https://ap… Ctrl+K   [capture esc] ● 192.168.1.20:9090 +1 "
+" Scripting      ▸ ● [ New ] │                                                   "
+" JavaScript that changes a  │ cart-flags on https://api.shop.example.com/v1/ca… "
+" request on the way out, or │ [ on · 0 runs ]  [ Duplicate ]  [ Delete ]        "
+" the response on the way    │                                                   "
+" back.                      │ Method      URL                     Match         "
+"────────────────────────────│  Any     ▾   https://api.shop.exam…  Wildcard  ▾  "
+" ▸ ● https://api.shop.ex… 0 │ [ ] Include everything below this path            "
+"     → cart-flags · resp…   │                      matches 0 of 1 captured flow "
+"                            │  Test your rule: paste a URL                      "
+"                            │                                                   "
+"                            │ [ ] Request  [✓] Response                         "
+"                            │ [ ] Answer without the server                     "
+"────────────────────────────────────────────────────────────────────────────────"
+" Store  5 keys                                                    [ Clear all ] "
+"   KEY            VALUE                                   UPDATED     EXPIRES   "
+" ▸ feature-flags  {"newCheckout":true,"betaSearch":fals…  45 min ago  in 2 d    "
+"   hits           42                                      just now              "
+"   session:token  "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiI0MiJ…  2 min ago   in 55 min "
+"   shared.count   7                                       3 h ago               "
+"   user:42        {"name":"Ada Lovelace","roles":["admi…  2 d ago               "
+"                                                                                "
+"                                                                                "
+" 5 keys · 1 script on · 0 f…  Ctrl+K command  Enter edit  d delete  C clear all "

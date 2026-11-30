@@ -1,5 +1,6 @@
 ---
 source: crates/reroute-tui/src/views/command_bar/tests.rs
+assertion_line: 112
 expression: shot(&mut model)
 ---
 "                                                                                                                        "
@@ -8,13 +9,13 @@ expression: shot(&mut model)
 "            │──────────────────────────────────────────────────────────────────────────────────────────────│            "
 "            │ VERBS                                                                                        │            "
 "            │ script    script <url>                         Change it with JavaScript               1 on  │            "
+"            │ store     store [key | clear]                  What scripts keep between runs                │            "
 "            │ skip      skip <host>                          Leave a host encrypted               0 hosts  │            "
 "            │ settings  settings                             Open the settings                             │            "
 "            │ sources   sources                              Show or hide the sources column               │            "
 "            │──────────────────────────────────────────────────────────────────────────────────────────────│            "
 "            │ up down move   tab complete   enter run   a number jumps to that flow, anything else search… │            "
 "            ╰──────────────────────────────────────────────────────────────────────────────────────────────╯            "
-"                                                                                                                        "
 "                                                                                                                        "
 "                                                                                                                        "
 "                                                                                                                        "

@@ -78,6 +78,9 @@ pub struct Channels {
     pub results: UnboundedReceiver<HostResult>,
     pub changes: UnboundedReceiver<Change>,
     pub devices: UnboundedReceiver<DeviceList>,
+    /// The script store changed: one `()` per change, which the loop folds into one
+    /// `HostResult::KvChanged`.
+    pub store: UnboundedReceiver<()>,
 }
 
 /// `start_host` of the app, before the terminal is taken over: puts back a system proxy
@@ -124,6 +127,15 @@ pub fn start_host(
             let _ = devices_tx.send(list.clone());
         });
     }
+    // `store.json` is written on change, and the Store panel follows the same signal.
+    let (store_tx, store) = unbounded_channel();
+    {
+        let _inside_runtime = runtime.enter();
+        core.keep_store_saved(move || {
+            // Closed only when the command is quitting.
+            let _ = store_tx.send(());
+        });
+    }
     // The screen only learns about its own changes from the calls it makes; what an
     // agent changes has to be pushed to it.
     let (changes_tx, changes) = unbounded_channel();
@@ -162,6 +174,7 @@ pub fn start_host(
             results,
             changes,
             devices,
+            store,
         },
     ))
 }
@@ -251,6 +264,10 @@ impl Host {
             HostRequest::PreviewRedirect(rule, url) => self.preview_redirect(&rule, &url),
             HostRequest::RemoveDevice(ip) => self.remove_device(&ip),
             HostRequest::ResetPairingToken => self.reset_pairing_token(),
+            HostRequest::KvList => self.kv_list(),
+            HostRequest::KvSet { key, value } => self.kv_set(key, value),
+            HostRequest::KvDelete(key) => self.kv_delete(&key),
+            HostRequest::KvClear => self.kv_clear(),
         }
     }
 
@@ -285,6 +302,14 @@ impl Host {
             if let Err(err) = system_proxy::disable(&backup) {
                 eprintln!("could not restore the system proxy settings: {err}");
             }
+        }
+    }
+
+    /// Writes the script store on the way out: a change of the last second may not be
+    /// on disk yet. Runs after the terminal is given back, so its message is readable.
+    pub fn save_store_on_quit(&self) {
+        if let Err(err) = self.core.save_store() {
+            eprintln!("could not save the script store: {err}");
         }
     }
 
@@ -476,6 +501,34 @@ impl Host {
 
     pub fn clear_script_logs(&self) {
         self.core.engine.clear_script_logs();
+    }
+
+    /// The Store panel's list: every live key, with the clock it was read at. Quick and
+    /// synchronous, as the script logs are.
+    pub fn kv_list(&self) {
+        let entries = self.core.kv_entries("");
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |since| since.as_millis() as u64);
+        self.answer(HostResult::KvEntries { entries, now });
+    }
+
+    /// An edited value from the panel. Without a time to live the key keeps its own.
+    pub fn kv_set(&self, key: String, value: serde_json::Value) {
+        let result = self.core.kv_set(&key, value, None);
+        self.answer(HostResult::KvSaved { key, result });
+    }
+
+    /// The store's change signal brings the list again; nothing else to answer.
+    pub fn kv_delete(&self, key: &str) {
+        let _ = self.core.kv_delete(key);
+    }
+
+    /// Every key goes; the answer counts them for the toast.
+    pub fn kv_clear(&self) {
+        let count = self.core.kv_entries("").len();
+        self.core.kv_clear();
+        self.answer(HostResult::KvCleared(count));
     }
 
     pub fn save_settings(&self, settings: Settings) {
@@ -825,8 +878,13 @@ mod tests {
 
     /// A host on a scratch folder whose engine never starts (no port is opened), as the
     /// app's `test_host`.
-    fn test_host(runtime: &tokio::runtime::Runtime) -> (Host, UnboundedReceiver<HostResult>) {
-        let dir = std::env::temp_dir().join(format!("reroute-tui-host-{}", std::process::id()));
+    fn test_host(
+        runtime: &tokio::runtime::Runtime,
+        name: &str,
+    ) -> (Host, UnboundedReceiver<HostResult>) {
+        // A folder per test: the tests run at once and each removes its own.
+        let dir =
+            std::env::temp_dir().join(format!("reroute-tui-host-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&dir).expect("a scratch folder");
         let engine = Engine::new(&dir, files::load_settings(&dir), files::load_rules(&dir))
             .expect("an engine on the scratch folder");
@@ -849,7 +907,7 @@ mod tests {
     #[test]
     fn calls_answer_on_the_channel_and_a_panic_is_an_error() {
         let runtime = start_runtime().expect("a runtime");
-        let (host, mut results) = test_host(&runtime);
+        let (host, mut results) = test_host(&runtime, "calls");
 
         host.load();
         let answer = runtime.block_on(results.recv()).expect("an answer");
@@ -871,6 +929,56 @@ mod tests {
             Some(HostResult::CaRevealed(Err(error))) => assert!(error.contains("boom")),
             other => panic!("not an error: {other:?}"),
         }
+        let _ = std::fs::remove_dir_all(&host.core.data_dir);
+    }
+
+    #[test]
+    fn the_store_requests_answer_as_the_panel_expects() {
+        let runtime = start_runtime().expect("a runtime");
+        let (host, mut results) = test_host(&runtime, "store");
+        let mut next = || runtime.block_on(results.recv()).expect("an answer");
+
+        host.send(HostRequest::KvSet {
+            key: "hits".into(),
+            value: serde_json::json!(1),
+        });
+        assert!(matches!(
+            next(),
+            HostResult::KvSaved { key, result: Ok(()) } if key == "hits"
+        ));
+        host.send(HostRequest::KvList);
+        let HostResult::KvEntries { entries, now } = next() else {
+            panic!("not the entries");
+        };
+        assert_eq!(entries.len(), 1);
+        assert_eq!(entries[0].value, serde_json::json!(1));
+        assert!(now >= entries[0].updated);
+
+        // The store's refusal comes back as the editor shows it.
+        host.send(HostRequest::KvSet {
+            key: "big".into(),
+            value: serde_json::json!("x".repeat(300 * 1024)),
+        });
+        match next() {
+            HostResult::KvSaved {
+                key,
+                result: Err(error),
+            } => assert!(key == "big" && error.contains("256 KB"), "{error}"),
+            other => panic!("not refused: {other:?}"),
+        }
+
+        // Delete and clear answer nothing: the change signal brings the list.
+        host.send(HostRequest::KvDelete("hits".into()));
+        host.send(HostRequest::KvSet {
+            key: "a".into(),
+            value: serde_json::json!(true),
+        });
+        assert!(matches!(next(), HostResult::KvSaved { key, .. } if key == "a"));
+        assert_eq!(host.core.kv_entries("").len(), 1);
+        host.send(HostRequest::KvClear);
+        host.send(HostRequest::KvList);
+        assert!(matches!(next(), HostResult::KvCleared(1)));
+        assert!(matches!(next(), HostResult::KvEntries { entries, .. } if entries.is_empty()));
         let _ = std::fs::remove_dir_all(&host.core.data_dir);
     }
 }

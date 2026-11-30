@@ -64,6 +64,12 @@ pub enum Action {
     /// Diff's ↓ and ↑, shown in its status bar.
     NextDifference,
     PreviousDifference,
+    /// The Store panel of Scripting (0.1.1): edit the value of the key the keyboard is
+    /// on, delete it, clear them all after a question. The panel takes the keys itself;
+    /// these are for its hints in the status bar.
+    StoreEdit,
+    StoreDelete,
+    StoreClear,
 }
 
 /// Where a binding applies: the app's key contexts.
@@ -82,6 +88,8 @@ pub enum Context {
     FlowTable,
     /// The Diff screen, not while typing.
     Diff,
+    /// The Store panel's list has the focus.
+    Store,
 }
 
 impl Context {
@@ -93,6 +101,9 @@ impl Context {
             Context::FlowVerb => matches!(model.ui.view, View::Capture | View::Trace) && !typing,
             Context::FlowTable => model.ui.view == View::Capture && model.focus == Focus::Flows,
             Context::Diff => model.ui.view == View::Diff && !typing,
+            Context::Store => {
+                crate::screens::script::store::hints(model).is_some() && model.store.edit.is_none()
+            }
         }
     }
 
@@ -103,7 +114,12 @@ impl Context {
         let disjoint = |a: Context, b: Context| {
             matches!(
                 (a, b),
-                (Diff, FlowTable) | (Diff, FlowVerb) | (FlowTable, Diff)
+                (Diff, FlowTable)
+                    | (Diff, FlowVerb)
+                    | (FlowTable, Diff)
+                    | (Store, FlowTable)
+                    | (Store, FlowVerb)
+                    | (Store, Diff)
             )
         };
         !(disjoint(self, other) || disjoint(other, self))
@@ -397,6 +413,27 @@ pub const BINDINGS: &[Binding] = &[
         "Up",
         "previous",
     ),
+    bind(
+        Action::StoreEdit,
+        &[k(KeyCode::Enter, NONE)],
+        Context::Store,
+        "Enter",
+        "edit",
+    ),
+    bind(
+        Action::StoreDelete,
+        &[ch('d', NONE), k(KeyCode::Delete, NONE)],
+        Context::Store,
+        "d",
+        "delete",
+    ),
+    bind(
+        Action::StoreClear,
+        &[ch('c', SHIFT)],
+        Context::Store,
+        "C",
+        "clear all",
+    ),
 ];
 
 pub fn binding(action: Action) -> &'static Binding {
@@ -477,6 +514,9 @@ pub(crate) const ALL: &[Action] = &[
     Action::RemoveSelected,
     Action::NextDifference,
     Action::PreviousDifference,
+    Action::StoreEdit,
+    Action::StoreDelete,
+    Action::StoreClear,
 ];
 
 #[cfg(test)]

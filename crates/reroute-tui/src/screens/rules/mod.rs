@@ -216,6 +216,10 @@ pub fn save(model: &mut Model) {
     if !rule_view(model) || model.ui.dialog.is_some() || model.ui.command_open {
         return;
     }
+    // A value of the Store panel being edited is what Ctrl+S saves there.
+    if crate::screens::script::store::save(model) {
+        return;
+    }
     with_editor!(model, |e, spec, env| {
         if editor::dirty(e, spec, env.app) {
             editor::save(e, spec, &mut env, None);
@@ -227,6 +231,9 @@ pub fn save(model: &mut Model) {
 /// there are edits (only the key asks for them).
 pub fn save_from_hint(model: &mut Model) {
     if !rule_view(model) || model.ui.dialog.is_some() || model.ui.command_open {
+        return;
+    }
+    if crate::screens::script::store::save(model) {
         return;
     }
     with_editor!(model, |e, spec, env| {
@@ -246,6 +253,7 @@ pub fn stops(model: &Model) -> Vec<Focus> {
     ];
     let Some(shown) = &model.rules.shown else {
         stops.push(rule(RuleStop::EmptyNew));
+        crate::screens::script::store::stops(model, &mut stops);
         return stops;
     };
     match shown {
@@ -254,12 +262,17 @@ pub fn stops(model: &Model) -> Vec<Focus> {
         Shown::Script(e) => screen::stops(e, &specs::SCRIPT, model, &mut stops),
         Shown::Expose(e) => screen::stops(e, &specs::EXPOSE, model, &mut stops),
     }
+    // Scripting's Store panel, after the scaffold's.
+    crate::screens::script::store::stops(model, &mut stops);
     stops
 }
 
 /// Whether the focus is in one of the screen's fields: the URL, the sample, a select,
 /// the name while it is edited.
 pub fn typing(model: &Model) -> bool {
+    if crate::screens::script::store::typing(model) {
+        return true;
+    }
     let Focus::Screen(ScreenPart::Rule(stop)) = model.focus else {
         return false;
     };
@@ -301,7 +314,14 @@ pub fn status(model: &Model) -> String {
     match model.ui.view {
         View::Rule(crate::model::ui::RuleToolView::Mock) => (specs::MOCK.status)(model),
         View::Rule(crate::model::ui::RuleToolView::Redirect) => (specs::REDIRECT.status)(model),
-        View::Rule(crate::model::ui::RuleToolView::Script) => (specs::SCRIPT.status)(model),
+        View::Rule(crate::model::ui::RuleToolView::Script) => {
+            let status = (specs::SCRIPT.status)(model);
+            // "12 keys" while the Store panel is open, first so a narrow bar keeps it.
+            match crate::screens::script::store::status(model) {
+                Some(keys) => format!("{keys} · {status}"),
+                None => status,
+            }
+        }
         View::Rule(crate::model::ui::RuleToolView::Expose) => (specs::EXPOSE.status)(model),
         _ => String::new(),
     }
@@ -316,6 +336,14 @@ pub fn draw(f: &mut Frame, area: Rect, model: &mut Model, theme: &Theme) {
     if model.rules.shown.as_ref().is_none_or(|s| s.tool() != tool) {
         refresh(model);
     }
+    // Scripting's Store panel takes the right or the bottom of the screen.
+    let area = if crate::screens::script::store::shown(model) {
+        let (rest, panel, line) = crate::screens::script::store::split(area);
+        crate::screens::script::store::draw(f, panel, line, model, theme);
+        rest
+    } else {
+        area
+    };
     with_editor!(model, |e, spec, env| screen::draw(
         f, area, e, spec, &mut env, theme
     ));
@@ -340,6 +368,9 @@ pub fn handle_key(model: &mut Model, key: &KeyEvent, event: &Event) -> bool {
     if !rule_view(model) {
         return false;
     }
+    if model.focus == crate::screens::script::store::FOCUS {
+        return crate::screens::script::store::handle_key(model, key, event);
+    }
     with_editor!(model, |e, spec, env| screen::handle_key(
         e, spec, &mut env, key, event
     ))
@@ -351,6 +382,9 @@ pub fn handle_mouse(model: &mut Model, mouse: &MouseEvent, event: &Event) -> boo
     if !rule_view(model) {
         return false;
     }
+    if crate::screens::script::store::handle_mouse(model, mouse, event) {
+        return true;
+    }
     with_editor!(model, |e, spec, env| screen::handle_mouse(
         e, spec, &mut env, mouse, event
     ))
@@ -359,7 +393,7 @@ pub fn handle_mouse(model: &mut Model, mouse: &MouseEvent, event: &Event) -> boo
 
 /// A bracketed paste into the focused field.
 pub fn handle_paste(model: &mut Model, text: &str) {
-    if !rule_view(model) {
+    if !rule_view(model) || crate::screens::script::store::paste(model, text) {
         return;
     }
     with_editor!(model, |e, spec, env| screen::paste(e, spec, &mut env, text));

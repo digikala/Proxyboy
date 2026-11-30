@@ -91,6 +91,7 @@ pub async fn run(
         mut results,
         mut changes,
         mut devices,
+        mut store,
     } = channels;
     // The sender is kept here so the arm stays quiet, not closed, until the stream starts.
     let (flows_tx, mut flows) = unbounded_channel::<Vec<FlowEvent>>();
@@ -123,6 +124,11 @@ pub async fn run(
             Some(result) = results.recv() => Msg::Host(result),
             Some(change) = changes.recv(), if connected => Msg::External(change),
             Some(list) = devices.recv(), if connected => Msg::Host(HostResult::Devices(list)),
+            Some(()) = store.recv() => {
+                // A script writing on every request: one refresh for the whole burst.
+                while store.try_recv().is_ok() {}
+                Msg::Host(HostResult::KvChanged)
+            }
             _ = tick.tick() => Msg::Tick,
         };
         let after = step(model, msg);
