@@ -25,6 +25,7 @@ The change log and the user guide are on the website: <https://hexboy.github.io/
   - [The command bar](#the-command-bar)
   - [Keys](#keys)
   - [The tools, one by one](#the-tools-one-by-one)
+- [In the terminal](#in-the-terminal)
 - [Run and build from source](#run-and-build-from-source)
 - [Develop](#develop)
 - [Layout](#layout)
@@ -64,6 +65,8 @@ Unzip the file, drag **Proxyboy.app** to Applications and open it. The app is no
 ```bash
 xattr -dr com.apple.quarantine /Applications/Proxyboy.app
 ```
+
+The app also carries `proxyboy`, the same proxy in a terminal: see [In the terminal](#in-the-terminal).
 
 Or [build it from source](#run-and-build-from-source) with `cargo run -p proxyboy-app`. There is no Windows build for now: see [Windows](#windows).
 
@@ -214,6 +217,31 @@ An optional endpoint that lets coding agents on this Mac read captured traffic a
 
 Dark, light, dim, high contrast, paper and tide, or matching macOS (`theme dark`, `theme light`, `theme dim`, `theme contrast`, `theme paper`, `theme tide`, `theme system`). Until one is chosen, the app follows macOS.
 
+## In the terminal
+
+`proxyboy` is Proxyboy in a terminal: the same frame, tools, commands and engine, drawn with [ratatui](https://ratatui.rs). It runs its own engine on the same data folder, so it shares the rules, settings and look with the app; run one of them at a time.
+
+It sits inside the app at `Proxyboy.app/Contents/MacOS/proxyboy-tui`. To put it on your PATH as `proxyboy`, type `install cli` in either command bar, the window's or the terminal's (or press **Install the proxyboy command** in the This Mac card of `connect`): that links `/usr/local/bin/proxyboy` to it. When `/usr/local/bin` is not yours to write, it tells you the `sudo ln -s` line to run instead. From the source tree, `cargo run -p proxyboy-tui`, or `target/debug/proxyboy-tui` after `cargo build --workspace`.
+
+| Command | What it does |
+| --- | --- |
+| `proxyboy` | opens Proxyboy in this terminal |
+| `proxyboy app` | opens the window instead |
+| `proxyboy --port <port>` | listens on that port for this run |
+| `proxyboy --data-dir <dir>` | keeps the files in that folder instead of the app's |
+| `proxyboy --theme <name>` | paints this run in a theme (`theme <name>` in the command bar is what saves one) |
+| `proxyboy --mock` | generated traffic on a scratch data folder, with the flags of [Develop](#develop) |
+
+What differs from the window:
+
+- Ctrl stands in for ⌘ and Alt for ⌥ in every key of the [table](#keys): Ctrl+K opens the command bar, Ctrl+S saves, Alt+S mocks the focused flow.
+- Ctrl+,, Ctrl+1 to Ctrl+7, Ctrl+0 and Ctrl+Shift+R only arrive in a terminal that speaks the kitty keyboard protocol (kitty, WezTerm, Ghostty, foot, Alacritty; not Terminal.app). Elsewhere type `settings`, the tool's name (`mock` … `connect`), `capture`, or `capture pause` / `resume` in the command bar.
+- The Alt verbs (Alt+S, Alt+R, Alt+W, Alt+D) need Option to act as Meta: in Terminal.app, Settings → Profiles → Keyboard → Use Option as Meta key; in iTerm, Settings → Profiles → Keys → Left Option key: Esc+.
+- Lists and the code view also take `j` and `k`, `g` and `G` (top and bottom), Ctrl+D and Ctrl+U (half a page), beside the arrows and page keys.
+- `quit` in the command bar, or Ctrl+Q, quits, and puts back the system proxy if Proxyboy switched it on.
+- The mouse clicks, scrolls and drags the splitters. A file or folder is chosen in a picker or typed with Tab completion.
+- Shift+Enter (the previous match in a find box) also needs the kitty keyboard protocol; ↑ does the same in any terminal.
+
 ## Run and build from source
 
 Prerequisites: Rust, installed with [rustup](https://rustup.rs). `rust-toolchain.toml` pins the toolchain (1.100.0, with rustfmt and clippy), and rustup installs it the first time cargo runs in this folder. On macOS the Xcode Command Line Tools are enough: the Metal shaders are compiled when the app starts.
@@ -222,7 +250,7 @@ Prerequisites: Rust, installed with [rustup](https://rustup.rs). `rust-toolchain
 cargo run -p proxyboy-app
 ```
 
-Build the release app and export it to `release/` (`Proxyboy.app`, plus `Proxyboy-<version>-<arch>.zip` for sharing):
+Build the release app and export it to `release/` (`Proxyboy.app` with the `proxyboy` command inside, plus `Proxyboy-<version>-<arch>.zip` for sharing):
 
 ```bash
 cargo xtask bundle
@@ -244,6 +272,8 @@ The proxy listens on port 9090 by default. Type `connect` in the command bar to 
 | --- | --- |
 | `cargo run -p proxyboy-app -- --mock` | The app against generated traffic, with a made-up update server that reports a newer version |
 | `cargo run -p proxyboy-app --example gallery` | The widget gallery: every widget in every state, in all six themes, without the engine |
+| `cargo run -p proxyboy-tui` | Proxyboy in the terminal (`-- --mock` for generated traffic, with the flags below) |
+| `cargo run -p proxyboy-tui --example tui_gallery` | The terminal widget gallery, without the engine |
 | `cargo test -p proxyboy-app` | App unit tests: the command parser, filters, the screens' logic and the keys |
 | `cargo test -p proxyboy-logic` | The pure logic: the command grammar, filters, formatting, JSON diff, mock traffic |
 | `cargo test -p proxyboy-host` | Tests of the shell logic: the agent endpoint and the update check |
@@ -316,6 +346,7 @@ crates/proxyboy-app/     The app
   examples/gallery.rs     the widget gallery
   assets/                 fonts and icons
   packaging/              Info.plist and the icon of Proxyboy.app
+crates/proxyboy-tui/     The `proxyboy` command (the `proxyboy-tui` binary): the app in a terminal, on ratatui
 xtask/                  Build tasks: `cargo xtask bundle`
 Cargo.toml              The workspace: the version, the shared dependencies and the lint rule
 rust-toolchain.toml     The pinned Rust toolchain
@@ -324,7 +355,7 @@ rust-toolchain.toml     The pinned Rust toolchain
 
 </details>
 
-Four crates and a build task: `proxyboy-core` is the engine and has no UI dependency, `proxyboy-host` is the shell logic with no UI (shared by the window and the MCP endpoint), `proxyboy-logic` is the pure logic (command grammar, filters, formatting, JSON diff, mock traffic) with no gpui dependency, `proxyboy-app` is the app, and `xtask` holds `cargo xtask bundle`.
+Five crates and a build task: `proxyboy-core` is the engine and has no UI dependency, `proxyboy-host` is the shell logic with no UI (shared by the window and the MCP endpoint), `proxyboy-logic` is the pure logic (command grammar, filters, formatting, JSON diff, mock traffic) with no gpui dependency, `proxyboy-app` is the app, `proxyboy-tui` is the `proxyboy` command (built as `proxyboy-tui`, and linked as `proxyboy` by `install cli`), and `xtask` holds `cargo xtask bundle`.
 
 ## Data
 

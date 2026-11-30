@@ -2,6 +2,7 @@
 //! to, the flow stream, the MCP endpoint, the update check and the integrations with the
 //! host machine. The GPUI app builds on it.
 
+pub mod cli;
 pub mod core;
 pub mod files;
 pub mod mcp;

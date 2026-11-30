@@ -28,6 +28,7 @@ use proxyboy_core::flow::FlowEvent;
 use proxyboy_core::rules::{redirect, RedirectRule};
 use proxyboy_core::script::ScriptLogEntry;
 use proxyboy_core::{DeviceList, Engine, FlowDetail, Rules, SearchScope, Settings};
+use proxyboy_host::cli;
 use proxyboy_host::files;
 use proxyboy_host::mcp::{Change, McpPrefs, McpServer, McpStatus, Notify};
 use proxyboy_host::system::{adb, simctl, system_proxy};
@@ -666,6 +667,22 @@ impl Host {
         })
     }
 
+    /// `install cli` and the Connect screen's "Install the proxyboy command": links
+    /// `/usr/local/bin/proxyboy` to the terminal UI beside this binary
+    /// (`Proxyboy.app/Contents/MacOS/proxyboy-tui`), off the UI thread. Answers with the
+    /// link's path. Under `--mock` nothing on the machine changes.
+    pub fn install_cli(&self) -> impl Future<Output = Result<String, String>> + 'static {
+        let mock = self.mock.is_some();
+        run_fallible(async move {
+            if mock {
+                return Ok(cli::CLI_LINK.to_string());
+            }
+            tokio::task::spawn_blocking(|| cli::install_cli(&cli_target(&cli::running_exe()?)?))
+                .await
+                .map_err(|err| err.to_string())?
+        })
+    }
+
     /// The crate's version, which is the workspace's, is the app's version: the bundle's
     /// Info.plist and the release tag are checked against it too.
     pub fn get_app_version(&self) -> &'static str {
@@ -756,6 +773,17 @@ impl Host {
     }
 }
 
+/// The terminal UI beside `exe`, which `install cli` links. A build without it (cargo
+/// builds it only when asked) is refused rather than linked to nothing.
+fn cli_target(exe: &Path) -> Result<PathBuf, String> {
+    let target = cli::cli_beside(exe);
+    if target.is_file() {
+        Ok(target)
+    } else {
+        Err(format!("{} does not exist", target.display()))
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -773,5 +801,38 @@ mod tests {
         let panicked: Result<(), String> =
             futures::executor::block_on(run(async { panic!("boom") }));
         assert!(panicked.unwrap_err().contains("boom"));
+    }
+
+    #[test]
+    fn install_cli_links_only_a_terminal_ui_that_is_there() {
+        let dir = std::env::temp_dir().join(format!("proxyboy-app-cli-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).expect("a scratch folder");
+        let exe = dir.join("Proxyboy");
+        assert_eq!(
+            cli_target(&exe),
+            Err(format!(
+                "{} does not exist",
+                dir.join(cli::CLI_BIN).display()
+            ))
+        );
+        std::fs::write(dir.join(cli::CLI_BIN), "").unwrap();
+        assert_eq!(cli_target(&exe), Ok(dir.join(cli::CLI_BIN)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn install_cli_under_the_mock_changes_nothing_and_names_the_link() {
+        use proxyboy_logic::mock_traffic::MockOptions;
+        let mock = Mock::new(
+            MockOptions {
+                quiet: true,
+                ..MockOptions::default()
+            },
+            1_700_000_000_000,
+        );
+        let host = test_host(Arc::new(mock));
+        let answered = futures::executor::block_on(host.install_cli());
+        assert_eq!(answered, Ok("/usr/local/bin/proxyboy".to_string()));
     }
 }

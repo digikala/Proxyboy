@@ -66,6 +66,40 @@ fn toast_async(ui: &Entity<Ui>, message: impl Into<String>, cx: &mut AsyncApp) {
     ui.update(cx, |ui, cx| ui.show_toast(message, cx));
 }
 
+/// `install cli`: the Connect screen's "Install the proxyboy command" as a line of the
+/// command bar. It is the app's own line, as in the terminal UI, not a verb of the shared
+/// grammar: it takes no slots and acts on no flow.
+pub const INSTALL_CLI_WORD: &str = "install cli";
+
+/// What Enter does on `install cli`, as the bar's row and the Connect button say it.
+pub const INSTALL_CLI_LABEL: &str = "Install the proxyboy command";
+
+/// Whether the line is `install cli`. Case and the spaces between words do not matter.
+pub fn is_install_cli(line: &str) -> bool {
+    let words = line.split_whitespace().collect::<Vec<_>>().join(" ");
+    words.eq_ignore_ascii_case(INSTALL_CLI_WORD)
+}
+
+/// The toast for what `install cli` answered.
+pub fn cli_installed_message(installed: &Result<String, String>) -> String {
+    match installed {
+        Ok(path) => format!("Installed {path}"),
+        Err(error) => format!("Could not install: {error}"),
+    }
+}
+
+/// `install cli` from the command bar: links the command and says how it went in a
+/// toast. The Connect screen's button does the same and keeps a failure on its card.
+pub fn install_cli(ui: &Entity<Ui>, cx: &mut App) {
+    let installed = bridge::host(cx).install_cli();
+    let ui = ui.clone();
+    cx.spawn(async move |cx| {
+        let message = cli_installed_message(&installed.await);
+        toast_async(&ui, message, cx);
+    })
+    .detach();
+}
+
 /// Does what the command says. `method` is the HTTP method the rule should match, when the
 /// URL was picked from the suggestions (a suggestion stands for one method). Without it
 /// the rule matches any method.
@@ -837,5 +871,31 @@ mod tests {
         assert_eq!(skipped_name(" api.test:443 "), "api.test");
         assert_eq!(skipped_name("api.test"), "api.test");
         assert_eq!(skipped_name("api.test:"), "api.test:");
+    }
+
+    #[test]
+    fn install_cli_is_the_line_whatever_the_case_and_spaces() {
+        for line in ["install cli", "Install  CLI", "  install\tcli "] {
+            assert!(is_install_cli(line), "{line:?}");
+        }
+        for line in ["install", "install cl", "install cli now", "cli install"] {
+            assert!(!is_install_cli(line), "{line:?}");
+        }
+        // Not a verb of the shared grammar: the line alone would be a find.
+        assert!(proxyboy_logic::command::parse_command("install cli")
+            .verb
+            .is_none());
+    }
+
+    #[test]
+    fn install_cli_says_how_it_went_in_the_terminal_uis_words() {
+        assert_eq!(
+            cli_installed_message(&Ok("/usr/local/bin/proxyboy".into())),
+            "Installed /usr/local/bin/proxyboy"
+        );
+        assert_eq!(
+            cli_installed_message(&Err("/usr/local/bin is not writable.".into())),
+            "Could not install: /usr/local/bin is not writable."
+        );
     }
 }

@@ -90,7 +90,11 @@ enum Row {
     /// A verb: Tab starts it, Enter runs it when it needs nothing more.
     Verb(VerbInfo),
     /// What Enter does with input that is no verb: jump to a flow, or find the text.
-    Enter { text: String, command: Command },
+    /// `None` is the app's own line, `install cli`.
+    Enter {
+        text: String,
+        command: Option<Command>,
+    },
     /// An endpoint among the captured flows, for the URL being typed.
     Url(UrlSuggestion),
     /// One of the fixed words the slot takes.
@@ -462,20 +466,28 @@ impl CommandBar {
                     caption: Some("VERBS".into()),
                     rows: verbs.into_iter().map(Row::Verb).collect(),
                 });
+            } else if commands::is_install_cli(&self.input) {
+                sections.push(Section {
+                    caption: None,
+                    rows: vec![Row::Enter {
+                        text: commands::INSTALL_CLI_LABEL.into(),
+                        command: None,
+                    }],
+                });
             } else {
                 match &parsed.command {
                     Some(command @ Command::Jump { id }) => sections.push(Section {
                         caption: None,
                         rows: vec![Row::Enter {
                             text: format!("jump to flow #{id}"),
-                            command: command.clone(),
+                            command: Some(command.clone()),
                         }],
                     }),
                     Some(command @ Command::Find { text }) => sections.push(Section {
                         caption: None,
                         rows: vec![Row::Enter {
                             text: format!("find “{text}” in every flow"),
-                            command: command.clone(),
+                            command: Some(command.clone()),
                         }],
                     }),
                     _ => {}
@@ -637,7 +649,14 @@ impl CommandBar {
         match row {
             Row::Flow { verb, .. } => self.on_flow(verb, cx),
             Row::Verb(info) => self.change(&format!("{} ", info.verb.name()), 0, window, cx),
-            Row::Enter { command, .. } => self.run(command, shape.method, cx),
+            Row::Enter {
+                command: Some(command),
+                ..
+            } => self.run(command, shape.method, cx),
+            Row::Enter { command: None, .. } => {
+                self.close(cx);
+                commands::install_cli(&self.ui, cx);
+            }
             Row::Url(suggestion) => {
                 self.picked = Some((suggestion.pattern.clone(), suggestion.method.clone()));
                 self.fill(current, &suggestion.pattern, window, cx);
@@ -1449,6 +1468,41 @@ mod tests {
             cx.simulate_keystrokes(key);
             bar.read_with(cx, |bar, _| assert_eq!(bar.input, "mock", "{key}"));
         }
+    }
+
+    #[gpui::test]
+    fn install_cli_is_one_row_and_enter_says_how_it_went(cx: &mut TestAppContext) {
+        use proxyboy_logic::mock_traffic::{Mock, MockOptions};
+        let mock = Mock::new(
+            MockOptions {
+                quiet: true,
+                ..MockOptions::default()
+            },
+            1_700_000_000_000,
+        );
+        cx.update(|cx| cx.set_global(crate::bridge::test_host(std::sync::Arc::new(mock))));
+        let (bar, cx) = open(cx);
+        open_in_ui(&bar, cx);
+        bar.update_in(cx, |bar, window, cx| {
+            bar.change("Install  cli", 0, window, cx)
+        });
+        bar.update_in(cx, |bar, _, cx| {
+            let shape = bar.shape(cx);
+            assert!(matches!(
+                &shape.rows[..],
+                [Row::Enter { text, command: None }] if text == "Install the proxyboy command"
+            ));
+        });
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert!(!command_open(&bar, cx));
+        // Under the mock nothing on the machine changes, and the link is named.
+        bar.update_in(cx, |bar, _, cx| {
+            assert_eq!(
+                bar.ui.read(cx).toast.as_ref().map(|t| t.as_ref()),
+                Some("Installed /usr/local/bin/proxyboy")
+            );
+        });
     }
 
     fn focus_state(bar: &Entity<CommandBar>, cx: &mut VisualTestContext) -> (bool, bool) {

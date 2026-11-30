@@ -4,7 +4,10 @@
 //! `cargo xtask bundle` builds the GPUI app in release mode and exports it to `./release`:
 //!
 //! On macOS:
-//!   release/Proxyboy.app                      ready to run or drag to /Applications
+//!   release/Proxyboy.app                      ready to run or drag to /Applications,
+//!                                             with the terminal UI inside it
+//!                                             (Contents/MacOS/proxyboy-tui, which
+//!                                             `install cli` links as `proxyboy`)
 //!   release/Proxyboy-<version>-<arch>.zip     the same app, zipped for sharing
 //!
 //! On Windows:
@@ -21,6 +24,12 @@ use std::process::{exit, Command};
 const PRODUCT: &str = "Proxyboy";
 /// The cargo package of the app.
 const PACKAGE: &str = "proxyboy-app";
+/// The cargo package of the `proxyboy` command (the terminal UI), and its `[[bin]]`. It
+/// goes beside the app in `Contents/MacOS` as `proxyboy-tui`, not `proxyboy`: macOS
+/// disks are case insensitive by default, so `proxyboy` and the app's `Proxyboy` would
+/// be one file. `install cli` links `/usr/local/bin/proxyboy` to it.
+const CLI_PACKAGE: &str = "proxyboy-tui";
+const CLI_BIN: &str = "proxyboy-tui";
 
 const USAGE: &str = "\
 cargo xtask bundle [options]
@@ -99,16 +108,16 @@ fn bundle(options: Options) {
     }
 }
 
-/// `cargo build --release -p proxyboy-app`; returns the folder holding the executable.
-fn build_release(root: &Path, options: &Options) -> PathBuf {
+/// `cargo build --release -p <package>`; returns the folder holding the executable.
+fn build_release(root: &Path, options: &Options, package: &str) -> PathBuf {
     let mut cargo = Command::new(env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
     cargo
         .current_dir(root)
-        .args(["build", "--release", "--package", PACKAGE]);
+        .args(["build", "--release", "--package", package]);
     if let Some(target) = &options.target {
         cargo.args(["--target", target]);
     }
-    if !options.runtime_shaders {
+    if package == PACKAGE && !options.runtime_shaders {
         // `runtime-shaders` is the crate's only default feature.
         cargo.arg("--no-default-features");
     }
@@ -125,14 +134,6 @@ fn bundle_mac(root: &Path, version: &str, options: &Options) {
     if options.target.is_some() {
         fail("--target is only supported on Windows; on macOS the app is built for this Mac.");
     }
-    let exe = build_release(root, options).join(PRODUCT);
-    if !exe.exists() {
-        fail(&format!(
-            "The build finished but {} is missing.",
-            exe.display()
-        ));
-    }
-
     let out = empty_out_dir(root);
     let app = out.join(format!("{PRODUCT}.app"));
     let zip = out.join(format!(
@@ -147,7 +148,12 @@ fn bundle_mac(root: &Path, version: &str, options: &Options) {
     create_dir(&macos);
     create_dir(&resources);
     // fs::copy keeps the permissions, so the executable stays executable.
-    copy(&exe, &macos.join(PRODUCT));
+    copy(
+        &built(root, options, PACKAGE, PRODUCT),
+        &macos.join(PRODUCT),
+    );
+    let cli = macos.join(CLI_BIN);
+    copy(&built(root, options, CLI_PACKAGE, CLI_BIN), &cli);
     copy(&packaging.join("icon.icns"), &resources.join("icon.icns"));
     let plist = read(&packaging.join("Info.plist")).replace("__VERSION__", version);
     write(&contents.join("Info.plist"), &plist);
@@ -159,26 +165,36 @@ fn bundle_mac(root: &Path, version: &str, options: &Options) {
     match &options.sign {
         // For distribution: hardened runtime and a secure timestamp, which notarisation
         // requires. No entitlements: the script engine is an interpreter, nothing here
-        // needs JIT or unsigned memory.
+        // needs JIT or unsigned memory. The command is a second executable in the bundle,
+        // so it is signed first, on its own, as Apple asks for nested code.
         Some(identity) => {
-            run(Command::new("codesign")
-                .args([
-                    "--force",
-                    "--options",
-                    "runtime",
-                    "--timestamp",
-                    "--sign",
-                    identity,
-                ])
-                .arg(&app));
+            for code in [&cli, &app] {
+                run(Command::new("codesign")
+                    .args([
+                        "--force",
+                        "--options",
+                        "runtime",
+                        "--timestamp",
+                        "--sign",
+                        identity,
+                    ])
+                    .arg(code));
+            }
             run(Command::new("codesign")
                 .args(["--verify", "--strict", "--verbose=2"])
                 .arg(&app));
         }
         // Ad hoc: Apple silicon will not run an unsigned executable.
-        None => run(Command::new("codesign")
-            .args(["--force", "--sign", "-"])
-            .arg(&app)),
+        None => {
+            for code in [&cli, &app] {
+                run(Command::new("codesign")
+                    .args(["--force", "--sign", "-"])
+                    .arg(code));
+            }
+            run(Command::new("codesign")
+                .args(["--verify", "--strict", "--verbose=2"])
+                .arg(&app));
+        }
     }
 
     // ditto, not zip: it keeps the symlinks, permissions and extended attributes an app
@@ -190,6 +206,7 @@ fn bundle_mac(root: &Path, version: &str, options: &Options) {
 
     println!("\n{PRODUCT} {version} exported:");
     println!("  {}", relative(root, &app));
+    println!("  {}  (the proxyboy command)", relative(root, &cli));
     println!("  {}  ({})", relative(root, &zip), megabytes(&zip));
     match &options.sign {
         Some(identity) => println!("  signed as {identity} (not notarised)"),
@@ -202,7 +219,9 @@ fn bundle_windows(root: &Path, version: &str, options: &Options) {
         Some(triple) => release_arch(triple.split('-').next().unwrap_or_default()),
         None => release_arch(env::consts::ARCH),
     };
-    let dir = build_release(root, options);
+    // The `proxyboy` command is not shipped on Windows (.claude/tui-port/PLAN.md,
+    // decision 4).
+    let dir = build_release(root, options, PACKAGE);
     let name = format!("{PRODUCT}.exe");
     let exe = dir.join(&name);
     if !exe.exists() {
@@ -226,6 +245,18 @@ fn bundle_windows(root: &Path, version: &str, options: &Options) {
 
     println!("\n{PRODUCT} {version} exported:");
     println!("  {}  ({})", relative(root, &zip), megabytes(&zip));
+}
+
+/// Builds `package` and answers with its executable `bin`, which must be there.
+fn built(root: &Path, options: &Options, package: &str, bin: &str) -> PathBuf {
+    let exe = build_release(root, options, package).join(bin);
+    if !exe.exists() {
+        fail(&format!(
+            "The build finished but {} is missing.",
+            exe.display()
+        ));
+    }
+    exe
 }
 
 /// How release files name an architecture (Rust says aarch64 and x86_64).
