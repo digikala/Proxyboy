@@ -579,7 +579,7 @@ What to know:
 
 ## Windows
 
-Windows is paused. The current app has not been built or tested on Windows. The last release with a Windows installer is [1.1.1](https://github.com/digikala/reroute/releases/tag/v1.1.1) (`Reroute-1.1.1-windows-x64-setup.exe`); it stays on the release page and is not updated.
+Windows is paused. The current app has not been built or tested on Windows, and no release carries a Windows build.
 
 What is missing:
 

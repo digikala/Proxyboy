@@ -6486,7 +6486,7 @@ dependencies = [
 
 [[package]]
 name = "reroute-app"
-version = "1.1.1"
+version = "0.1.0"
 dependencies = [
  "async-channel",
  "chrono",
@@ -6510,7 +6510,7 @@ dependencies = [
 
 [[package]]
 name = "reroute-core"
-version = "1.1.1"
+version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "brotli 8.0.4",
@@ -6544,7 +6544,7 @@ dependencies = [
 
 [[package]]
 name = "reroute-host"
-version = "1.1.1"
+version = "0.1.0"
 dependencies = [
  "bytes",
  "dirs 7.0.0",
@@ -6570,7 +6570,7 @@ dependencies = [
 
 [[package]]
 name = "reroute-logic"
-version = "1.1.1"
+version = "0.1.0"
 dependencies = [
  "async-channel",
  "chrono",
@@ -6584,7 +6584,7 @@ dependencies = [
 
 [[package]]
 name = "reroute-tui"
-version = "1.1.1"
+version = "0.1.0"
 dependencies = [
  "arboard",
  "chrono",
