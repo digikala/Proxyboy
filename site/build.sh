@@ -25,9 +25,11 @@ cp "$root/crates/reroute-app/assets/mark.svg" "$out/mark.svg" 2>/dev/null \
 gh api "repos/$repo/releases?per_page=100" --paginate > "$out/releases.raw.json"
 jq -s 'add
   | map(select(.draft == false and .prerelease == false))
-  | map(select(.tag_name | test("^v?[0-9]+\\.[0-9]+\\.[0-9]+$")))
+  | map(select(.tag_name | test("^v?[0-9]+\\.[0-9]+\\.[0-9]+(-[0-9A-Za-z.]+)?$")))
   | map(. + {version: (.tag_name | ltrimstr("v"))})
-  | sort_by(.version | split(".") | map(tonumber)) | reverse
+  # Newest first: by the three numbers, then a plain version above its pre-releases
+  # (0.2.0 is newer than 0.2.0-beta), which semver also says.
+  | sort_by((.version | split("-")[0] | split(".") | map(tonumber)) + [(if (.version | contains("-")) then 0 else 1 end)]) | reverse
   | if length == 0 then null else {
       version: .[0].version,
       publishedAt: .[0].published_at,

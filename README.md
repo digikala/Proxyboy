@@ -419,8 +419,8 @@ The address is a URL that answers a GET with the latest release as JSON. The web
 
 ## Releasing
 
-1. Set `version` under `[workspace.package]` in the root `Cargo.toml` and get that commit onto `main`. It is the only place: the three crates inherit it, and the bundle, the update check and the agent endpoint use it. `Cargo.lock` follows on the next build; commit it too.
-2. Tag it `v<version>` and push the tag: `git tag v1.2.0 && git push origin v1.2.0`. The Release workflow (`.github/workflows/release.yml`) builds the Apple silicon app on a macOS runner with `cargo xtask bundle`, creates the GitHub release for the tag and attaches `Reroute-<version>-arm64.dmg` and `Reroute-<version>-arm64.zip`. It stops before building when the tag is not on `main` or does not match that version. Windows releases are paused: nothing for Windows is built or attached.
+1. Set `version` under `[workspace.package]` in the root `Cargo.toml` and get that commit onto `main`. Before 1.0.0 every version carries `-beta` (`0.2.0-beta`); the Release workflow refuses a 0.x tag without it. It is the only place: the three crates inherit it, and the bundle, the update check and the agent endpoint use it. `Cargo.lock` follows on the next build; commit it too.
+2. Tag it `v<version>` and push the tag: `git tag v0.2.0-beta && git push origin v0.2.0-beta`. The Release workflow (`.github/workflows/release.yml`) builds the Apple silicon app on a macOS runner with `cargo xtask bundle`, creates the GitHub release for the tag and attaches `Reroute-<version>-arm64.dmg` and `Reroute-<version>-arm64.zip`. It stops before building when the tag is not on `main` or does not match that version. Windows releases are paused: nothing for Windows is built or attached.
 
    The release notes are the change log, one change per line. They are the tag's own message when the tag has one (`git tag -a v1.2.0`, a change per line), and otherwise the subject of each commit since the last version tag. Edit them on the release afterwards if they need it.
 
