@@ -70,7 +70,7 @@ Open the disk image, drag **Reroute.app** to Applications and open it.
 
 The app also carries `reroute`, the same proxy in a terminal: see [In the terminal](#in-the-terminal).
 
-Or [build it from source](#run-and-build-from-source) with `cargo run -p reroute-app`. There is no Windows build for now: see [Windows](#windows).
+Or [build it from source](#run-and-build-from-source) with `cargo run -p reroute-app`. On Windows, the release page has `Reroute-<version>-windows-x64.zip`, which holds `Reroute.exe`: see [Windows](#windows).
 
 **2. Trust the certificate.** Press ⌘K, type `connect` and press Enter. The Connect screen trusts the root certificate on this Mac and switches the macOS system proxy; it also sets up Android devices over adb and iOS simulators, and has the steps for a real iPhone or iPad. The proxy listens on port 9090 by default.
 
@@ -415,14 +415,14 @@ The address is a URL that answers a GET with the latest release as JSON. The web
 - The zip is saved to `~/Downloads` under its `fileName`, else the name at the end of its `url`, else `Reroute-<version>-<arch>.zip` (as `Reroute-1.2.0-arm64 (1).zip` and so on if the name is taken), and is kept only if it is a zip archive and matches `sha256` (or, without a checksum, `size`) when the endpoint gives one. The link has to answer with the zip itself, not with a page that offers it.
 - Update requests never go through a proxy, so they do not appear among the captured flows even while Reroute is the system proxy. Certificates are checked by macOS, so a server with a certificate from a company CA in the keychain works, as does plain `http://`.
 - The address a fresh install starts with is `DEFAULT_UPDATE_ENDPOINT` in `crates/reroute-host/src/update.rs`: `https://digikala.github.io/reroute/api/latest`.
-- On Windows the app would take the entry whose `arch` is `windows-arm64` or `windows-x64`. Windows builds are paused, so no release carries one for now.
+- On Windows the app takes the entry whose `arch` is `windows-arm64` or `windows-x64`. Releases carry the `windows-x64` zip; there is no `windows-arm64` one.
 
 </details>
 
 ## Releasing
 
 1. Set `version` under `[workspace.package]` in the root `Cargo.toml` and get that commit onto `main`. Before 1.0.0 every version carries `-beta` (`0.2.0-beta`); the Release workflow refuses a 0.x tag without it. It is the only place: the three crates inherit it, and the bundle, the update check and the agent endpoint use it. `Cargo.lock` follows on the next build; commit it too.
-2. Tag it `v<version>` and push the tag: `git tag v0.2.0-beta && git push origin v0.2.0-beta`. The Release workflow (`.github/workflows/release.yml`) builds the Apple silicon app on a macOS runner with `cargo xtask bundle`, creates the GitHub release for the tag and attaches `Reroute-<version>-arm64.dmg` and `Reroute-<version>-arm64.zip`. It stops before building when the tag is not on `main` or does not match that version. Windows releases are paused: nothing for Windows is built or attached.
+2. Tag it `v<version>` and push the tag: `git tag v0.2.0-beta && git push origin v0.2.0-beta`. The Release workflow (`.github/workflows/release.yml`) builds the Apple silicon app on a macOS runner and the Windows x64 app on a Windows runner with `cargo xtask bundle`, creates the GitHub release for the tag and attaches `Reroute-<version>-arm64.dmg`, `Reroute-<version>-arm64.zip` and `Reroute-<version>-windows-x64.zip`. It stops before building when the tag is not on `main` or does not match that version, and publishes nothing when either build fails.
 
    Signing and notarizing happen on the runner when the repository has the secrets `APPLE_CERTIFICATE_P12` (a Developer ID Application identity exported from Keychain Access as a `.p12`, base64), `APPLE_CERTIFICATE_PASSWORD`, `APPLE_ID`, `APPLE_TEAM_ID` and `APPLE_APP_PASSWORD` (an app-specific password). Without the certificate the app is signed ad hoc; without the Apple ID it is signed but not notarized. Locally, `cargo xtask bundle --sign <identity> --notarize` does the same with those three variables in the environment.
 
@@ -623,7 +623,7 @@ What to know:
 
 ## Windows
 
-Windows is paused. The current app has not been built or tested on Windows, and no release carries a Windows build.
+Windows is behind macOS. Releases carry an x64 build, `Reroute-<version>-windows-x64.zip`, made by the Release workflow: a zip holding `Reroute.exe`, not signed, so Windows SmartScreen warns before the first start. It has been run on one Windows 11 PC, not tested the way the macOS app is.
 
 What is missing:
 

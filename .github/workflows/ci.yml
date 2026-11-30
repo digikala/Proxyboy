@@ -2,7 +2,7 @@
 # A change that touches only the website (site/, published by the Pages workflow)
 # has no Rust in it and is not checked.
 #
-# macOS only, as the app is: Windows builds are paused (see the Windows workflow).
+# macOS only: the Windows app is built by the Release and Windows workflows, not tested here.
 
 name: CI
 
