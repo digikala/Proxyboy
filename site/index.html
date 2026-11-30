@@ -158,7 +158,7 @@ reroute --mock       # generated traffic, nothing on the machine changes</code><
       <div class="two">
         <div>
           <h3>Download</h3>
-          <p>Get the zip for your Mac from the <a href="https://github.com/{{repo}}/releases/latest">latest release</a>, unzip it, drag <strong>Reroute.app</strong> to Applications and open it. The app is not notarized, so if macOS says it is damaged, run this once and open it again:</p>
+          <p>Get the disk image for your Mac from the <a href="https://github.com/{{repo}}/releases/latest">latest release</a>, open it, drag <strong>Reroute.app</strong> to Applications and open it. The app is not notarized, so if macOS says it is damaged, run this once and open it again:</p>
           <pre><code>xattr -dr com.apple.quarantine /Applications/Reroute.app</code></pre>
           <p>The app checks this site for newer versions shortly after launch and every six hours, and downloads the update itself.</p>
         </div>
@@ -198,7 +198,7 @@ cargo xtask bundle              # release/Reroute.app</code></pre>
   const log = document.getElementById('log');
   try {
     const latest = await (await fetch('api/latest', { cache: 'no-cache' })).json();
-    const mac = latest.downloads.find(d => d.arch === 'arm64');
+    const mac = (latest.installers || []).find(d => d.arch === 'arm64') || latest.downloads.find(d => d.arch === 'arm64');
     if (mac) {
       const button = document.getElementById('download');
       button.href = mac.url;

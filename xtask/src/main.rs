@@ -8,7 +8,8 @@
 //!                                             with the terminal UI inside it
 //!                                             (Contents/MacOS/reroute-tui, which
 //!                                             `install cli` links as `reroute`)
-//!   release/Reroute-<version>-<arch>.zip     the same app, zipped for sharing
+//!   release/Reroute-<version>-<arch>.zip     the same app, zipped (what the update check downloads)
+//!   release/Reroute-<version>-<arch>.dmg     the same app on a disk image, with an Applications link (the download)
 //!
 //! On Windows:
 //!   release/Reroute-<version>-windows-<arch>.zip   Reroute.exe, zipped (no installer yet)
@@ -140,6 +141,7 @@ fn bundle_mac(root: &Path, version: &str, options: &Options) {
         "{PRODUCT}-{version}-{}.zip",
         release_arch(env::consts::ARCH)
     ));
+    let dmg = zip.with_extension("dmg");
     let packaging = root.join("crates").join(PACKAGE).join("packaging");
 
     let contents = app.join("Contents");
@@ -204,10 +206,43 @@ fn bundle_mac(root: &Path, version: &str, options: &Options) {
         .arg(&app)
         .arg(&zip));
 
+    // The disk image: the app beside a link to Applications, so it is dragged in place.
+    // UDZO is the compressed read-only image Finder opens without a prompt.
+    let staging = out.join("dmg");
+    create_dir(&staging);
+    run(Command::new("ditto")
+        .arg(&app)
+        .arg(staging.join(format!("{PRODUCT}.app"))));
+    std::os::unix::fs::symlink("/Applications", staging.join("Applications"))
+        .unwrap_or_else(|err| fail(&format!("could not link Applications: {err}")));
+    run(Command::new("hdiutil")
+        .args([
+            "create",
+            "-quiet",
+            "-volname",
+            PRODUCT,
+            "-fs",
+            "HFS+",
+            "-format",
+            "UDZO",
+            "-ov",
+            "-srcfolder",
+        ])
+        .arg(&staging)
+        .arg(&dmg));
+    fs::remove_dir_all(&staging)
+        .unwrap_or_else(|err| fail(&format!("could not remove the staging folder: {err}")));
+    if let Some(identity) = &options.sign {
+        run(Command::new("codesign")
+            .args(["--force", "--timestamp", "--sign", identity])
+            .arg(&dmg));
+    }
+
     println!("\n{PRODUCT} {version} exported:");
     println!("  {}", relative(root, &app));
     println!("  {}  (the reroute command)", relative(root, &cli));
     println!("  {}  ({})", relative(root, &zip), megabytes(&zip));
+    println!("  {}  ({})", relative(root, &dmg), megabytes(&dmg));
     match &options.sign {
         Some(identity) => println!("  signed as {identity} (not notarised)"),
         None => println!("  signed ad hoc"),

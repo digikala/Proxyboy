@@ -58,9 +58,9 @@ Not included yet: breakpoints, request compose/repeat, WebSocket message inspect
 
 | Machine | File |
 | --- | --- |
-| Apple silicon Mac, macOS 13 or later | `Reroute-<version>-arm64.zip` |
+| Apple silicon Mac, macOS 13 or later | `Reroute-<version>-arm64.dmg` (the zip beside it is what the app's own update check downloads) |
 
-Unzip the file, drag **Reroute.app** to Applications and open it. The app is not notarized, so if macOS says it "is damaged and can't be opened", run this in Terminal and open it again:
+Open the disk image, drag **Reroute.app** to Applications and open it. The app is not notarized, so if macOS says it "is damaged and can't be opened", run this in Terminal and open it again:
 
 ```bash
 xattr -dr com.apple.quarantine /Applications/Reroute.app
@@ -414,7 +414,7 @@ The address is a URL that answers a GET with the latest release as JSON. The web
 ## Releasing
 
 1. Set `version` under `[workspace.package]` in the root `Cargo.toml` and get that commit onto `main`. It is the only place: the three crates inherit it, and the bundle, the update check and the agent endpoint use it. `Cargo.lock` follows on the next build; commit it too.
-2. Tag it `v<version>` and push the tag: `git tag v1.2.0 && git push origin v1.2.0`. The Release workflow (`.github/workflows/release.yml`) builds the Apple silicon app on a macOS runner with `cargo xtask bundle`, creates the GitHub release for the tag and attaches `Reroute-<version>-arm64.zip`. It stops before building when the tag is not on `main` or does not match that version. Windows releases are paused: nothing for Windows is built or attached.
+2. Tag it `v<version>` and push the tag: `git tag v1.2.0 && git push origin v1.2.0`. The Release workflow (`.github/workflows/release.yml`) builds the Apple silicon app on a macOS runner with `cargo xtask bundle`, creates the GitHub release for the tag and attaches `Reroute-<version>-arm64.dmg` and `Reroute-<version>-arm64.zip`. It stops before building when the tag is not on `main` or does not match that version. Windows releases are paused: nothing for Windows is built or attached.
 
    The release notes are the change log, one change per line. They are the tag's own message when the tag has one (`git tag -a v1.2.0`, a change per line), and otherwise the subject of each commit since the last version tag. Edit them on the release afterwards if they need it.
 

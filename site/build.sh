@@ -19,8 +19,9 @@ cp "$root/crates/reroute-app/assets/mark.svg" "$out/mark.svg" 2>/dev/null \
   || cp "$root/crates/proxyboy-app/assets/mark.svg" "$out/mark.svg" 2>/dev/null || true
 
 # api/latest: the newest release that is a version, its change log (one change per
-# line of each release's notes) and its zip downloads, in the shape the app reads
-# (crates/*-host/src/update.rs). Drafts and pre-releases are left out.
+# line of each release's notes), its zip downloads in the shape the app reads
+# (crates/*-host/src/update.rs), and its disk images for the download button.
+# Drafts and pre-releases are left out.
 gh api "repos/$repo/releases?per_page=100" --paginate > "$out/releases.raw.json"
 jq -s 'add
   | map(select(.draft == false and .prerelease == false))
@@ -37,6 +38,15 @@ jq -s 'add
           | map(gsub("^\\s*[-*]\\s*"; "") | gsub("\\s+$"; ""))
           | map(select(. != "" and (startswith("#") | not))))
       }),
+      installers: (.[0].assets
+        | map(select(.name | endswith(".dmg")))
+        | map({
+            arch: (if (.name | test("arm64|aarch64")) then "arm64" else "x64" end),
+            url: .browser_download_url,
+            fileName: .name,
+            size: .size,
+            sha256: ((.digest // "") | ltrimstr("sha256:"))
+          })),
       downloads: (.[0].assets
         | map(select(.name | endswith(".zip")))
         | map({
