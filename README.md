@@ -66,11 +66,7 @@ That installs **Reroute.app** and puts the `reroute` command on your PATH. Or [d
 | --- | --- |
 | Apple silicon Mac, macOS 13 or later | `Reroute-<version>-arm64.dmg` (the zip beside it is what the app's own update check downloads) |
 
-Open the disk image, drag **Reroute.app** to Applications and open it. The app is not notarized, so if macOS says it "is damaged and can't be opened", run this in Terminal and open it again:
-
-```bash
-xattr -dr com.apple.quarantine /Applications/Reroute.app
-```
+Open the disk image, drag **Reroute.app** to Applications and open it. The app is signed with a Developer ID and notarized by Apple, so it opens without a warning.
 
 The app also carries `reroute`, the same proxy in a terminal: see [In the terminal](#in-the-terminal).
 
@@ -119,6 +115,9 @@ The window has one frame: the top bar, the view, and the status bar. Tools open 
 | `redirect <url> → <host, host:port or url>` | makes the redirect and opens it; a full URL on the right is split over the fields |
 | `script` | opens Scripting |
 | `script <url>` | makes a script with the starter code and opens it |
+| `store` | opens Scripting with the Store panel |
+| `store clear` | empties the script store |
+| `store <key>` | opens the Store panel at that key |
 | `expose` | opens Exposed ports |
 | `expose <port> → <host[:port]>` | exposes the port onto that host (port 443 when none is given) |
 | `expose <port> → any` | exposes the port onto any host named in the path, for paired devices only |
@@ -320,7 +319,8 @@ crates/reroute-core/    Engine: no UI dependency
   src/forward.rs          forward proxy with HTTPS interception (hudsucker)
   src/expose.rs           exposed port listeners
   src/rules/              mocks, redirects, exposed ports, URL matcher
-  src/script.rs           JavaScript sandbox for scripts
+  src/script.rs           JavaScript sandbox for scripts, with the `reroute.store` API
+  src/kv.rs               the script store: keys, values, limits, expiry, and its change signal
   src/store.rs            in-memory store of flows and trace lines, and change events
   src/trace.rs            trace lines sent by apps
   src/devices.rs          pairing code and paired devices
@@ -336,6 +336,7 @@ crates/reroute-host/    Shell logic with no UI
 crates/reroute-logic/   Pure logic shared by the window and the terminal UI
   src/command.rs          the command grammar and its suggestions
   src/filters.rs          flow filters; src/format.rs, json_diff.rs, http_message.rs, the rule parts and drafts
+  src/store_parts.rs      how the Store panels show values and times
   src/mock_traffic.rs     generated traffic for `--mock`
 crates/reroute-app/     The app
   src/main.rs             startup: engine, saved look, window, menus, keys
@@ -373,6 +374,7 @@ Everything lives in `~/Library/Application Support/Reroute/`:
 - `update.json` update server address and whether to check automatically
 - `mcp.json` whether AI agents may connect, and on which port
 - `devices.json` the pairing code and the devices paired to use exposed ports
+- `store.json` the script store: what scripts keep with `reroute.store` (and `context.sharedState`), written within a second of a change
 - `mocks/` files written by the mock editor
 - `system-proxy-backup.json` present while Reroute is the macOS proxy: the settings to put back
 - `crash.log` where the app crashed and how it got there, appended on each crash (and on a failure the engine recovered from); it starts over once it grows past 256 KiB. A crash also puts back the system proxy
@@ -385,7 +387,7 @@ The app asks an update server for the latest version, announces a newer one in t
 
 The settings (`settings`, or ⌘,) hold, under "Updates and look", the address of the update server and the "Check automatically" option (on by default). With an address set, the app checks shortly after launch and every 6 hours. A newer version shows as a blue "Update to x.y.z" button at the right end of the status bar; clicking it opens the change log (every version newer than the installed one) and a Download button. "Check now" in the settings checks the address as typed, saved or not; the `update` command checks the saved one. An address saved empty goes back to the built-in one; to stop the automatic checks, untick the option.
 
-To install a downloaded update, quit Reroute, unzip the file and replace `Reroute.app` in Applications. The app downloads the zip itself because it is not notarized: a zip saved by a browser is quarantined and macOS then refuses to open the app inside.
+To install a downloaded update, quit Reroute, unzip the file and replace `Reroute.app` in Applications. The app downloads the zip itself, so the copy it unpacks is never quarantined by a browser.
 
 <details>
 <summary>The update server's answer, and how the app reads it</summary>
@@ -433,7 +435,7 @@ The address is a URL that answers a GET with the latest release as JSON. The web
    gh release upload v<version> release/Reroute-<version>-arm64.zip --clobber
    ```
 
-   The identity can also be set as `REROUTE_SIGN_IDENTITY`. The app is signed with the hardened runtime and a timestamp, but notarisation is not automated yet, so the released app is not notarized.
+   The identity can also be set as `REROUTE_SIGN_IDENTITY`. The app is signed with the hardened runtime and a timestamp, and `--notarize` notarizes and staples it.
 3. Rebuild the website: `gh workflow run pages.yml` (or Actions → Pages → Run workflow). The download page, the change log and `/api/latest` then show the new version, and installed apps offer it on their next check. Without this, the site picks the release up on its daily build.
 
 ## Trace
@@ -486,10 +488,41 @@ async function onResponse(context, url, request, response) {
 ```
 
 - **Answer without the server** skips the server: `onResponse` starts from an empty 200 and builds the whole answer.
-- `context.sharedState` is an object kept between calls (for counters, tokens and the like). It is shared by all scripts and lost when the app quits.
+- `context.sharedState` is the older way to keep values between calls. It stays: it is now kept in [the store](#the-store) under `shared.` keys (so it survives restarts, each key is written atomically, and the Store panel shows it), but it is deprecated. The first time a script touches it in an app run, the console warns once for that script, and it will be removed in a later version. Use `reroute.store`.
 - `console.log`, `info`, `warn` and `error` go to the console under the editor, as do errors thrown by the script. A script that fails leaves the request or response unchanged.
 - Scripts are plain JavaScript run in a sandbox: no network access, timers, imports or file access (other than `bodyFilePath`). A call is stopped after 5 seconds. Bodies over 20 MB skip the script.
 - A response edited by a script is sent uncompressed. Mock answers are not passed through `onResponse`.
+
+### The store
+
+`reroute.store` keeps values between calls, shared by every script, and keeps them across restarts. Values are JSON.
+
+```js
+reroute.store.get("token")                        // undefined when absent
+reroute.store.set("token", value, { ttl: 3600 })  // ttl in seconds, optional
+reroute.store.update("hits", n => (n ?? 0) + 1)   // read-modify-write, atomic
+reroute.store.increment("hits", 1)
+reroute.store.delete("token")
+reroute.store.keys("session:")                    // by prefix, sorted
+reroute.store.clear()
+```
+
+A token captured from one answer and sent with the next requests:
+
+```js
+async function onResponse(context, url, request, response) {
+  if (url.endsWith("/login")) reroute.store.set("token", response.body.token, { ttl: 3600 });
+  return response;
+}
+
+async function onRequest(context, url, request) {
+  const token = reroute.store.get("token");
+  if (token) request.headers["Authorization"] = `Bearer ${token}`;
+  return request;
+}
+```
+
+The limits: 10,000 keys, 256 KB a value, 16 MB in all; a `set` past them throws, and the console shows it. An expired key reads as absent. The store is kept in `store.json` in the [data folder](#data) and survives restarts, so tokens and cookies a script stores end up on disk; `store clear` empties it. The Store panel on the Scripting screen (`store`, or `store <key>` to land on a key) shows every key with its value, when it was written and when it expires, in the window and in the terminal; a value can be edited there as JSON, a key deleted, and the whole store cleared.
 
 ## AI agents (MCP)
 
@@ -515,6 +548,8 @@ What an agent can do:
 | `set_capturing`, `clear_flows` | pause or resume recording, remove flows and trace lines |
 | `save_mock`, `save_redirect`, `save_script`, `save_exposed_port` | create or replace a rule; a mock's answer can be given inline |
 | `set_rule_enabled`, `delete_rule` | switch a rule or a whole tool on or off, remove a rule |
+| `get_store` | the script store: every key, or those under a prefix, with its value, when it was written and when it expires |
+| `set_store_key`, `delete_store_key` | put a JSON value under a key, with an optional time to live in seconds; remove a key |
 
 An agent sends its own traffic through the proxy the usual way (`curl -x http://127.0.0.1:9090 --cacert <certificate> …`); `get_status` gives it both values. To follow what your code does, it adds temporary trace lines (see [Trace](#trace)), runs the app and reads `get_trace`. Rules an agent saves show up in the window at once and stay until removed.
 

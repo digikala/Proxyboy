@@ -197,10 +197,12 @@ async fn a_client_can_initialize_and_see_every_tool() {
         [
             "clear_flows",
             "delete_rule",
+            "delete_store_key",
             "get_flow",
             "get_rules",
             "get_script_logs",
             "get_status",
+            "get_store",
             "get_trace",
             "list_flows",
             "list_trace_lines",
@@ -211,6 +213,7 @@ async fn a_client_can_initialize_and_see_every_tool() {
             "search_flows",
             "set_capturing",
             "set_rule_enabled",
+            "set_store_key",
             "wait_for_flows",
         ]
     );
@@ -676,6 +679,83 @@ async fn the_other_rule_kinds_are_created_switched_and_deleted() {
         crate::files::load_rules(&harness.core.data_dir),
         harness.core.engine.rules().await
     );
+}
+
+#[tokio::test]
+async fn the_script_store_is_read_and_changed_by_an_agent() {
+    let harness = start().await;
+    let empty = harness.ok("get_store", json!({})).await;
+    assert_eq!(empty, json!({ "count": 0, "entries": [] }));
+
+    // A key with a time to live, and one that is kept.
+    let token = harness
+        .ok(
+            "set_store_key",
+            json!({ "key": "session:token", "value": "abc", "ttl": 3600 }),
+        )
+        .await;
+    assert_eq!(token["saved"], true);
+    assert_eq!(token["entry"]["key"], "session:token");
+    assert_eq!(token["entry"]["value"], "abc");
+    let updated = token["entry"]["updated"].as_u64().unwrap();
+    let expires = token["entry"]["expires"].as_u64().unwrap();
+    assert!(
+        (3_599_000..=3_601_000).contains(&(expires - updated)),
+        "{token}"
+    );
+    let hits = harness
+        .ok(
+            "set_store_key",
+            json!({ "key": "hits", "value": { "count": 3, "tags": ["a"] } }),
+        )
+        .await;
+    assert!(hits["entry"].get("expires").is_none(), "{hits}");
+
+    // Listed sorted, with the engine's store behind it; a prefix narrows the list.
+    let all = harness.ok("get_store", json!({})).await;
+    assert_eq!(all["count"], 2);
+    assert_eq!(all["entries"][0]["key"], "hits");
+    assert_eq!(
+        all["entries"][0]["value"],
+        json!({ "count": 3, "tags": ["a"] })
+    );
+    assert_eq!(all["entries"][1]["key"], "session:token");
+    let some = harness
+        .ok("get_store", json!({ "prefix": "session:" }))
+        .await;
+    assert_eq!(some["count"], 1);
+    assert_eq!(some["entries"][0]["key"], "session:token");
+    assert_eq!(
+        harness.core.engine.kv().get("session:token"),
+        Some(json!("abc"))
+    );
+
+    // A refused value answers the store's own message.
+    assert!(harness
+        .fails("set_store_key", json!({ "key": "", "value": 1 }))
+        .await
+        .contains("cannot be empty"));
+    let big = "x".repeat(300 * 1024);
+    assert!(harness
+        .fails("set_store_key", json!({ "key": "big", "value": big }))
+        .await
+        .contains("256 KB"));
+    assert_eq!(harness.ok("get_store", json!({})).await["count"], 2);
+
+    // Replacing keeps one key; deleting says whether there was one.
+    harness
+        .ok("set_store_key", json!({ "key": "hits", "value": 4 }))
+        .await;
+    assert_eq!(harness.core.engine.kv().get("hits"), Some(json!(4)));
+    let gone = harness
+        .ok("delete_store_key", json!({ "key": "hits" }))
+        .await;
+    assert_eq!(gone, json!({ "key": "hits", "deleted": true }));
+    let again = harness
+        .ok("delete_store_key", json!({ "key": "hits" }))
+        .await;
+    assert_eq!(again["deleted"], false);
+    assert_eq!(harness.core.kv_entries("").len(), 1);
 }
 
 #[tokio::test]

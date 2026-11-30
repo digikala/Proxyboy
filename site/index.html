@@ -162,8 +162,7 @@ reroute --mock       # generated traffic, nothing on the machine changes</code><
           <pre><code>brew install --cask digikala/tap/reroute</code></pre>
           <p>Installs <strong>Reroute.app</strong> and puts the <code>reroute</code> command on your PATH.</p>
           <h3>Download</h3>
-          <p>Get the disk image for your Mac from the <a href="https://github.com/{{repo}}/releases/latest">latest release</a>, open it, drag <strong>Reroute.app</strong> to Applications and open it. The app is not notarized, so if macOS says it is damaged, run this once and open it again:</p>
-          <pre><code>xattr -dr com.apple.quarantine /Applications/Reroute.app</code></pre>
+          <p>Get the disk image for your Mac from the <a href="https://github.com/{{repo}}/releases/latest">latest release</a>, open it, drag <strong>Reroute.app</strong> to Applications and open it. The app is signed with a Developer ID and notarized by Apple, so it opens without a warning.</p>
           <p>The app checks this site for newer versions shortly after launch and every six hours, and downloads the update itself.</p>
         </div>
         <div>

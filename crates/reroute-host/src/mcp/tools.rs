@@ -49,6 +49,7 @@ Reroute is an HTTP(S) debugging proxy running on this Mac. These tools read the 
 - A mock answers a request from saved content, a redirect sends it to another server, a script changes the request or response in JavaScript, and an exposed port forwards a local port to a remote host (or, with anyDomain, to whichever server the request names at the start of its path). The first enabled rule that matches a request wins; a rule you create is put first.
 - Flows carry the client that sent them: a program on this Mac by name, a phone or another machine by its IP address. Pass `client` to list_flows, search_flows or wait_for_flows to follow one device.
 - Rules stay in place until removed, and the user sees them in the app. Remove the ones you only needed for a test.
+- Scripts keep values between calls in the script store (reroute.store in their code: tokens, counters, flags), which survives restarts. get_store reads it, set_store_key and delete_store_key change it; the user sees it in the Store panel of the Scripting screen.
 - Captured traffic can hold credentials such as tokens and cookies. Do not send them anywhere they were not already going.";
 
 type ToolResult = Result<String, String>;
@@ -196,6 +197,30 @@ pub struct SetRuleEnabledArgs {
     /// The rule to switch. Leave out to switch the whole kind (all rules of this kind) on or off.
     id: Option<String>,
     enabled: bool,
+}
+
+#[derive(Debug, Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", default)]
+pub struct GetStoreArgs {
+    /// Only the keys that start with this text, such as "session:" or "shared.". Leave out for every key.
+    prefix: Option<String>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SetStoreKeyArgs {
+    /// The key, at most 256 bytes. Scripts read it with reroute.store.get(key).
+    key: String,
+    /// Any JSON value: a string, number, boolean, array or object. At most 256 KB.
+    value: Value,
+    /// Seconds until the key expires. Leave out to keep it until it is deleted.
+    ttl: Option<u64>,
+}
+
+#[derive(Debug, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteStoreKeyArgs {
+    key: String,
 }
 
 // ---------------------------------------------------------------- rules
@@ -773,7 +798,7 @@ impl RerouteTools {
     }
 
     #[tool(
-        description = "Creates or replaces a script: JavaScript that changes matching traffic. Define `async function onRequest(context, url, request)` returning the request (fields: method, scheme, host, port, path, queries, headers, body) and/or `async function onResponse(context, url, request, response)` returning the response (fields: statusCode, headers, body, or bodyFilePath to answer with a file). JSON and form bodies are objects, other text is a string. Set runOnRequest / runOnResponse for the functions to call; answerWithoutServer skips the server and lets onResponse build the whole answer from an empty 200. context.sharedState is kept between calls. console output and errors go to get_script_logs. No network, timers or imports; a call is stopped after 5 seconds. Leave `id` out to create; with an `id` the rule is replaced as a whole.",
+        description = "Creates or replaces a script: JavaScript that changes matching traffic. Define `async function onRequest(context, url, request)` returning the request (fields: method, scheme, host, port, path, queries, headers, body) and/or `async function onResponse(context, url, request, response)` returning the response (fields: statusCode, headers, body, or bodyFilePath to answer with a file). JSON and form bodies are objects, other text is a string. Set runOnRequest / runOnResponse for the functions to call; answerWithoutServer skips the server and lets onResponse build the whole answer from an empty 200. reroute.store (get, set, update, increment, delete, keys, clear) keeps values between calls and across restarts; context.sharedState is deprecated. console output and errors go to get_script_logs. No network, timers or imports; a call is stopped after 5 seconds. Leave `id` out to create; with an `id` the rule is replaced as a whole.",
         name = "save_script",
         annotations(
             title = "Save a script",
@@ -908,6 +933,56 @@ impl RerouteTools {
             _ => json!({ "allOfKind": true }),
         };
         to_json(&json!({ "enabled": args.enabled, "applied": scope }))
+    }
+
+    #[tool(
+        description = "The script store: the keys scripts keep with reroute.store, sorted, each with its JSON value, when it was written (updated, ms since the epoch) and when it expires (expires, left out for a key that is kept). Expired keys are not listed. Pass a prefix to see one group of keys. context.sharedState lives under the shared. prefix.",
+        annotations(title = "Get the script store", read_only_hint = true)
+    )]
+    async fn get_store(&self, Parameters(args): Parameters<GetStoreArgs>) -> ToolResult {
+        let prefix = args.prefix.unwrap_or_default();
+        let entries = self.core.kv_entries(&prefix);
+        to_json(&json!({ "count": entries.len(), "entries": entries }))
+    }
+
+    #[tool(
+        description = "Puts a JSON value in the script store under a key, replacing what was there; scripts read it with reroute.store.get(key) at their next call. With ttl the key expires after that many seconds. A key that is too long, a value over 256 KB or a store that is full (10000 keys, 16 MB) is refused with the reason.",
+        name = "set_store_key",
+        annotations(
+            title = "Set a store key",
+            read_only_hint = false,
+            destructive_hint = false,
+            idempotent_hint = true
+        )
+    )]
+    async fn set_store_key(&self, Parameters(args): Parameters<SetStoreKeyArgs>) -> ToolResult {
+        let key = args.key;
+        self.core
+            .kv_set(&key, args.value, args.ttl.map(Duration::from_secs))?;
+        let entry = self
+            .core
+            .kv_entries(&key)
+            .into_iter()
+            .find(|entry| entry.key == key);
+        to_json(&json!({ "saved": true, "entry": entry }))
+    }
+
+    #[tool(
+        description = "Removes one key from the script store. deleted is false when there was nothing under the key.",
+        name = "delete_store_key",
+        annotations(
+            title = "Delete a store key",
+            read_only_hint = false,
+            destructive_hint = true,
+            idempotent_hint = true
+        )
+    )]
+    async fn delete_store_key(
+        &self,
+        Parameters(args): Parameters<DeleteStoreKeyArgs>,
+    ) -> ToolResult {
+        let deleted = self.core.kv_delete(&args.key);
+        to_json(&json!({ "key": args.key, "deleted": deleted }))
     }
 }
 
