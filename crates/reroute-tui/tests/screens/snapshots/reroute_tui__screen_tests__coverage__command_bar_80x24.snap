@@ -1,0 +1,29 @@
+---
+source: crates/reroute-tui/src/../tests/screens/coverage.rs
+assertion_line: 18
+expression: shot(&mut model)
+---
+" reroute   > mock, redirect, s…   [pair] ● 192.168.1.20:9090 +1 [pause] [clear] "
+" L╭──────────────────────────────────────────────────────────────────────────╮  "
+" [│ > Type a verb, or search 40 flows                                    esc │d "
+"  │──────────────────────────────────────────────────────────────────────────│E "
+"  │ VERBS                                                                    │s "
+"  │ capture   capture pause | resume |… Record traffic            recording  │s "
+"  │ find      find <text>               Search every header and…             │s "
+"  │ mock      mock <url> → <file | fol… Answer from a local file       1 on  │s "
+"  │ redirect  redirect <url> → <host>   Send to another server         1 on  │s "
+"  │ script    script <url>              Change it with JavaScri…       1 on  │s "
+"──│ expose    expose <port> → <host | … Open a local port onto …    2 ports  │──"
+"  │ pair      pair [port]               Show the QR code for a …  0 devices  │  "
+"  │ diff      diff <#a> <#b>            Compare two JSON bodies              │  "
+"  │ trace     trace [text]              App log lines between c…    7 lines  │  "
+"  │ connect   connect mac | android | … Certificate and device …             │  "
+"  │ skip      skip <host>               Leave a host encrypted      0 hosts  │  "
+"  │ delegate  delegate on | off         Let AI agents connect                │  "
+"  │ settings  settings                  Open the settings                    │  "
+"  │ theme     theme dark | light | sys… Dark, light, or as macO…             │  "
+"  │ layout    layout right | bottom | … Where the inspector sits             │  "
+"  │──────────────────────────────────────────────────────────────────────────│  "
+"  │ up down move   tab complete   enter run   a number jumps to that flow, … │  "
+"  ╰──────────────────────────────────────────────────────────────────────────╯  "
+" 40 flows · 7 trace lines · …  follow  Ctrl+K command  Ctrl+F find  space pause "

@@ -1,0 +1,29 @@
+---
+source: crates/reroute-tui/src/screens/connect/tests.rs
+assertion_line: 132
+expression: shot(&mut model)
+---
+" reroute   >  connect  mac · and… Ctrl+K   [capture esc] ● 192.168.1.20:9090 +1 "
+" Connect                                                                        "
+" Point something at 192.168.1.20:9090 and let it trust the certificate.         "
+"                                                                                "
+" ╭────────────────────────────────────────────────────────────────────────────╮ "
+" │ This Mac                                                                   │ "
+" │                                                                            │ "
+" │ ● Root certificate is trusted                               [ Show file ]  │ "
+" │   Reroute CA · valid until 2036-11-30                                      │ "
+" │   SHA-256 3F:9A:11:C2:7B:04:DE:55:90:1A:6C:EE:42:B8:0D:73                  │ "
+" │                                                                            │ "
+" │ ▸●  macOS sends HTTP and HTTPS through Reroute                             │ "
+" │     The proxy settings it had come back when you switch this off or quit.  │ "
+" │                                                                            │ "
+" │ [ Install the reroute command ]                                            │ "
+" │ Links /usr/local/bin/reroute to this program, so reroute runs in any       │ "
+" │ terminal.                                                                  │ "
+" │                                                                            │ "
+" │ The certificate and its key are made on first launch and never leave this  │ "
+" │ Mac.                                                                       │ "
+" ╰────────────────────────────────────────────────────────────────────────────╯ "
+"                                                                                "
+" ╭────────────────────────────────────────────────────────────────────────────╮ "
+" certificate trusted · system pr…  Ctrl+K command  Ctrl+, settings  esc capture "

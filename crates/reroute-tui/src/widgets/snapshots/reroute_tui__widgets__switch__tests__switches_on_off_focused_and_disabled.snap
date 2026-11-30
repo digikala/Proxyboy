@@ -1,0 +1,9 @@
+---
+source: crates/reroute-tui/src/widgets/switch.rs
+expression: out
+---
+"▸ ● Mocks               "
+"▸●  Redirects           "
+"▸ ● Scripts             "
+"▸ ● Disabled on         "
+"▸●                      "

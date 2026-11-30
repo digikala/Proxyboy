@@ -1,5 +1,0 @@
----
-source: crates/proxyboy-tui/src/widgets/tooltip.rs
-expression: out
----
-"Only paired devices may use i…"

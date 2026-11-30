@@ -1,21 +1,21 @@
-# Proxyboy
+# Reroute
 
 The gate your app's traffic runs through.
 
 <p align="center">
-  <img src="docs/screenshots/hero.jpg" alt="Proxyboy's capture view with the flow table and a JSON answer in the inspector, in front of the Mocks and Trace screens" width="920">
+  <img src="docs/screenshots/hero.jpg" alt="Reroute's capture view: the flow table with rule tags and a JSON answer in the inspector" width="920">
 </p>
 
-[![CI](https://github.com/digikala/Proxyboy/actions/workflows/ci.yml/badge.svg)](https://github.com/digikala/Proxyboy/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/digikala/Proxyboy)](https://github.com/digikala/Proxyboy/releases/latest)
-[![License](https://img.shields.io/github/license/digikala/Proxyboy)](LICENSE)
-[![Website](https://img.shields.io/website?url=https%3A%2F%2Fhexboy.github.io%2FProxyboy-website%2F&label=website)](https://hexboy.github.io/Proxyboy-website/)
+[![CI](https://github.com/digikala/reroute/actions/workflows/ci.yml/badge.svg)](https://github.com/digikala/reroute/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/digikala/reroute)](https://github.com/digikala/reroute/releases/latest)
+[![License](https://img.shields.io/github/license/digikala/reroute)](LICENSE)
+[![Website](https://img.shields.io/website?url=https%3A%2F%2Fdigikala.github.io%2Freroute%2F&label=website)](https://digikala.github.io/reroute/)
 
-Proxyboy is an HTTP(S) debugging proxy for macOS. It sits between your app and the network: it captures the app's API calls, answers them from local files, sends them to other servers, changes them with JavaScript, and exposes remote servers on local ports. You change the traffic, not the app or its server.
+Reroute is an HTTP(S) debugging proxy for macOS. It sits between your app and the network: it captures the app's API calls, answers them from local files, sends them to other servers, changes them with JavaScript, and exposes remote servers on local ports. You change the traffic, not the app or its server.
 
 It is one native window, built in Rust and drawn with [GPUI](https://www.gpui.rs) and gpui-component on top of the proxy engine. Every tool is a verb, and the verb is also its command in the command bar (⌘K), so most of the app is a few keystrokes away.
 
-The change log and the user guide are on the website: <https://hexboy.github.io/Proxyboy-website/>.
+The change log and the user guide are on the website: <https://digikala.github.io/reroute/>.
 
 ## Contents
 
@@ -54,21 +54,21 @@ Not included yet: breakpoints, request compose/repeat, WebSocket message inspect
 
 ## Quick start
 
-**1. Get the app.** [Download the latest Proxyboy](https://github.com/digikala/Proxyboy/releases/latest): on the release page, pick the file for your machine under Assets.
+**1. Get the app.** [Download the latest Reroute](https://github.com/digikala/reroute/releases/latest): on the release page, pick the file for your machine under Assets.
 
 | Machine | File |
 | --- | --- |
-| Apple silicon Mac, macOS 13 or later | `Proxyboy-<version>-arm64.zip` |
+| Apple silicon Mac, macOS 13 or later | `Reroute-<version>-arm64.zip` |
 
-Unzip the file, drag **Proxyboy.app** to Applications and open it. The app is not notarized, so if macOS says it "is damaged and can't be opened", run this in Terminal and open it again:
+Unzip the file, drag **Reroute.app** to Applications and open it. The app is not notarized, so if macOS says it "is damaged and can't be opened", run this in Terminal and open it again:
 
 ```bash
-xattr -dr com.apple.quarantine /Applications/Proxyboy.app
+xattr -dr com.apple.quarantine /Applications/Reroute.app
 ```
 
-The app also carries `proxyboy`, the same proxy in a terminal: see [In the terminal](#in-the-terminal).
+The app also carries `reroute`, the same proxy in a terminal: see [In the terminal](#in-the-terminal).
 
-Or [build it from source](#run-and-build-from-source) with `cargo run -p proxyboy-app`. There is no Windows build for now: see [Windows](#windows).
+Or [build it from source](#run-and-build-from-source) with `cargo run -p reroute-app`. There is no Windows build for now: see [Windows](#windows).
 
 **2. Trust the certificate.** Press ⌘K, type `connect` and press Enter. The Connect screen trusts the root certificate on this Mac and switches the macOS system proxy; it also sets up Android devices over adb and iOS simulators, and has the steps for a real iPhone or iPad. The proxy listens on port 9090 by default.
 
@@ -189,7 +189,7 @@ JavaScript `onRequest` / `onResponse` functions that change matching traffic, wi
   <img src="docs/screenshots/trace.png" alt="The Trace screen listing trace lines between flows, with one line selected and its data shown as a JSON tree" width="920">
 </p>
 
-Your app can send trace lines to Proxyboy; the Trace screen lists them between the flows, in the order things happened. How to send one is under [Trace](#trace).
+Your app can send trace lines to Reroute; the Trace screen lists them between the flows, in the order things happened. How to send one is under [Trace](#trace).
 
 #### `diff`: two JSON documents side by side
 
@@ -219,18 +219,18 @@ Dark, light, dim, high contrast, paper and tide, or matching macOS (`theme dark`
 
 ## In the terminal
 
-`proxyboy` is Proxyboy in a terminal: the same frame, tools, commands and engine, drawn with [ratatui](https://ratatui.rs). It runs its own engine on the same data folder, so it shares the rules, settings and look with the app; run one of them at a time.
+`reroute` is Reroute in a terminal: the same frame, tools, commands and engine, drawn with [ratatui](https://ratatui.rs). It runs its own engine on the same data folder, so it shares the rules, settings and look with the app; run one of them at a time.
 
-It sits inside the app at `Proxyboy.app/Contents/MacOS/proxyboy-tui`. To put it on your PATH as `proxyboy`, type `install cli` in either command bar, the window's or the terminal's (or press **Install the proxyboy command** in the This Mac card of `connect`): that links `/usr/local/bin/proxyboy` to it. When `/usr/local/bin` is not yours to write, it tells you the `sudo ln -s` line to run instead. From the source tree, `cargo run -p proxyboy-tui`, or `target/debug/proxyboy-tui` after `cargo build --workspace`.
+It sits inside the app at `Reroute.app/Contents/MacOS/reroute-tui`. To put it on your PATH as `reroute`, type `install cli` in either command bar, the window's or the terminal's (or press **Install the reroute command** in the This Mac card of `connect`): that links `/usr/local/bin/reroute` to it. When `/usr/local/bin` is not yours to write, it tells you the `sudo ln -s` line to run instead. From the source tree, `cargo run -p reroute-tui`, or `target/debug/reroute-tui` after `cargo build --workspace`.
 
 | Command | What it does |
 | --- | --- |
-| `proxyboy` | opens Proxyboy in this terminal |
-| `proxyboy app` | opens the window instead |
-| `proxyboy --port <port>` | listens on that port for this run |
-| `proxyboy --data-dir <dir>` | keeps the files in that folder instead of the app's |
-| `proxyboy --theme <name>` | paints this run in a theme (`theme <name>` in the command bar is what saves one) |
-| `proxyboy --mock` | generated traffic on a scratch data folder, with the flags of [Develop](#develop) |
+| `reroute` | opens Reroute in this terminal |
+| `reroute app` | opens the window instead |
+| `reroute --port <port>` | listens on that port for this run |
+| `reroute --data-dir <dir>` | keeps the files in that folder instead of the app's |
+| `reroute --theme <name>` | paints this run in a theme (`theme <name>` in the command bar is what saves one) |
+| `reroute --mock` | generated traffic on a scratch data folder, with the flags of [Develop](#develop) |
 
 What differs from the window:
 
@@ -238,7 +238,7 @@ What differs from the window:
 - Ctrl+,, Ctrl+1 to Ctrl+7, Ctrl+0 and Ctrl+Shift+R only arrive in a terminal that speaks the kitty keyboard protocol (kitty, WezTerm, Ghostty, foot, Alacritty; not Terminal.app). Elsewhere type `settings`, the tool's name (`mock` … `connect`), `capture`, or `capture pause` / `resume` in the command bar.
 - The Alt verbs (Alt+S, Alt+R, Alt+W, Alt+D) need Option to act as Meta: in Terminal.app, Settings → Profiles → Keyboard → Use Option as Meta key; in iTerm, Settings → Profiles → Keys → Left Option key: Esc+.
 - Lists and the code view also take `j` and `k`, `g` and `G` (top and bottom), Ctrl+D and Ctrl+U (half a page), beside the arrows and page keys.
-- `quit` in the command bar, or Ctrl+Q, quits, and puts back the system proxy if Proxyboy switched it on.
+- `quit` in the command bar, or Ctrl+Q, quits, and puts back the system proxy if Reroute switched it on.
 - The mouse clicks, scrolls and drags the splitters. A file or folder is chosen in a picker or typed with Tab completion.
 - Shift+Enter (the previous match in a find box) also needs the kitty keyboard protocol; ↑ does the same in any terminal.
 
@@ -247,10 +247,10 @@ What differs from the window:
 Prerequisites: Rust, installed with [rustup](https://rustup.rs). `rust-toolchain.toml` pins the toolchain (1.100.0, with rustfmt and clippy), and rustup installs it the first time cargo runs in this folder. On macOS the Xcode Command Line Tools are enough: the Metal shaders are compiled when the app starts.
 
 ```bash
-cargo run -p proxyboy-app
+cargo run -p reroute-app
 ```
 
-Build the release app and export it to `release/` (`Proxyboy.app` with the `proxyboy` command inside, plus `Proxyboy-<version>-<arch>.zip` for sharing):
+Build the release app and export it to `release/` (`Reroute.app` with the `reroute` command inside, plus `Reroute-<version>-<arch>.zip` for sharing):
 
 ```bash
 cargo xtask bundle
@@ -260,7 +260,7 @@ The app is built for the Mac it is built on, and `release/` is emptied first.
 
 | Option | What it does |
 | --- | --- |
-| `--sign <identity>` | signs for distribution with a "Developer ID Application: …" identity, given by name or by its SHA-1 from `security find-identity -v -p codesigning`, with the hardened runtime and a timestamp. Also read from `PROXYBOY_SIGN_IDENTITY`. Without it the signature is ad hoc |
+| `--sign <identity>` | signs for distribution with a "Developer ID Application: …" identity, given by name or by its SHA-1 from `security find-identity -v -p codesigning`, with the hardened runtime and a timestamp. Also read from `REROUTE_SIGN_IDENTITY`. Without it the signature is ad hoc |
 | `--no-runtime-shaders` | compiles the Metal shaders ahead of time. Needs full Xcode (`xcrun metal`) |
 | `--target <triple>` | Windows only: builds for another target (`aarch64-pc-windows-msvc` or `x86_64-pc-windows-msvc`) |
 
@@ -270,17 +270,17 @@ The proxy listens on port 9090 by default. Type `connect` in the command bar to 
 
 | Command | What it does |
 | --- | --- |
-| `cargo run -p proxyboy-app -- --mock` | The app against generated traffic, with a made-up update server that reports a newer version |
-| `cargo run -p proxyboy-app --example gallery` | The widget gallery: every widget in every state, in all six themes, without the engine |
-| `cargo run -p proxyboy-tui` | Proxyboy in the terminal (`-- --mock` for generated traffic, with the flags below) |
-| `cargo run -p proxyboy-tui --example tui_gallery` | The terminal widget gallery, without the engine |
-| `cargo test -p proxyboy-app` | App unit tests: the command parser, filters, the screens' logic and the keys |
-| `cargo test -p proxyboy-logic` | The pure logic: the command grammar, filters, formatting, JSON diff, mock traffic |
-| `cargo test -p proxyboy-host` | Tests of the shell logic: the agent endpoint and the update check |
-| `cargo test -p proxyboy-core` | Engine unit tests and end-to-end tests on loopback |
+| `cargo run -p reroute-app -- --mock` | The app against generated traffic, with a made-up update server that reports a newer version |
+| `cargo run -p reroute-app --example gallery` | The widget gallery: every widget in every state, in all six themes, without the engine |
+| `cargo run -p reroute-tui` | Reroute in the terminal (`-- --mock` for generated traffic, with the flags below) |
+| `cargo run -p reroute-tui --example tui_gallery` | The terminal widget gallery, without the engine |
+| `cargo test -p reroute-app` | App unit tests: the command parser, filters, the screens' logic and the keys |
+| `cargo test -p reroute-logic` | The pure logic: the command grammar, filters, formatting, JSON diff, mock traffic |
+| `cargo test -p reroute-host` | Tests of the shell logic: the agent endpoint and the update check |
+| `cargo test -p reroute-core` | Engine unit tests and end-to-end tests on loopback |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Lint: clippy's default set with no warnings left, as `[workspace.lints]` in the root `Cargo.toml` states |
 | `cargo fmt --all` | Format |
-| `cargo run -p proxyboy-core --example headless` | The engine without the app, printing requests to the terminal |
+| `cargo run -p reroute-core --example headless` | The engine without the app, printing requests to the terminal |
 
 Flags that go with `--mock` (ignored without it):
 
@@ -293,12 +293,12 @@ Flags that go with `--mock` (ignored without it):
 | `--update noarch` | the release has no zip for this Mac |
 | `--update badzip` | the download fails |
 
-Under `--mock` the engine still runs, on a scratch data folder (`proxyboy-mock` in the system's temporary folder, kept between runs), so rules and settings are saved for real but never in your own data folder. Everything that would change the machine is faked: the keychain, the system proxy, adb and simctl are never touched.
+Under `--mock` the engine still runs, on a scratch data folder (`reroute-mock` in the system's temporary folder, kept between runs), so rules and settings are saved for real but never in your own data folder. Everything that would change the machine is faked: the keychain, the system proxy, adb and simctl are never touched.
 
 Try the headless engine with curl:
 
 ```bash
-curl -x http://127.0.0.1:9090 --cacert "$TMPDIR/proxyboy-headless/ca/proxyboy-ca.pem" https://example.com/
+curl -x http://127.0.0.1:9090 --cacert "$TMPDIR/reroute-headless/ca/reroute-ca.pem" https://example.com/
 ```
 
 The CI workflow (`.github/workflows/ci.yml`) checks every pull request and every push to `main` on a macOS runner: `cargo fmt --all -- --check`, the clippy line above, and `cargo test --workspace --no-fail-fast`.
@@ -309,7 +309,7 @@ The CI workflow (`.github/workflows/ci.yml`) checks every pull request and every
 <summary>The workspace, crate by crate</summary>
 
 ```
-crates/proxyboy-core/    Engine: no UI dependency
+crates/reroute-core/    Engine: no UI dependency
   src/pipeline.rs         the path every request takes (capture, rules, forwarding, the proxy's own pages)
   src/forward.rs          forward proxy with HTTPS interception (hudsucker)
   src/expose.rs           exposed port listeners
@@ -320,18 +320,18 @@ crates/proxyboy-core/    Engine: no UI dependency
   src/devices.rs          pairing code and paired devices
   src/ca.rs               root certificate
   tests/engine.rs         end-to-end tests
-crates/proxyboy-host/    Shell logic with no UI
+crates/reroute-host/    Shell logic with no UI
   src/core.rs             the engine and what the UI asks of it, shared by the UI and the MCP endpoint
   src/files.rs            the saved files in the data folder
   src/stream.rs           flow events batched for the UI
   src/mcp/                MCP endpoint for AI agents: server, tools, tests
   src/update.rs           update check and download
   src/system/             macOS proxy and keychain, adb, simctl, and the Windows proxy and certificate store
-crates/proxyboy-logic/   Pure logic shared by the window and the terminal UI
+crates/reroute-logic/   Pure logic shared by the window and the terminal UI
   src/command.rs          the command grammar and its suggestions
   src/filters.rs          flow filters; src/format.rs, json_diff.rs, http_message.rs, the rule parts and drafts
   src/mock_traffic.rs     generated traffic for `--mock`
-crates/proxyboy-app/     The app
+crates/reroute-app/     The app
   src/main.rs             startup: engine, saved look, window, menus, keys
   src/bridge.rs           the engine's async work and flow events, brought to the UI
   src/actions.rs          the app's actions and their keys
@@ -339,14 +339,14 @@ crates/proxyboy-app/     The app
   src/commands.rs         what the commands do
   src/prefs.rs            ui-prefs.json
   src/model/              app state: status and rules, flows, the window's state, devices, updates
-  src/theme/              the six themes painted (their names and choices are in proxyboy-logic)
+  src/theme/              the six themes painted (their names and choices are in reroute-logic)
   src/widgets/            buttons, fields, switches, dialogs and the other small parts
   src/views/              the window: top bar, command bar, live rules, find row, sources, flow table, inspector, status bar
   src/screens/            each tool's screen in its own folder (mock, redirect, script, expose, diff, trace, connect), rules/ for what the rule screens share, and the update dialog
   examples/gallery.rs     the widget gallery
   assets/                 fonts and icons
-  packaging/              Info.plist and the icon of Proxyboy.app
-crates/proxyboy-tui/     The `proxyboy` command (the `proxyboy-tui` binary): the app in a terminal, on ratatui
+  packaging/              Info.plist and the icon of Reroute.app
+crates/reroute-tui/     The `reroute` command (the `reroute-tui` binary): the app in a terminal, on ratatui
 xtask/                  Build tasks: `cargo xtask bundle`
 Cargo.toml              The workspace: the version, the shared dependencies and the lint rule
 rust-toolchain.toml     The pinned Rust toolchain
@@ -355,20 +355,20 @@ rust-toolchain.toml     The pinned Rust toolchain
 
 </details>
 
-Five crates and a build task: `proxyboy-core` is the engine and has no UI dependency, `proxyboy-host` is the shell logic with no UI (shared by the window and the MCP endpoint), `proxyboy-logic` is the pure logic (command grammar, filters, formatting, JSON diff, mock traffic) with no gpui dependency, `proxyboy-app` is the app, `proxyboy-tui` is the `proxyboy` command (built as `proxyboy-tui`, and linked as `proxyboy` by `install cli`), and `xtask` holds `cargo xtask bundle`.
+Five crates and a build task: `reroute-core` is the engine and has no UI dependency, `reroute-host` is the shell logic with no UI (shared by the window and the MCP endpoint), `reroute-logic` is the pure logic (command grammar, filters, formatting, JSON diff, mock traffic) with no gpui dependency, `reroute-app` is the app, `reroute-tui` is the `reroute` command (built as `reroute-tui`, and linked as `reroute` by `install cli`), and `xtask` holds `cargo xtask bundle`.
 
 ## Data
 
-Everything lives in `~/Library/Application Support/com.proxyboy.desktop/`:
+Everything lives in `~/Library/Application Support/Reroute/`:
 
-- `ca/` root certificate and its private key, `proxyboy-ca.pem` and `proxyboy-ca.key` (generated on first launch, never leaves the Mac)
+- `ca/` root certificate and its private key, `reroute-ca.pem` and `reroute-ca.key` (generated on first launch, never leaves the Mac)
 - `settings.json`, `rules.json`
 - `ui-prefs.json` how the window looks: the theme, pinned hosts with their order and sort, column widths and which optional columns are shown, splitter sizes. The app works without it; a missing or damaged file only means nothing is remembered
 - `update.json` update server address and whether to check automatically
 - `mcp.json` whether AI agents may connect, and on which port
 - `devices.json` the pairing code and the devices paired to use exposed ports
 - `mocks/` files written by the mock editor
-- `system-proxy-backup.json` present while Proxyboy is the macOS proxy: the settings to put back
+- `system-proxy-backup.json` present while Reroute is the macOS proxy: the settings to put back
 - `crash.log` where the app crashed and how it got there, appended on each crash (and on a failure the engine recovered from); it starts over once it grows past 256 KiB. A crash also puts back the system proxy
 
 Flows and trace lines are kept in memory only and are gone when the app quits.
@@ -379,20 +379,20 @@ The app asks an update server for the latest version, announces a newer one in t
 
 The settings (`settings`, or ⌘,) hold, under "Updates and look", the address of the update server and the "Check automatically" option (on by default). With an address set, the app checks shortly after launch and every 6 hours. A newer version shows as a blue "Update to x.y.z" button at the right end of the status bar; clicking it opens the change log (every version newer than the installed one) and a Download button. "Check now" in the settings checks the address as typed, saved or not; the `update` command checks the saved one. An address saved empty goes back to the built-in one; to stop the automatic checks, untick the option.
 
-To install a downloaded update, quit Proxyboy, unzip the file and replace `Proxyboy.app` in Applications. The app downloads the zip itself because it is not notarized: a zip saved by a browser is quarantined and macOS then refuses to open the app inside.
+To install a downloaded update, quit Reroute, unzip the file and replace `Reroute.app` in Applications. The app downloads the zip itself because it is not notarized: a zip saved by a browser is quarantined and macOS then refuses to open the app inside.
 
 <details>
 <summary>The update server's answer, and how the app reads it</summary>
 
-The address is a URL that answers a GET with the latest release as JSON. The website ([hexboy/Proxyboy-website](https://github.com/hexboy/Proxyboy-website)) publishes it on GitHub Pages at `/api/latest`, built from this repository's GitHub releases:
+The address is a URL that answers a GET with the latest release as JSON. The website (`site/` in this repository, published at <https://digikala.github.io/reroute/>) publishes it on GitHub Pages at `/api/latest`, built from this repository's GitHub releases:
 
 ```json
 {
   "version": "1.2.0",
   "publishedAt": "2026-11-23T12:28:52Z",
   "downloads": [
-    { "arch": "arm64", "url": "https://github.com/digikala/Proxyboy/releases/download/v1.2.0/Proxyboy-1.2.0-arm64.zip",
-      "fileName": "Proxyboy-1.2.0-arm64.zip", "size": 8327434, "sha256": "<lowercase hex>" }
+    { "arch": "arm64", "url": "https://github.com/digikala/reroute/releases/download/v1.2.0/Reroute-1.2.0-arm64.zip",
+      "fileName": "Reroute-1.2.0-arm64.zip", "size": 8327434, "sha256": "<lowercase hex>" }
   ],
   "changelog": [
     { "version": "1.2.0", "date": "2026-11-23T12:28:52Z", "changes": ["One line per change", "..."] },
@@ -404,9 +404,9 @@ The address is a URL that answers a GET with the latest release as JSON. The web
 - `arch` is `arm64` (Apple silicon) or `x64` (Intel); the app takes the entry for the Mac it runs on. Only `version` and, per download, `arch` and `url` are required. The zip can be hosted on any site; a relative `url` is resolved against the address.
 - `changelog` lists releases in any order; the app shows the ones newer than the installed version, newest first.
 - A 404 with `{"error": "..."}` means no release has been published yet, which counts as up to date.
-- The zip is saved to `~/Downloads` under its `fileName`, else the name at the end of its `url`, else `Proxyboy-<version>-<arch>.zip` (as `Proxyboy-1.2.0-arm64 (1).zip` and so on if the name is taken), and is kept only if it is a zip archive and matches `sha256` (or, without a checksum, `size`) when the endpoint gives one. The link has to answer with the zip itself, not with a page that offers it.
-- Update requests never go through a proxy, so they do not appear among the captured flows even while Proxyboy is the system proxy. Certificates are checked by macOS, so a server with a certificate from a company CA in the keychain works, as does plain `http://`.
-- The address a fresh install starts with is `DEFAULT_UPDATE_ENDPOINT` in `crates/proxyboy-host/src/update.rs`: `https://hexboy.github.io/Proxyboy-website/api/latest`.
+- The zip is saved to `~/Downloads` under its `fileName`, else the name at the end of its `url`, else `Reroute-<version>-<arch>.zip` (as `Reroute-1.2.0-arm64 (1).zip` and so on if the name is taken), and is kept only if it is a zip archive and matches `sha256` (or, without a checksum, `size`) when the endpoint gives one. The link has to answer with the zip itself, not with a page that offers it.
+- Update requests never go through a proxy, so they do not appear among the captured flows even while Reroute is the system proxy. Certificates are checked by macOS, so a server with a certificate from a company CA in the keychain works, as does plain `http://`.
+- The address a fresh install starts with is `DEFAULT_UPDATE_ENDPOINT` in `crates/reroute-host/src/update.rs`: `https://digikala.github.io/reroute/api/latest`.
 - On Windows the app would take the entry whose `arch` is `windows-arm64` or `windows-x64`. Windows builds are paused, so no release carries one for now.
 
 </details>
@@ -414,7 +414,7 @@ The address is a URL that answers a GET with the latest release as JSON. The web
 ## Releasing
 
 1. Set `version` under `[workspace.package]` in the root `Cargo.toml` and get that commit onto `main`. It is the only place: the three crates inherit it, and the bundle, the update check and the agent endpoint use it. `Cargo.lock` follows on the next build; commit it too.
-2. Tag it `v<version>` and push the tag: `git tag v1.2.0 && git push origin v1.2.0`. The Release workflow (`.github/workflows/release.yml`) builds the Apple silicon app on a macOS runner with `cargo xtask bundle`, creates the GitHub release for the tag and attaches `Proxyboy-<version>-arm64.zip`. It stops before building when the tag is not on `main` or does not match that version. Windows releases are paused: nothing for Windows is built or attached.
+2. Tag it `v<version>` and push the tag: `git tag v1.2.0 && git push origin v1.2.0`. The Release workflow (`.github/workflows/release.yml`) builds the Apple silicon app on a macOS runner with `cargo xtask bundle`, creates the GitHub release for the tag and attaches `Reroute-<version>-arm64.zip`. It stops before building when the tag is not on `main` or does not match that version. Windows releases are paused: nothing for Windows is built or attached.
 
    The release notes are the change log, one change per line. They are the tag's own message when the tag has one (`git tag -a v1.2.0`, a change per line), and otherwise the subject of each commit since the last version tag. Edit them on the release afterwards if they need it.
 
@@ -422,11 +422,11 @@ The address is a URL that answers a GET with the latest release as JSON. The web
 
    ```bash
    cargo xtask bundle --sign "Developer ID Application: …"
-   gh release upload v<version> release/Proxyboy-<version>-arm64.zip --clobber
+   gh release upload v<version> release/Reroute-<version>-arm64.zip --clobber
    ```
 
-   The identity can also be set as `PROXYBOY_SIGN_IDENTITY`. The app is signed with the hardened runtime and a timestamp, but notarisation is not automated yet, so the released app is not notarized.
-3. Rebuild the website: `gh workflow run pages.yml -R hexboy/Proxyboy-website` (or Actions → Pages → Run workflow in [hexboy/Proxyboy-website](https://github.com/hexboy/Proxyboy-website)). The download page, the change log and `/api/latest` then show the new version, and installed apps offer it on their next check. Without this, the site picks the release up on its daily build.
+   The identity can also be set as `REROUTE_SIGN_IDENTITY`. The app is signed with the hardened runtime and a timestamp, but notarisation is not automated yet, so the released app is not notarized.
+3. Rebuild the website: `gh workflow run pages.yml` (or Actions → Pages → Run workflow). The download page, the change log and `/api/latest` then show the new version, and installed apps offer it on their next check. Without this, the site picks the release up on its daily build.
 
 ## Trace
 
@@ -436,12 +436,12 @@ A trace line is one HTTP request to the proxy itself:
 
 | The code runs | Send to |
 |---|---|
-| in an app or web page whose traffic goes through the proxy (phone, emulator, browser) | `http://proxyboy.gate/trace`, or `https://proxyboy.gate/trace` from an HTTPS page |
+| in an app or web page whose traffic goes through the proxy (phone, emulator, browser) | `http://reroute.gate/trace`, or `https://reroute.gate/trace` from an HTTPS page |
 | on this Mac without the proxy (Node, a script, a backend) | `http://127.0.0.1:9090/trace` (the proxy port) |
-| in an app that calls an exposed port | `http://<mac-ip>:<port>/proxyboy.gate/trace` |
+| in an app that calls an exposed port | `http://<mac-ip>:<port>/reroute.gate/trace` |
 
 ```js
-fetch('http://proxyboy.gate/trace', { method: 'POST', body: JSON.stringify({ message: 'flag checked', level: 'info', tag: 'flags', data: { enabled } }) });
+fetch('http://reroute.gate/trace', { method: 'POST', body: JSON.stringify({ message: 'flag checked', level: 'info', tag: 'flags', data: { enabled } }) });
 ```
 
 ```bash
@@ -485,10 +485,10 @@ async function onResponse(context, url, request, response) {
 
 ## AI agents (MCP)
 
-Proxyboy can serve a [Model Context Protocol](https://modelcontextprotocol.io) endpoint, so an agent such as Claude Code or Cursor can look at the traffic and set up rules while it works on your app. It is off until you switch it on: `delegate on`, or "Let AI agents on this Mac connect" on the AI agents card of the Connect screen (`connect agents`). The address is then `http://127.0.0.1:9191/mcp` (Streamable HTTP; the port can be changed on the card).
+Reroute can serve a [Model Context Protocol](https://modelcontextprotocol.io) endpoint, so an agent such as Claude Code or Cursor can look at the traffic and set up rules while it works on your app. It is off until you switch it on: `delegate on`, or "Let AI agents on this Mac connect" on the AI agents card of the Connect screen (`connect agents`). The address is then `http://127.0.0.1:9191/mcp` (Streamable HTTP; the port can be changed on the card).
 
 ```sh
-claude mcp add --transport http proxyboy http://127.0.0.1:9191/mcp
+claude mcp add --transport http reroute http://127.0.0.1:9191/mcp
 ```
 
 Other agents take the same address in their MCP settings. The card has a button that copies the address and one that copies the command above.
@@ -520,11 +520,11 @@ An exposed port forwards a local port to a remote host, so the client needs no c
 
 ### Several hosts on one exposed port
 
-"Reaches" set to **Several, picked by a header** gives a port a default remote host and a table of more domains. A request picks one with a header (`X-Proxyboy-Target` unless the port names another):
+"Reaches" set to **Several, picked by a header** gives a port a default remote host and a table of more domains. A request picks one with a header (`X-Reroute-Target` unless the port names another):
 
 ```bash
 curl http://localhost:4000/v1/home                                # default remote host
-curl -H 'X-Proxyboy-Target: search' http://localhost:4000/v1/query  # the domain whose header value is "search"
+curl -H 'X-Reroute-Target: search' http://localhost:4000/v1/query  # the domain whose header value is "search"
 ```
 
 The header value is the name given to the domain on the port, or its host name. The header is removed before the request is forwarded. A value that matches no domain gets a 400 that lists the accepted values.
@@ -543,13 +543,13 @@ So the change in the app is one line: put `http://<mac-ip>:<port>/` in front of 
 
 Redirects and cookies are put in the port's terms on the way back, so the app stays on the port: a `Location` gets the server's prefix, and a cookie loses `Domain` and `Secure` and gets the prefix on its `Path`. The captured response still shows what the server sent.
 
-The app's trace lines go to `http://<mac-ip>:<port>/proxyboy.gate/trace`, the same page as `http://proxyboy.gate/trace`.
+The app's trace lines go to `http://<mac-ip>:<port>/reroute.gate/trace`, the same page as `http://reroute.gate/trace`.
 
 ### Pairing devices with a QR code
 
 Tick **Only paired devices may use it** on a port (it comes on with any host) and the port answers 403 to every address except this Mac and the devices that have paired. The pair panel on the right of the Exposed ports screen (`pair`, or `pair <port>`) shows the QR code and the devices paired so far, where they can be removed. With no such port yet, it offers to make one.
 
-The code holds one address: `http://<mac-ip>:<port>/proxyboy.gate/pair?token=<token>`. Only a device on the network of `<mac-ip>` can use it, so the choice under the code names this Mac's networks (Wi-Fi, Ethernet, VPN) with the likeliest one first and says who can scan it; a VPN address is reachable only from the same VPN. Choose Other address… to type one by hand. The app scans it and sends a GET to that address, optionally with `&name=<what to call the device>`. The answer is JSON:
+The code holds one address: `http://<mac-ip>:<port>/reroute.gate/pair?token=<token>`. Only a device on the network of `<mac-ip>` can use it, so the choice under the code names this Mac's networks (Wi-Fi, Ethernet, VPN) with the likeliest one first and says who can scan it; a VPN address is reachable only from the same VPN. Choose Other address… to type one by hand. The app scans it and sends a GET to that address, optionally with `&name=<what to call the device>`. The answer is JSON:
 
 ```json
 { "ok": true, "endpoint": "http://192.168.1.10:8888", "device": "192.168.1.44", "name": "Pixel 8" }
@@ -579,11 +579,11 @@ What to know:
 
 ## Windows
 
-Windows is paused. The current app has not been built or tested on Windows. The last release with a Windows installer is [1.1.1](https://github.com/digikala/Proxyboy/releases/tag/v1.1.1) (`Proxyboy-1.1.1-windows-x64-setup.exe`); it stays on the release page and is not updated.
+Windows is paused. The current app has not been built or tested on Windows. The last release with a Windows installer is [1.1.1](https://github.com/digikala/reroute/releases/tag/v1.1.1) (`Reroute-1.1.1-windows-x64-setup.exe`); it stays on the release page and is not updated.
 
 What is missing:
 
-- an installer (`cargo xtask bundle` on Windows only zips `Proxyboy.exe`)
+- an installer (`cargo xtask bundle` on Windows only zips `Reroute.exe`)
 - the icon and version information in the exe
 - a menu bar
 

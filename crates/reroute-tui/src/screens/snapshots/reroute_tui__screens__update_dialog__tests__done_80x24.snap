@@ -1,0 +1,29 @@
+---
+source: crates/reroute-tui/src/screens/update_dialog.rs
+assertion_line: 710
+expression: shot(&mut model)
+---
+" reroute   > mock, redirect, s…   [pair] ● 192.168.1.20:9090 +1 [pause] [clear] "
+" LIV╭──────────────────────────────────────────────────────────────────────╮    "
+" [ e│ Software update                                                    x │ped "
+"▸ # ├──────────────────────────────────────────────────────────────────────┤IME "
+"  1 │                                                                      │ ms "
+"    │  Reroute 1.2.0 is available                                          │    "
+"    │  You have 1.1.0 → 1.2.0 · published November 23, 2026                │    "
+"    │                                                                      │    "
+"    │  WHAT'S NEW                                                          │    "
+"    │  ──────────────────────────────────────────────────────────────────  │    "
+"────│  1.2.0  November 23, 2026                                         ┃  │────"
+"    │   ·  Updates: the app tells you when a newer version is out and   │  │    "
+"    │                                                                      │    "
+"    │  Reroute-1.2.0-arm64.zip  7.9 MB                                     │    "
+"    │  ╭────────────────────────────────────────────────────────────────╮  │    "
+"    │  │ Saved to ~/Downloads/Reroute-1.2.0-arm64.zip                   │  │    "
+"    │  │ To install, quit Reroute, unzip the file and replace           │  │    "
+"    │  │ Reroute.app in Applications with the new one.                  │  │    "
+"    │  ╰────────────────────────────────────────────────────────────────╯  │    "
+"    │                                                                      │    "
+"    ├──────────────────────────────────────────────────────────────────────┤    "
+"    │                                         [ Close ] [ Show in Finder ] │    "
+"    ╰──────────────────────────────────────────────────────────────────────╯    "
+" 1 flow · 0 trace lines · kept in m…  follow  Ctrl+K command  ● Update to 1.2.0 "

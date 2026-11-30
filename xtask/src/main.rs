@@ -4,16 +4,16 @@
 //! `cargo xtask bundle` builds the GPUI app in release mode and exports it to `./release`:
 //!
 //! On macOS:
-//!   release/Proxyboy.app                      ready to run or drag to /Applications,
+//!   release/Reroute.app                      ready to run or drag to /Applications,
 //!                                             with the terminal UI inside it
-//!                                             (Contents/MacOS/proxyboy-tui, which
-//!                                             `install cli` links as `proxyboy`)
-//!   release/Proxyboy-<version>-<arch>.zip     the same app, zipped for sharing
+//!                                             (Contents/MacOS/reroute-tui, which
+//!                                             `install cli` links as `reroute`)
+//!   release/Reroute-<version>-<arch>.zip     the same app, zipped for sharing
 //!
 //! On Windows:
-//!   release/Proxyboy-<version>-windows-<arch>.zip   Proxyboy.exe, zipped (no installer yet)
+//!   release/Reroute-<version>-windows-<arch>.zip   Reroute.exe, zipped (no installer yet)
 //!
-//! The zip names are the ones the update check looks for (`proxyboy-host/src/update.rs`).
+//! The zip names are the ones the update check looks for (`reroute-host/src/update.rs`).
 
 use std::env;
 use std::fs;
@@ -21,15 +21,15 @@ use std::path::{Path, PathBuf};
 use std::process::{exit, Command};
 
 /// The app's name, and the name of its executable (`[[bin]]` of the app's crate).
-const PRODUCT: &str = "Proxyboy";
+const PRODUCT: &str = "Reroute";
 /// The cargo package of the app.
-const PACKAGE: &str = "proxyboy-app";
-/// The cargo package of the `proxyboy` command (the terminal UI), and its `[[bin]]`. It
-/// goes beside the app in `Contents/MacOS` as `proxyboy-tui`, not `proxyboy`: macOS
-/// disks are case insensitive by default, so `proxyboy` and the app's `Proxyboy` would
-/// be one file. `install cli` links `/usr/local/bin/proxyboy` to it.
-const CLI_PACKAGE: &str = "proxyboy-tui";
-const CLI_BIN: &str = "proxyboy-tui";
+const PACKAGE: &str = "reroute-app";
+/// The cargo package of the `reroute` command (the terminal UI), and its `[[bin]]`. It
+/// goes beside the app in `Contents/MacOS` as `reroute-tui`, not `reroute`: macOS
+/// disks are case insensitive by default, so `reroute` and the app's `Reroute` would
+/// be one file. `install cli` links `/usr/local/bin/reroute` to it.
+const CLI_PACKAGE: &str = "reroute-tui";
+const CLI_BIN: &str = "reroute-tui";
 
 const USAGE: &str = "\
 cargo xtask bundle [options]
@@ -41,7 +41,7 @@ cargo xtask bundle [options]
   --sign <identity>       macOS: sign for distribution with this identity, a
                           \"Developer ID Application: …\" name or its SHA-1 from
                           `security find-identity -v -p codesigning`. Also read from
-                          PROXYBOY_SIGN_IDENTITY. Without it the signature is ad hoc.
+                          REROUTE_SIGN_IDENTITY. Without it the signature is ad hoc.
 ";
 
 fn main() {
@@ -64,7 +64,7 @@ impl Options {
         let mut options = Options {
             target: None,
             runtime_shaders: true,
-            sign: env::var("PROXYBOY_SIGN_IDENTITY")
+            sign: env::var("REROUTE_SIGN_IDENTITY")
                 .ok()
                 .filter(|identity| !identity.is_empty()),
         };
@@ -206,7 +206,7 @@ fn bundle_mac(root: &Path, version: &str, options: &Options) {
 
     println!("\n{PRODUCT} {version} exported:");
     println!("  {}", relative(root, &app));
-    println!("  {}  (the proxyboy command)", relative(root, &cli));
+    println!("  {}  (the reroute command)", relative(root, &cli));
     println!("  {}  ({})", relative(root, &zip), megabytes(&zip));
     match &options.sign {
         Some(identity) => println!("  signed as {identity} (not notarised)"),
@@ -219,7 +219,7 @@ fn bundle_windows(root: &Path, version: &str, options: &Options) {
         Some(triple) => release_arch(triple.split('-').next().unwrap_or_default()),
         None => release_arch(env::consts::ARCH),
     };
-    // The `proxyboy` command is not shipped on Windows (.claude/tui-port/PLAN.md,
+    // The `reroute` command is not shipped on Windows (.claude/tui-port/PLAN.md,
     // decision 4).
     let dir = build_release(root, options, PACKAGE);
     let name = format!("{PRODUCT}.exe");

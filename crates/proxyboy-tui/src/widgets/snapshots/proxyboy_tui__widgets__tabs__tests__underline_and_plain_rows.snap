@@ -1,8 +1,0 @@
----
-source: crates/proxyboy-tui/src/widgets/tabs.rs
-expression: out
----
-"Summary   Request   Response   Cookies   Auth     "
-"          ───────                                 "
-"headers  body  raw                                "
-"Summary   Request   Res…                          "

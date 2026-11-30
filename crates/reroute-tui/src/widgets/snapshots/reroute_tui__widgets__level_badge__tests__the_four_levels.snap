@@ -1,0 +1,5 @@
+---
+source: crates/reroute-tui/src/widgets/level_badge.rs
+expression: out
+---
+"debug info warn error   "

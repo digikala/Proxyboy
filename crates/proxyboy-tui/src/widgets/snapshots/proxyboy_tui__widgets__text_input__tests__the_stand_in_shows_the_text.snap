@@ -1,9 +1,0 @@
----
-source: crates/proxyboy-tui/src/widgets/text_input.rs
-expression: out
----
-"┌──────────────────┐"
-"│{                 │"
-"│  "ok": true      │"
-"│}                 │"
-"└──────────────────┘"

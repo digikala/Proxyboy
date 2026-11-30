@@ -1,0 +1,5 @@
+---
+source: crates/reroute-tui/src/widgets/button.rs
+expression: out
+---
+"              [ Open another ] [ Close ]"

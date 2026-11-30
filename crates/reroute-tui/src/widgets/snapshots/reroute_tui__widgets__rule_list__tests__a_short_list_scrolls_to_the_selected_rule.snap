@@ -1,0 +1,12 @@
+---
+source: crates/reroute-tui/src/widgets/rule_list.rs
+expression: out
+---
+" Mocks            ▸ ● [ New  Ctrl+N ] "
+" Answer requests with a file instead  "
+" of the server.                       "
+"──────────────────────────────────────"
+" ▸●  * cdn.example.com/*.png      off "
+"     → images/                        "
+"                                      "
+"                                      "

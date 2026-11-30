@@ -1,0 +1,29 @@
+---
+source: crates/reroute-tui/src/../tests/screens/coverage.rs
+assertion_line: 18
+expression: shot(&mut model)
+---
+" reroute   > mock, redirect, s…   [pair] ● 192.168.1.20:9090 +1 [pause] [clear] "
+" LIVE RULES [ mock 1 on ] [ redirect 1 on ] [ script 1 on ]                     "
+" [ expose :4000 :8888 ]                      HTTPS decrypted · no hosts skipped "
+"▸ #     METHOD  CODE HOST       PATH         RULE       TYPE      SIZE     TIME "
+"  1     GET     200  static.sh… /images/ban…            webp     47 KB    67 ms "
+"  2     GET     200  stage.exa… /v1/discove…  expose    json    2.1 KB   104 ms "
+"  4     POST    204  tracker.e… /collect                none       0 B   178 ms "
+"┃ 5     GET     200  api.shop.… /v1/cart/     script    json    1.6 KB   215 ms "
+"  6     POST    200  api.shop.… /v1/user/lo…            json    1.9 KB   252 ms "
+"  7     GET     204  connectiv… /generate_2…            none       0 B   289 ms "
+"┃ 8     DELETE  404  api.shop.… /v1/cart/it…  script    json      54 B   326 ms "
+"  9     POST    200  api.shop.… /v1/user/up…            json    2.7 KB   363 ms "
+"  11    PUT     500  api.shop.… /v1/profile…            text      21 B    37 ms "
+"  12    GET     200  api.shop.… /v1/address…            json    2.2 KB    74 ms "
+"  13    GET     200  www.examp… /assets/app…            js        58 B   111 ms "
+"  14    GET     200  feeds.exa… /rss.xml                xml      117 B   148 ms "
+"┃ 15    GET     200  api.shop.… /v1/search/…  redirect  json    1.6 KB   185 ms "
+"  16    GET     304  www.examp… /assets/app…            css        0 B   222 ms "
+"┃ 18    GET     200  api.shop.… /v1/applica…  mock      json    2.4 KB   296 ms "
+"  19    POST    200  www.examp… /graphql                json    2.7 KB   333 ms "
+"  20    GET     200  api.shop.… /v1/assets/…            json    1.6 KB   370 ms "
+"  21    GET     200  static.sh… /images/ban…            webp     47 KB   407 ms "
+"  22    GET     200  stage.exa… /v1/discove…  expose    json    2.2 KB    44 ms "
+" 40 flows · 7 trace lines · …  follow  Ctrl+K command  Ctrl+F find  space pause "

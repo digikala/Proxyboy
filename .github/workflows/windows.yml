@@ -35,9 +35,9 @@ jobs:
       - name: Build the app
         run: cargo xtask bundle
 
-      # The release zip holding Proxyboy.exe.
+      # The release zip holding Reroute.exe.
       - uses: actions/upload-artifact@v7
         with:
-          name: Proxyboy-windows-x64
+          name: Reroute-windows-x64
           path: release/*.zip
           if-no-files-found: error

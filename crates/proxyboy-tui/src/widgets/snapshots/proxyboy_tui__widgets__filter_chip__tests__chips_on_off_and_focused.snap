@@ -1,5 +1,0 @@
----
-source: crates/proxyboy-tui/src/widgets/filter_chip.rs
-expression: out
----
-"[2xx] [4xx] [5xx]   "

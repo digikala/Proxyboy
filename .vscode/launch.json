@@ -3,12 +3,12 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "proxyboy (terminal)",
+      "name": "reroute (terminal)",
       "type": "lldb",
       "request": "launch",
       "cargo": {
-        "args": ["build", "--package", "proxyboy-tui", "--bin", "proxyboy-tui"],
-        "filter": { "name": "proxyboy-tui", "kind": "bin" }
+        "args": ["build", "--package", "reroute-tui", "--bin", "reroute-tui"],
+        "filter": { "name": "reroute-tui", "kind": "bin" }
       },
       "args": ["--mock"],
       "cwd": "${workspaceFolder}",

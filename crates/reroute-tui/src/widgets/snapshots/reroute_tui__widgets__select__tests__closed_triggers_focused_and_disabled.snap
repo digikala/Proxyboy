@@ -1,0 +1,7 @@
+---
+source: crates/reroute-tui/src/widgets/select.rs
+expression: out
+---
+" URL      ▾   "
+" Host     ▾   "
+" Path     ▾   "
