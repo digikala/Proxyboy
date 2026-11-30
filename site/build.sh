@@ -12,7 +12,7 @@ root=$(cd "$here/.." && pwd)
 
 rm -rf "$out"
 mkdir -p "$out/api" "$out/screenshots" "$out/guide/screenshots"
-cp "$here"/index.html "$here"/site.css "$out"/
+cp "$here"/index.html "$here"/site.css "$out"/ && cp -R "$here"/fonts "$out"/fonts
 cp "$here"/screenshots/* "$out/screenshots/" 2>/dev/null || true
 cp "$root"/docs/screenshots/* "$out/guide/screenshots/" 2>/dev/null || true
 cp "$root/crates/reroute-app/assets/mark.svg" "$out/mark.svg" 2>/dev/null \

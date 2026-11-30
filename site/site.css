@@ -1,32 +1,57 @@
-/* The Reroute website. Light by default, dark when the system asks for it. */
+/* The Reroute website, in the app's own palettes (crates/reroute-app/src/theme/palettes.rs)
+   and fonts: light by default, dark when the system asks for it. */
+@font-face { font-family: "IBM Plex Sans"; font-weight: 400; src: url("fonts/IBMPlexSans-Regular.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 500; src: url("fonts/IBMPlexSans-Medium.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "IBM Plex Sans"; font-weight: 600; src: url("fonts/IBMPlexSans-SemiBold.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; src: url("fonts/IBMPlexMono-Regular.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; src: url("fonts/IBMPlexMono-Medium.ttf") format("truetype"); font-display: swap; }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 600; src: url("fonts/IBMPlexMono-SemiBold.ttf") format("truetype"); font-display: swap; }
+
 :root {
-  --bg: #fbfbfa;
+  --bg: #f3f4f0;
   --panel: #ffffff;
-  --ink: #1a1a1a;
-  --muted: #5d5d5a;
-  --faint: #8a8a86;
-  --line: #e6e6e2;
-  --accent: #1f6feb;
-  --accent-ink: #ffffff;
-  --mark: #9fe01a;
-  --code-bg: #f1f1ee;
-  --shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 12px 40px rgba(0, 0, 0, 0.10);
-  --radius: 12px;
+  --raised: #f3f4f0;
+  --raised-hover: #e6e9e0;
+  --ink: #14171a;
+  --muted: #465059;
+  --faint: #5c666f;
+  --line: #daddd5;
+  --strong: #c3c8be;
+  --signal: #c6f135;
+  --on-signal: #14171a;
+  --signal-fg: #466300;
+  --signal-bg: #eef9c9;
+  --signal-line: #a9cf2a;
+  --wire: #1f5fbf;
+  --script: #5c33b3;
+  --code-bg: #f3f4f0;
+  --shadow: 0 1px 2px rgba(20, 23, 26, 0.08), 0 14px 40px rgba(20, 23, 26, 0.16);
+  --radius: 10px;
   --gutter: 16px;
   --max: 1080px;
+  --sans: "IBM Plex Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #111213;
-    --panel: #18191b;
-    --ink: #ececea;
-    --muted: #a7a7a3;
-    --faint: #767672;
-    --line: #2a2b2e;
-    --accent: #6aa5ff;
-    --accent-ink: #0b1220;
-    --code-bg: #1f2023;
-    --shadow: 0 1px 2px rgba(0, 0, 0, 0.5), 0 12px 40px rgba(0, 0, 0, 0.55);
+    --bg: #0a0c0f;
+    --panel: #101317;
+    --raised: #171b21;
+    --raised-hover: #1e242b;
+    --ink: #e8ecef;
+    --muted: #a3adb8;
+    --faint: #7c8793;
+    --line: #222831;
+    --strong: #2e3640;
+    --signal: #c6f135;
+    --on-signal: #0a0c0f;
+    --signal-fg: #c6f135;
+    --signal-bg: rgba(198, 241, 53, 0.09);
+    --signal-line: rgba(198, 241, 53, 0.45);
+    --wire: #8ab8ff;
+    --script: #b9a3ff;
+    --code-bg: #171b21;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.6), 0 14px 40px rgba(0, 0, 0, 0.7);
   }
 }
 
@@ -36,13 +61,13 @@ body {
   margin: 0;
   background: var(--bg);
   color: var(--ink);
-  font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  font: 16px/1.55 var(--sans);
   -webkit-font-smoothing: antialiased;
 }
-a { color: var(--accent); text-decoration: none; }
+a { color: var(--wire); text-decoration: none; }
 a:hover { text-decoration: underline; }
 code, kbd, pre {
-  font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  font-family: var(--mono);
   font-size: 0.92em;
 }
 code, kbd {
@@ -63,8 +88,8 @@ img { max-width: 100%; height: auto; display: block; }
 /* Grid and flex children must not grow to a screenshot's or a code line's own width. */
 .feature > *, .two > *, .verb, .hero, section, .wrap { min-width: 0; }
 h1, h2, h3 { line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 0.5em; }
-h1 { font-size: clamp(2rem, 5vw, 3.2rem); font-weight: 700; }
-h2 { font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 650; }
+h1 { font-size: clamp(2rem, 5vw, 3.2rem); font-weight: 600; }
+h2 { font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 600; }
 h3 { font-size: 1.15rem; font-weight: 600; }
 p { margin: 0 0 1em; }
 .wrap { max-width: var(--max); margin: 0 auto; padding: 0 var(--gutter); }
@@ -77,29 +102,32 @@ p { margin: 0 0 1em; }
   border-bottom: 1px solid var(--line);
 }
 .top .wrap { display: flex; align-items: center; gap: 20px; min-height: 56px; flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; }
-.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 650; }
+.brand { display: flex; align-items: center; gap: 10px; color: var(--ink); font-family: var(--mono); font-weight: 600; }
 .brand img { width: 24px; height: 24px; }
 .top nav { margin-left: auto; display: flex; gap: 18px; font-size: 0.95rem; flex-wrap: wrap; }
 @media (max-width: 640px) { .top nav { gap: 12px; } .top nav a.wide { display: none; } }
 .top nav a { color: var(--muted); }
 .top nav a:hover { color: var(--ink); text-decoration: none; }
+.top nav a { font-family: var(--mono); font-size: 0.9rem; }
 
 /* Hero */
 .hero { padding: 48px 0 24px; text-align: center; overflow: hidden; }
 .hero p.lead { font-size: 1.2rem; color: var(--muted); max-width: 46rem; margin: 0 auto 1.6em; }
 .cta { display: inline-flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .button {
-  display: inline-block; padding: 10px 18px; border-radius: 10px;
-  background: var(--accent); color: var(--accent-ink); font-weight: 600;
+  display: inline-block; padding: 10px 18px; border-radius: 8px;
+  background: var(--signal); color: var(--on-signal); font-weight: 600;
+  border: 1px solid var(--signal-line);
 }
-.button:hover { text-decoration: none; filter: brightness(1.08); }
-.button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
+.button:hover { text-decoration: none; filter: brightness(1.04); }
+.button.ghost { background: var(--panel); color: var(--ink); border: 1px solid var(--strong); }
+.button.ghost:hover { background: var(--raised-hover); filter: none; }
 .hero small { display: block; color: var(--faint); margin-top: 10px; font-size: 0.85rem; }
 .brew { display: flex; justify-content: center; margin-top: 16px; }
 .brew.left { justify-content: flex-start; margin: 0 0 12px; }
 .brew .box {
   display: inline-flex; align-items: center; gap: 12px; max-width: 100%;
-  background: var(--code-bg); border-radius: 8px; padding: 8px 8px 8px 14px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 7px 7px 14px;
 }
 .brew .box code { background: none; padding: 0; overflow-x: auto; white-space: nowrap; }
 .brew .copy {
@@ -107,7 +135,7 @@ p { margin: 0 0 1em; }
   padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line);
   background: var(--panel); color: var(--ink);
 }
-.brew .copy:hover { border-color: var(--accent); color: var(--accent); }
+.brew .copy:hover { border-color: var(--signal-line); background: var(--signal-bg); color: var(--signal-fg); }
 .shot {
   margin: 32px auto 0; border-radius: var(--radius); overflow: hidden;
   box-shadow: var(--shadow); border: 1px solid var(--line); background: var(--panel);
@@ -121,7 +149,7 @@ section .intro { color: var(--muted); max-width: 46rem; }
   background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius);
   padding: 16px 18px;
 }
-.verb code { font-weight: 600; }
+.verb code { font-weight: 600; color: var(--signal-fg); background: var(--signal-bg); border: 1px solid var(--signal-line); padding: 0.1em 0.5em; }
 .verb p { margin: 6px 0 0; color: var(--muted); font-size: 0.95rem; }
 
 .feature { display: grid; gap: 28px; align-items: center; margin-top: 40px; }
@@ -142,7 +170,7 @@ section .intro { color: var(--muted); max-width: 46rem; }
 /* Change log */
 .log { margin-top: 20px; }
 .release { padding: 14px 0; border-top: 1px solid var(--line); }
-.release h3 { display: flex; gap: 12px; align-items: baseline; }
+.release h3 { display: flex; gap: 12px; align-items: baseline; font-family: var(--mono); }
 .release h3 small { color: var(--faint); font-weight: 400; font-size: 0.85rem; }
 .release ul { margin: 6px 0 0; padding-left: 20px; color: var(--muted); }
 .release .files { font-size: 0.85rem; color: var(--faint); margin-top: 6px; }
