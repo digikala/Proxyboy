@@ -3,206 +3,502 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Reroute</title>
+<title>Reroute: change the traffic, not the app</title>
 <meta name="description" content="Reroute is an HTTP(S) debugging proxy for macOS. Capture your app's API calls, mock them from files, redirect them, change them with JavaScript and expose remote servers on local ports. In a window or in the terminal.">
 <meta property="og:title" content="Reroute">
-<meta property="og:description" content="The gate your app's traffic runs through. An HTTP(S) debugging proxy for macOS, in a window or in the terminal.">
+<meta property="og:description" content="Change the traffic, not the app. An HTTP(S) debugging proxy for macOS, in a window or in the terminal.">
 <meta property="og:image" content="{{public}}/screenshots/hero.png">
 <link rel="icon" href="mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="site.css?v=5">
+<link rel="stylesheet" href="site.css?v=6">
 </head>
 <body>
-<header class="top">
+<header class="top" id="top">
   <div class="wrap">
     <a class="brand" href="./"><img src="mark.svg" alt=""> reroute</a>
-    <nav>
-      <a class="wide" href="#tools">Tools</a>
-      <a class="wide" href="#terminal">Terminal</a>
-      <a class="wide" href="#agents">Agents</a>
+    <nav id="nav">
+      <a href="#look">Tour</a>
+      <a href="#tools">Tools</a>
+      <a href="#agents">Agents</a>
+      <a href="#terminal">Terminal</a>
       <a href="#changelog">Change log</a>
       <a href="guide/">Guide</a>
-      <a href="https://github.com/{{repo}}">GitHub</a>
     </nav>
+    <div class="side">
+      <a class="plain" href="https://github.com/{{repo}}">GitHub</a>
+      <a class="button js-download" href="https://github.com/{{repo}}/releases/latest">Download</a>
+      <button type="button" class="menu-button" aria-label="Open the menu" aria-expanded="false" aria-controls="nav">
+        <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M2 5h14M2 9h14M2 13h14"/></svg>
+      </button>
+    </div>
   </div>
 </header>
 
 <main>
-  <section class="hero wrap" style="border-top: 0">
-    <h1>The gate your app's traffic runs through.</h1>
-    <p class="lead">Reroute is an HTTP(S) debugging proxy for macOS. It captures your app's API calls, answers them from local files, sends them to other servers, changes them with JavaScript and exposes remote servers on local ports. You change the traffic, not the app or its server.</p>
-    <div class="cta">
-      <a class="button" id="download" href="https://github.com/{{repo}}/releases/latest">Download for Apple silicon</a>
-      <a class="button ghost" href="guide/">Read the guide</a>
-    </div>
-    <div class="brew">
-      <span class="box"><code>brew install --cask digikala/tap/reroute</code><button type="button" class="copy" data-copy="brew install --cask digikala/tap/reroute" aria-label="Copy the install command">Copy</button></span>
-    </div>
-    <small id="download-note">macOS 13 or later. Free and open source, MIT.</small>
-    <div class="shot">
-      <img src="screenshots/hero.png" width="1800" height="1120" alt="The Reroute window in the light theme: sources on the left, the flow table with rule tags in the middle and the inspector showing a JSON response on the right">
+  <section class="hero">
+    <div class="wrap">
+      <a class="pill" id="version-pill" href="#changelog"><span class="dot"></span><span>Free and open source, MIT licensed</span></a>
+      <h1>Change the traffic, <em>not the app.</em></h1>
+      <p class="lead">Reroute is an HTTP(S) debugging proxy for macOS. It captures your app's API calls, mocks them, redirects them and rewrites them with JavaScript, in a window or in your terminal.</p>
+      <div class="cta">
+        <a class="button big js-download" id="download" href="https://github.com/{{repo}}/releases/latest">
+          <svg width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 2v9.5M4.5 7.5 9 12l4.5-4.5M3 15.5h12"/></svg>
+          Download for macOS
+        </a>
+      </div>
+      <small class="note" id="download-note">Apple silicon • macOS 13 or later • Free and open source</small>
+      <div class="links">
+        <a href="guide/">Read the guide</a>
+        <a href="https://github.com/{{repo}}">GitHub</a>
+        <a href="#changelog">Release notes</a>
+      </div>
+      <div class="brew">
+        <span class="box"><code>brew install --cask digikala/tap/reroute</code><button type="button" class="copy" data-copy="brew install --cask digikala/tap/reroute" aria-label="Copy the install command">Copy</button></span>
+      </div>
+      <div class="shot">
+        <video class="film" autoplay muted loop playsinline preload="metadata" poster="screenshots/hero.png" width="1920" height="1200" aria-label="Reroute at work: a flow is selected, a mock and a redirect are made from the command bar, the Trace screen opens and the theme changes">
+          <source src="screenshots/hero.mp4" type="video/mp4">
+          <img src="screenshots/hero.png" width="1800" height="1125" alt="The Reroute window: sources on the left, the flow table with rule tags in the middle and the inspector showing a JSON response on the right">
+        </video>
+      </div>
+      <ul class="facts">
+        <li><strong>Open source</strong><span>MIT licensed, built in Rust</span></li>
+        <li><strong>Six themes</strong><span>Or follow macOS</span></li>
+        <li><strong>Window and terminal</strong><span>One engine, the same rules</span></li>
+        <li><strong>Ready for agents</strong><span>An MCP endpoint built in</span></li>
+      </ul>
     </div>
   </section>
 
-  <section id="tools">
+  <section id="look" class="band">
     <div class="wrap">
-      <h2>Every tool is a verb</h2>
-      <p class="intro">And the verb is its command. Press ⌘K, type it, press Enter. A rule can be made from a captured flow in one command, and the live rules strip shows which tools are on.</p>
-      <div class="verbs">
-        <div class="verb"><code>capture</code> <code>find</code><p>Record HTTP and HTTPS traffic as flows, grouped by app, device and host. Search inside every header and body.</p></div>
-        <div class="verb"><code>mock</code><p>Answer matching requests from a local file or folder, before the server behaviour exists.</p></div>
-        <div class="verb"><code>redirect</code><p>Send matching requests to a different scheme, host, port, path or query.</p></div>
-        <div class="verb"><code>script</code><p>Change requests and responses with JavaScript <code>onRequest</code> and <code>onResponse</code> functions.</p></div>
-        <div class="verb"><code>expose</code> <code>pair</code><p>Forward a local port to a remote host with no certificate on the client, limited to devices paired by QR code.</p></div>
-        <div class="verb"><code>trace</code> <code>diff</code><p>See the trace lines your app sends between the calls they led to, and compare two JSON documents side by side.</p></div>
-        <div class="verb"><code>connect</code> <code>skip</code><p>Trust the certificate, switch the system proxy, set up Android devices and iOS simulators. Skip pinned hosts.</p></div>
-        <div class="verb"><code>delegate</code><p>Let coding agents on this Mac read captured traffic and manage rules over MCP. Off until you switch it on.</p></div>
+      <div class="head">
+        <span class="eyebrow">Native macOS app</span>
+        <h2>A closer look at Reroute</h2>
+        <p>One frame: the top bar, the view and the status bar. Tools open as screens in that frame, not as dialogs, and Esc goes back to capture.</p>
+      </div>
+      <div class="viewer" data-tabs>
+        <div class="tabs"><div class="set" role="tablist" aria-label="Parts of the app"></div></div>
+
+        <div class="slide" data-panel data-label="Command bar">
+          <div class="text">
+            <h3>One field for everything</h3>
+            <p>Press <kbd>⌘K</kbd> and type a verb. While you type an address, the bar suggests ones from the captured flows and says how many flows the rule would match. A number goes to that flow; any other text runs a find.</p>
+            <ul class="chips"><li>Tab completes</li><li>Live match counts</li><li>Actions for the focused flow</li><li><code>-&gt;</code>, <code>&gt;</code> or <code>to</code></li></ul>
+            <div class="count"></div>
+          </div>
+          <div class="shot"><img src="screenshots/command-bar.png" width="1800" height="1125" loading="lazy" alt="The command bar open on a partly typed mock command, suggesting addresses from captured flows"></div>
+        </div>
+
+        <div class="slide" data-panel data-label="Connect">
+          <div class="text">
+            <h3>A Mac, a phone, a simulator</h3>
+            <p>The Connect screen trusts the root certificate on this Mac and switches the system proxy. It sets up Android devices over adb and iOS simulators, and has the steps for a real iPhone or iPad.</p>
+            <ul class="chips"><li>Root certificate</li><li>System proxy</li><li>Android over adb</li><li>iOS simulators</li><li>Skip pinned hosts</li></ul>
+            <div class="count"></div>
+          </div>
+          <div class="shot"><img src="screenshots/connect.png" width="1800" height="1125" loading="lazy" alt="The Connect screen with the cards for this Mac, Android, iOS and agents"></div>
+        </div>
+
+        <div class="slide" data-panel data-label="Themes">
+          <div class="text">
+            <h3>Six themes, or follow macOS</h3>
+            <p>Dark, light, dim, high contrast, paper and tide. The window and the terminal share the chosen one, and another one is a <code>theme dark</code> or <code>theme light</code> away.</p>
+            <ul class="chips"><li>Dark</li><li>Light</li><li>Dim</li><li>High contrast</li><li>Paper</li><li>Tide</li></ul>
+            <div class="count"></div>
+          </div>
+          <div class="shot"><picture>
+            <source srcset="screenshots/hero.png" media="(prefers-color-scheme: dark)">
+            <img src="screenshots/dark.png" width="1800" height="1125" loading="lazy" alt="The capture view in another theme">
+          </picture></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="verbs">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow">How you use it</span>
+        <h2>Every tool is a verb</h2>
+        <p>And the verb is its command. A rule can be made from a captured flow in one line, and the live rules strip shows which tools are on.</p>
+      </div>
+      <ol class="steps row" style="margin-bottom: 40px">
+        <li><h3>Press <kbd>⌘K</kbd></h3><p>Opened empty, the bar lists actions for the focused flow, then every verb with its syntax and its live state.</p></li>
+        <li><h3>Type a verb</h3><p><code>mock api.example.com/v1/cart</code> makes a mock from the last captured answer that matches.</p></li>
+        <li><h3>Press Enter</h3><p>The rule goes first in its list, switched on, and its screen opens so you can edit it.</p></li>
+      </ol>
+      <div class="cards four">
+        <div class="card"><div class="verbs"><code class="verb-code">capture</code><code class="verb-code">find</code></div><p>Record HTTP and HTTPS traffic as flows, grouped by app, device and host. Search inside every header and body.</p></div>
+        <div class="card"><div class="verbs"><code class="verb-code">mock</code></div><p>Answer matching requests from a local file or folder, before the server behaviour exists.</p></div>
+        <div class="card"><div class="verbs"><code class="verb-code">redirect</code></div><p>Send matching requests to a different scheme, host, port, path or query.</p></div>
+        <div class="card"><div class="verbs"><code class="verb-code">script</code><code class="verb-code">store</code></div><p>Change requests and responses with JavaScript, and keep values between calls.</p></div>
+        <div class="card"><div class="verbs"><code class="verb-code">expose</code><code class="verb-code">pair</code></div><p>Forward a local port to a remote host, limited to devices paired by QR code.</p></div>
+        <div class="card"><div class="verbs"><code class="verb-code">trace</code><code class="verb-code">diff</code></div><p>See what your code decided between the calls, and compare two JSON documents.</p></div>
+        <div class="card"><div class="verbs"><code class="verb-code">connect</code><code class="verb-code">skip</code></div><p>Trust the certificate, set up devices, and leave pinned hosts encrypted.</p></div>
+        <div class="card"><div class="verbs"><code class="verb-code">delegate</code></div><p>Let coding agents on this Mac read traffic and manage rules over MCP.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tools" class="band">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow">The tools</span>
+        <h2>A complete set of tools for the calls your app makes</h2>
+        <p>Each one matches requests by URL and has its own screen with an editor, so a rule is something you can read, switch off and keep.</p>
       </div>
 
       <div class="feature">
         <div class="text">
-          <h3>The command bar</h3>
-          <p>One field for everything. Type a verb and it suggests addresses from the captured flows, with the number of flows each would match. A number goes to that flow; any other text runs a find.</p>
+          <code class="verb-code">mock</code>
+          <h3>Answer from a local file</h3>
+          <p>A plain body, or a full HTTP message with its status line and headers, with an optional delay. <code>mock &lt;url&gt;</code> starts from the last captured answer, and the Mocks screen edits the file in place.</p>
+          <ul class="chips"><li>File or folder</li><li>Status and headers</li><li>Optional delay</li><li>Built-in editor</li></ul>
+          <a class="more" href="guide/#mock-answer-from-a-local-file">Read the guide</a>
         </div>
-        <div class="shot"><img src="screenshots/command-bar.png" width="1800" height="1120" loading="lazy" alt="The command bar open on a partly typed mock command, suggesting addresses from captured flows"></div>
+        <div class="shot"><img src="screenshots/mock.png" width="1800" height="1125" loading="lazy" alt="The Mocks screen with a mock rule and its HTTP message in the editor"></div>
       </div>
 
       <div class="feature flip">
         <div class="text">
-          <h3>Mock from a file</h3>
-          <p>A plain body, or a full HTTP message with its status line and headers, with an optional delay. The Mocks screen edits the file in place.</p>
+          <code class="verb-code">redirect</code>
+          <h3>Send it somewhere else</h3>
+          <p>Point production calls at staging, or one path at your laptop. A rule for everything below a path moves that path and keeps the rest, and the Redirects screen shows a captured flow's address before and after.</p>
+          <ul class="chips"><li>Scheme, host and port</li><li>Path and query</li><li><code>/v1/*</code> keeps the rest</li><li>Try it preview</li></ul>
+          <a class="more" href="guide/#redirect-send-it-somewhere-else">Read the guide</a>
         </div>
-        <div class="shot"><img src="screenshots/mock.png" width="1800" height="1120" loading="lazy" alt="The Mocks screen with a mock rule and its HTTP message in the editor"></div>
+        <div class="shot"><img src="screenshots/redirect.png" width="1800" height="1125" loading="lazy" alt="The Redirects screen with the Send it to table and the Try it preview"></div>
       </div>
 
       <div class="feature">
         <div class="text">
-          <h3>Redirect and try it</h3>
-          <p>Move everything below a path and keep the rest. The Redirects screen shows a captured flow's address before and after the rule.</p>
+          <code class="verb-code">script</code>
+          <h3>Change it with JavaScript</h3>
+          <p><code>onRequest</code> and <code>onResponse</code> functions run in a sandbox, with the reference beside the editor and a console for <code>console.log</code>. <code>reroute.store</code> keeps values between calls, and a failed script leaves the traffic unchanged.</p>
+          <ul class="chips"><li>API completion</li><li>Console</li><li>Persistent store</li><li>Answer without the server</li><li>Sandboxed</li></ul>
+          <a class="more" href="guide/#scripting">Read the guide</a>
         </div>
-        <div class="shot"><img src="screenshots/redirect.png" width="1800" height="1120" loading="lazy" alt="The Redirects screen with the Send it to table and the Try it preview"></div>
+        <div class="shot"><img src="screenshots/script.png" width="1800" height="1125" loading="lazy" alt="The Scripting screen with the script editor and the reference rail"></div>
       </div>
 
       <div class="feature flip">
         <div class="text">
-          <h3>Scripts with a console</h3>
-          <p>JavaScript runs in a sandbox with the reference beside the editor and a console for <code>console.log</code>. A failed script leaves the traffic unchanged.</p>
-        </div>
-        <div class="shot"><img src="screenshots/script.png" width="1800" height="1120" loading="lazy" alt="The Scripting screen with the script editor and the reference rail"></div>
-      </div>
-
-      <div class="feature">
-        <div class="text">
+          <code class="verb-code">expose</code> <code class="verb-code">pair</code>
           <h3>Expose a port, pair a phone</h3>
-          <p>One local port can serve one remote host, several chosen by a request header, or any host named in the request path. Pairing by QR code keeps it to your own devices.</p>
+          <p>A local port that forwards to a remote host, so the client needs no certificate. One port can serve one host, several chosen by a request header, or any host named in the request path. Pairing by QR code keeps it to your own devices.</p>
+          <ul class="chips"><li>No certificate on the client</li><li>Several hosts by header</li><li>Any host in the path</li><li>QR pairing</li></ul>
+          <a class="more" href="guide/#exposed-ports">Read the guide</a>
         </div>
-        <div class="shot"><img src="screenshots/expose.png" width="1800" height="1120" loading="lazy" alt="The Exposed ports screen with a port rule and the pairing QR code"></div>
-      </div>
-
-      <div class="feature flip">
-        <div class="text">
-          <h3>Trace lines between the calls</h3>
-          <p>Your app sends a line such as "new checkout is on", and it sits above the calls it led to, with its data as a JSON tree.</p>
-        </div>
-        <div class="shot"><img src="screenshots/trace.png" width="1800" height="1120" loading="lazy" alt="The Trace screen listing trace lines between flows, one selected with its data as a JSON tree"></div>
+        <div class="shot"><img src="screenshots/expose.png" width="1800" height="1125" loading="lazy" alt="The Exposed ports screen with a port rule and the pairing QR code"></div>
       </div>
 
       <div class="feature">
         <div class="text">
-          <h3>Diff two answers</h3>
-          <p>Added, removed and changed values with the path of each one. Member order is ignored and arrays are aligned item by item, so one inserted item shows as one addition.</p>
+          <code class="verb-code">trace</code>
+          <h3>See what the code decided</h3>
+          <p>Your app sends a line such as "new checkout is on" with one HTTP request, and it sits right above the calls it led to, with its data as a JSON tree. Filter by level, tag or text.</p>
+          <ul class="chips"><li>Levels and tags</li><li>JSON data tree</li><li>One <code>fetch</code> or <code>curl</code></li><li>Lines and flows in order</li></ul>
+          <a class="more" href="guide/#trace">Read the guide</a>
         </div>
-        <div class="shot"><img src="screenshots/diff.png" width="1800" height="1120" loading="lazy" alt="The Diff screen comparing two JSON documents side by side with the changes marked"></div>
+        <div class="shot"><img src="screenshots/trace.png" width="1800" height="1125" loading="lazy" alt="The Trace screen listing trace lines between flows, one selected with its data as a JSON tree"></div>
       </div>
 
       <div class="feature flip">
         <div class="text">
-          <h3>Connect a Mac, a phone, a simulator</h3>
-          <p>Trust the root certificate, switch the macOS system proxy, set the proxy and certificate on Android over adb, install it on iOS simulators, and follow the steps for a real iPhone or iPad.</p>
+          <code class="verb-code">diff</code>
+          <h3>Spot what changed between two answers</h3>
+          <p>Added, removed and changed values with the path of each one. Member order is ignored and arrays are aligned item by item, so one inserted item shows as one addition.</p>
+          <ul class="chips"><li>Flows, pasted text or files</li><li>Order ignored</li><li>Arrays aligned</li><li>Next and previous</li></ul>
+          <a class="more" href="guide/#diff-two-json-documents-side-by-side">Read the guide</a>
         </div>
-        <div class="shot"><img src="screenshots/connect.png" width="1800" height="1120" loading="lazy" alt="The Connect screen with the cards for this Mac, Android, iOS and agents"></div>
-      </div>
-    </div>
-  </section>
-
-  <section id="terminal">
-    <div class="wrap">
-      <h2>The same app in a terminal</h2>
-      <p class="intro"><code>reroute</code> is Reroute drawn in a terminal: the same frame, tools, commands and engine, on the same data folder, so it shares the rules, settings and look with the window. Ctrl stands in for ⌘, Alt for ⌥, and the lists take vim keys too.</p>
-      <div class="shot"><img src="screenshots/terminal.png" width="1800" height="1120" loading="lazy" alt="Reroute in a terminal: the flow table, the live rules strip and the inspector drawn with box characters"></div>
-      <div class="two">
-        <div>
-          <h3>On your PATH in one command</h3>
-          <p>It ships inside the app. Type <code>install cli</code> in either command bar, or press <strong>Install the reroute command</strong> on the Connect screen, and <code>/usr/local/bin/reroute</code> points at it.</p>
-          <pre><code>reroute              # the app in this terminal
-reroute app          # the window instead
-reroute --port 8080  # listen there for this run
-reroute --mock       # generated traffic, nothing on the machine changes</code></pre>
-        </div>
-        <div>
-          <h3>Six themes, both ways</h3>
-          <p>Dark, light, dim, high contrast, paper and tide, or follow macOS. The screenshots on this page use the light theme; the window and the terminal share the chosen theme, and the dark one is a <code>theme dark</code> away.</p>
-          <div class="shot"><img src="screenshots/dark.png" width="1800" height="1120" loading="lazy" alt="The capture view in the dark theme"></div>
-        </div>
+        <div class="shot"><img src="screenshots/diff.png" width="1800" height="1125" loading="lazy" alt="The Diff screen comparing two JSON documents side by side with the changes marked"></div>
       </div>
     </div>
   </section>
 
   <section id="agents">
     <div class="wrap">
-      <h2>Let an agent look</h2>
-      <p class="intro">An opt-in MCP endpoint at <code>http://127.0.0.1:9191/mcp</code> lets coding agents on this Mac read captured traffic and save rules. Rules an agent saves appear in the window at once. It listens only on localhost, refuses browser origins, and stays off until you type <code>delegate on</code>.</p>
-      <pre><code>claude mcp add --transport http reroute http://127.0.0.1:9191/mcp</code></pre>
-    </div>
-  </section>
-
-  <section id="install">
-    <div class="wrap">
-      <h2>Install</h2>
-      <div class="two">
-        <div>
-          <h3>Homebrew</h3>
-          <div class="brew left"><span class="box"><code>brew install --cask digikala/tap/reroute</code><button type="button" class="copy" data-copy="brew install --cask digikala/tap/reroute" aria-label="Copy the install command">Copy</button></span></div>
-          <p>Installs <strong>Reroute.app</strong> and puts the <code>reroute</code> command on your PATH.</p>
-          <h3>Download</h3>
-          <p>Get the disk image for your Mac from the <a href="https://github.com/{{repo}}/releases/latest">latest release</a>, open it, drag <strong>Reroute.app</strong> to Applications and open it. The app is signed with a Developer ID and notarized by Apple, so it opens without a warning.</p>
-          <p>The app checks this site for newer versions shortly after launch and every six hours, and downloads the update itself.</p>
-        </div>
-        <div>
-          <h3>Build from source</h3>
-          <pre><code>git clone https://github.com/{{repo}}.git
-cd $(basename {{repo}})
-cargo run -p reroute-app        # the window
-cargo run -p reroute-tui        # the terminal
-cargo xtask bundle              # release/Reroute.app</code></pre>
-          <p>Rust stable, macOS 13 or later. Windows builds are paused for now.</p>
+      <div class="head">
+        <span class="eyebrow">Reroute MCP + your agent</span>
+        <h2>Let an agent look at the traffic</h2>
+        <p>An opt-in Model Context Protocol endpoint lets coding agents on this Mac read captured flows and trace lines and save rules while they work on your app. Rules an agent saves appear in the window at once.</p>
+      </div>
+      <div class="split wide-left" style="align-items: start">
+        <ol class="steps">
+          <li>
+            <h3>Switch it on</h3>
+            <p>Type <code>delegate on</code> in the command bar, or tick "Let AI agents on this Mac connect" on the Connect screen. It stays off until you do.</p>
+          </li>
+          <li>
+            <h3>Connect your agent</h3>
+            <p>The address is <code>http://127.0.0.1:9191/mcp</code>, over Streamable HTTP.</p>
+            <div class="codebox" data-tabs>
+              <div class="bar">
+                <span role="tablist" aria-label="Agent" style="display: contents"></span>
+                <button type="button" class="copy" data-copy-panel aria-label="Copy the snippet">Copy</button>
+              </div>
+              <pre data-panel data-label="Claude Code"><code>claude mcp add --transport http reroute http://127.0.0.1:9191/mcp</code></pre>
+              <pre data-panel data-label="mcp.json"><code>{
+  "mcpServers": {
+    "reroute": { "url": "http://127.0.0.1:9191/mcp" }
+  }
+}</code></pre>
+            </div>
+          </li>
+          <li>
+            <h3>Ask it</h3>
+            <p>"Open the checkout and tell me which calls failed." "Mock the cart with an empty one." "Add a trace line there and show me what followed."</p>
+          </li>
+        </ol>
+        <div class="card">
+          <h3>What an agent can do</h3>
+          <ul class="chips" style="margin-top: 14px">
+            <li><code>search_flows</code></li><li><code>get_flow</code></li><li><code>wait_for_flows</code></li><li><code>get_trace</code></li><li><code>save_mock</code></li><li><code>save_redirect</code></li><li><code>save_script</code></li><li><code>save_exposed_port</code></li><li><code>get_store</code></li><li><code>get_script_logs</code></li>
+          </ul>
+          <p>It listens only on <code>127.0.0.1</code>, refuses requests that come from a web page, and never touches the settings, the system proxy or certificates.</p>
+          <a class="more" href="guide/#ai-agents-mcp">MCP documentation</a>
         </div>
       </div>
     </div>
   </section>
 
-  <section id="changelog">
+  <section id="terminal" class="band">
     <div class="wrap">
-      <h2>Change log</h2>
-      <p class="intro">From the <a href="https://github.com/{{repo}}/releases">GitHub releases</a>. The app reads the same list at <a href="api/latest"><code>api/latest</code></a>.</p>
+      <div class="split wide-right">
+        <div class="text">
+          <span class="eyebrow">In the terminal</span>
+          <h2>The same app, drawn in a terminal</h2>
+          <p><code>reroute</code> is the same frame, tools, commands and engine on the same data folder, so it shares the rules, settings and look with the window. Ctrl stands in for ⌘, Alt for ⌥, and the lists take vim keys too.</p>
+          <pre><code>reroute              # the app in this terminal
+reroute app          # the window instead
+reroute --port 8080  # listen there for this run
+reroute --mock       # generated traffic to try it</code></pre>
+          <p>It ships inside the app. Type <code>install cli</code> in either command bar and <code>/usr/local/bin/reroute</code> points at it.</p>
+          <a class="more" href="guide/#in-the-terminal">Read the guide</a>
+        </div>
+        <div class="shot"><video class="film" autoplay muted loop playsinline preload="metadata" poster="screenshots/terminal.png" width="1920" height="1200" aria-label="Reroute in a terminal window, in the dark theme: a flow is selected, a mock is made from the command bar, the Trace screen opens and the theme changes to light">
+          <source src="screenshots/terminal.mp4" type="video/mp4">
+          <img src="screenshots/terminal.png" width="1800" height="1124" alt="Reroute in a terminal window: the sources, the flow table, the live rules strip and the inspector drawn in text">
+        </video></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="devices">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow">Connect</span>
+        <h2>Capture traffic from where your app runs</h2>
+        <p>The proxy listens on port 9090. <code>connect</code> does the certificate and proxy setup for you where it can.</p>
+      </div>
+      <div class="cards four">
+        <div class="card"><h3>This Mac</h3><p>Trusts the root certificate and switches the macOS system proxy, and puts it back when you quit.</p><a class="more" href="guide/#connect-and-skip-certificates-and-devices">connect mac</a></div>
+        <div class="card"><h3>Android devices</h3><p>Sets the proxy and pushes the certificate over adb, with the snippet debug builds need to trust it.</p><a class="more" href="guide/#notes-and-limits">connect android</a></div>
+        <div class="card"><h3>iOS simulators</h3><p>Installs the certificate on the simulators, which already use the Mac's network.</p><a class="more" href="guide/#connect-and-skip-certificates-and-devices">connect ios</a></div>
+        <div class="card"><h3>iPhone and iPad</h3><p>Step by step for a real device, or skip the certificate with an exposed port and a QR code.</p><a class="more" href="guide/#pairing-devices-with-a-qr-code">pair</a></div>
+      </div>
+    </div>
+  </section>
+
+  <section id="more" class="band">
+    <div class="wrap">
+      <div class="head">
+        <h2>What's more?</h2>
+        <p>The smaller things you reach for all day, and an honest list of what is not there yet.</p>
+      </div>
+      <div class="checks">
+        <div>
+          <h3>In the capture view</h3>
+          <ul>
+            <li>Flows grouped by app, device and host</li>
+            <li>Pinned hosts in the sources</li>
+            <li>Sortable, resizable and optional columns</li>
+            <li>A rule tag on every flow a tool touched</li>
+            <li>JSON bodies as a tree</li>
+            <li>Cookies and auth tabs</li>
+            <li>Find inside headers and compressed bodies</li>
+            <li>Copy URL, copy as cURL, copy the body</li>
+            <li>Follow the newest flow</li>
+            <li>Inspector on the right, below or hidden</li>
+          </ul>
+        </div>
+        <div>
+          <h3>Rules and the rest</h3>
+          <ul>
+            <li>Mock, redirect or script a flow from its menu</li>
+            <li>Rule screens work on a draft until you save</li>
+            <li>A live strip of the rules that are on</li>
+            <li>Script store with time to live</li>
+            <li>Several hosts on one exposed port</li>
+            <li>Trace lines from apps, pages and scripts</li>
+            <li>Skip list for apps with certificate pinning</li>
+            <li>Updates announced and downloaded by the app</li>
+            <li>Six themes shared with the terminal</li>
+            <li>Everything in one folder you can read</li>
+          </ul>
+        </div>
+        <div class="later">
+          <h3>Not included yet</h3>
+          <ul>
+            <li>Breakpoints</li>
+            <li>Composing and repeating requests</li>
+            <li>WebSocket message inspection</li>
+            <li>Throttling</li>
+            <li>HAR export</li>
+            <li>Windows and Intel builds</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow">Install</span>
+        <h2>Three ways to get it</h2>
+      </div>
+      <div class="cards">
+        <div class="card">
+          <h3>Homebrew</h3>
+          <div class="brew left"><span class="box"><code>brew install --cask digikala/tap/reroute</code><button type="button" class="copy" data-copy="brew install --cask digikala/tap/reroute" aria-label="Copy the install command">Copy</button></span></div>
+          <p>Installs <strong>Reroute.app</strong> and puts the <code>reroute</code> command on your PATH.</p>
+        </div>
+        <div class="card">
+          <h3>Download</h3>
+          <p>Get the disk image from the <a class="js-download" href="https://github.com/{{repo}}/releases/latest">latest release</a>, open it and drag <strong>Reroute.app</strong> to Applications.</p>
+          <p>The app checks for newer versions shortly after launch and every six hours, and downloads the update itself.</p>
+        </div>
+        <div class="card">
+          <h3>Build from source</h3>
+          <pre><code>git clone https://github.com/{{repo}}.git
+cd $(basename {{repo}})
+cargo run -p reroute-app   # the window
+cargo run -p reroute-tui   # the terminal
+cargo xtask bundle         # release/Reroute.app</code></pre>
+          <p>Rust stable, macOS 13 or later.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="changelog" class="band">
+    <div class="wrap">
+      <div class="head">
+        <span class="eyebrow">Release notes</span>
+        <h2>Change log</h2>
+        <p>From the <a href="https://github.com/{{repo}}/releases">GitHub releases</a>. The app reads the same list at <a href="api/latest"><code>api/latest</code></a>.</p>
+      </div>
       <div class="log" id="log"><p class="intro">Loading…</p></div>
+    </div>
+  </section>
+
+  <section class="final">
+    <div class="wrap">
+      <img class="icon" src="mark.svg" width="96" height="96" alt="">
+      <span class="eyebrow">Get started</span>
+      <h2>Debug HTTP with a verb</h2>
+      <p>Free and open source. No account, no license key.</p>
+      <div class="cta">
+        <a class="button big js-download" href="https://github.com/{{repo}}/releases/latest">Download for macOS</a>
+        <a class="button big ghost" href="guide/">Read the guide</a>
+      </div>
     </div>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
-    <span>Reroute is MIT licensed.</span>
-    <a href="https://github.com/{{repo}}">Source</a>
-    <a href="https://github.com/{{repo}}/issues">Issues</a>
-    <a href="guide/">Guide</a>
+    <div class="cols">
+      <div class="about">
+        <a class="brand" href="./"><img src="mark.svg" alt=""> reroute</a>
+        <p>An HTTP(S) debugging proxy for macOS, in a window or in the terminal. MIT licensed.</p>
+      </div>
+      <div>
+        <h4>Reroute</h4>
+        <ul>
+          <li><a href="#look">Tour</a></li>
+          <li><a href="#tools">Tools</a></li>
+          <li><a href="#agents">Agents</a></li>
+          <li><a href="#terminal">Terminal</a></li>
+          <li><a href="#devices">Devices</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Get it</h4>
+        <ul>
+          <li><a class="js-download" href="https://github.com/{{repo}}/releases/latest">Download</a></li>
+          <li><a href="#install">Homebrew</a></li>
+          <li><a href="#install">Build from source</a></li>
+          <li><a href="#changelog">Change log</a></li>
+          <li><a href="https://github.com/{{repo}}/releases">All releases</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Developer</h4>
+        <ul>
+          <li><a href="guide/">Guide</a></li>
+          <li><a href="guide/#scripting">Scripting API</a></li>
+          <li><a href="guide/#ai-agents-mcp">MCP tools</a></li>
+          <li><a href="https://github.com/{{repo}}">Source</a></li>
+          <li><a href="https://github.com/{{repo}}/issues">Issues</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="base">
+      <span>Reroute is MIT licensed.</span>
+      <a href="https://github.com/{{repo}}/blob/main/LICENSE">License</a>
+    </div>
   </div>
 </footer>
 
 <script>
+// The menu on a narrow screen.
+const bar = document.getElementById('top');
+const menu = bar.querySelector('.menu-button');
+menu.addEventListener('click', () => menu.setAttribute('aria-expanded', bar.classList.toggle('open')));
+bar.querySelector('nav').addEventListener('click', () => { bar.classList.remove('open'); menu.setAttribute('aria-expanded', false); });
+
+// The videos stay on their first picture for people who asked for less motion.
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  for (const film of document.querySelectorAll('video.film')) { film.removeAttribute('autoplay'); film.pause(); film.controls = true; }
+}
+
+// Tabs: one button per [data-panel], named by its data-label; the others are hidden.
+for (const box of document.querySelectorAll('[data-tabs]')) {
+  const panels = [...box.querySelectorAll('[data-panel]')];
+  const list = box.querySelector('[role=tablist]');
+  const two = n => String(n).padStart(2, '0');
+  const show = at => {
+    at = (at + panels.length) % panels.length;
+    panels.forEach((panel, i) => { panel.hidden = i !== at; });
+    [...list.children].forEach((tab, i) => tab.setAttribute('aria-selected', i === at));
+  };
+  panels.forEach((panel, i) => {
+    const tab = document.createElement('button');
+    tab.type = 'button';
+    tab.className = 'tab';
+    tab.setAttribute('role', 'tab');
+    tab.textContent = panel.dataset.label;
+    tab.addEventListener('click', () => show(i));
+    list.append(tab);
+    const count = panel.querySelector('.count');
+    if (count) {
+      count.innerHTML = `<button type="button" aria-label="Previous">←</button><span><b>${two(i + 1)}</b> / ${two(panels.length)}</span><button type="button" aria-label="Next">→</button>`;
+      const [back, next] = count.querySelectorAll('button');
+      back.addEventListener('click', () => show(i - 1));
+      next.addEventListener('click', () => show(i + 1));
+    }
+  });
+  show(0);
+}
+
 for (const button of document.querySelectorAll('button.copy')) {
   button.addEventListener('click', async () => {
+    const text = button.dataset.copy
+      ?? button.closest('.codebox').querySelector('pre:not([hidden])').textContent;
     try {
-      await navigator.clipboard.writeText(button.dataset.copy);
+      await navigator.clipboard.writeText(text);
       button.textContent = 'Copied';
     } catch (err) {
       button.textContent = 'Select it';
@@ -210,24 +506,28 @@ for (const button of document.querySelectorAll('button.copy')) {
     setTimeout(() => { button.textContent = 'Copy'; }, 1600);
   });
 }
+
+// The latest release: the download links, the line under the button and the change log.
 (async () => {
   const log = document.getElementById('log');
   try {
     const latest = await (await fetch('api/latest', { cache: 'no-cache' })).json();
     const mac = (latest.installers || []).find(d => d.arch === 'arm64') || latest.downloads.find(d => d.arch === 'arm64');
     if (mac) {
-      const button = document.getElementById('download');
-      button.href = mac.url;
-      button.textContent = `Download ${latest.version} for Apple silicon`;
+      for (const link of document.querySelectorAll('a.js-download')) link.href = mac.url;
       document.getElementById('download-note').textContent =
-        `${mac.fileName}, ${(mac.size / 1048576).toFixed(1)} MB. macOS 13 or later. Free and open source, MIT.`;
+        `Version ${latest.version} • ${(mac.size / 1048576).toFixed(1)} MB • Apple silicon • macOS 13 or later`;
+      document.querySelector('#version-pill span:last-child').textContent = `Reroute ${latest.version} is out. See what changed`;
     }
     const esc = s => s.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
-    log.innerHTML = latest.changelog.map(r => `
+    const release = r => `
       <div class="release">
         <h3>${esc(r.version)} <small>${esc(r.date)}</small></h3>
         ${r.changes.length ? `<ul>${r.changes.map(c => `<li>${esc(c)}</li>`).join('')}</ul>` : ''}
-      </div>`).join('');
+      </div>`;
+    const first = latest.changelog.slice(0, 3), rest = latest.changelog.slice(3);
+    log.innerHTML = first.map(release).join('')
+      + (rest.length ? `<details><summary>${rest.length} earlier ${rest.length === 1 ? 'release' : 'releases'}</summary>${rest.map(release).join('')}</details>` : '');
   } catch (err) {
     log.innerHTML = '<p class="intro">The change log is on the <a href="https://github.com/{{repo}}/releases">releases page</a>.</p>';
   }

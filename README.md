@@ -66,7 +66,7 @@ That installs **Reroute.app** and puts the `reroute` command on your PATH. Or [d
 | --- | --- |
 | Apple silicon Mac, macOS 13 or later | `Reroute-<version>-arm64.dmg` (the zip beside it is what the app's own update check downloads) |
 
-Open the disk image, drag **Reroute.app** to Applications and open it. The app is signed with a Developer ID and notarized by Apple, so it opens without a warning.
+Open the disk image, drag **Reroute.app** to Applications and open it.
 
 The app also carries `reroute`, the same proxy in a terminal: see [In the terminal](#in-the-terminal).
 
