@@ -6,7 +6,7 @@ resolver = "2"
 # (`cargo xtask bundle` reads it from here), the update check and the release tag all
 # use it, so a release bumps this one line.
 [workspace.package]
-version = "0.1.1-beta"
+version = "0.1.2-beta"
 edition = "2021"
 license = "MIT"
 

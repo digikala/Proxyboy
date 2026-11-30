@@ -489,6 +489,7 @@ async function onResponse(context, url, request, response) {
 
 - **Answer without the server** skips the server: `onResponse` starts from an empty 200 and builds the whole answer.
 - `context.sharedState` is the older way to keep values between calls. It stays: it is now kept in [the store](#the-store) under `shared.` keys (so it survives restarts, each key is written atomically, and the Store panel shows it), but it is deprecated. The first time a script touches it in an app run, the console warns once for that script, and it will be removed in a later version. Use `reroute.store`.
+- The editor completes the script API as you type: after `reroute.store.`, `context.`, `request.`, `response.`, `console.` and at the top level (the two handlers come as templates). Ctrl+Space opens the list, Tab or Enter accepts, Esc closes it.
 - `console.log`, `info`, `warn` and `error` go to the console under the editor, as do errors thrown by the script. A script that fails leaves the request or response unchanged.
 - Scripts are plain JavaScript run in a sandbox: no network access, timers, imports or file access (other than `bodyFilePath`). A call is stopped after 5 seconds. Bodies over 20 MB skip the script.
 - A response edited by a script is sent uncompressed. Mock answers are not passed through `onResponse`.

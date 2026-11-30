@@ -6486,7 +6486,7 @@ dependencies = [
 
 [[package]]
 name = "reroute-app"
-version = "0.1.1-beta"
+version = "0.1.2-beta"
 dependencies = [
  "async-channel",
  "chrono",
@@ -6497,6 +6497,7 @@ dependencies = [
  "gpui-kit-assets",
  "gpui-pre",
  "gpui-pre-platform",
+ "lsp-types",
  "qrcode",
  "reroute-core",
  "reroute-host",
@@ -6510,7 +6511,7 @@ dependencies = [
 
 [[package]]
 name = "reroute-core"
-version = "0.1.1-beta"
+version = "0.1.2-beta"
 dependencies = [
  "base64 0.22.1",
  "brotli 8.0.4",
@@ -6544,7 +6545,7 @@ dependencies = [
 
 [[package]]
 name = "reroute-host"
-version = "0.1.1-beta"
+version = "0.1.2-beta"
 dependencies = [
  "bytes",
  "dirs 7.0.0",
@@ -6571,7 +6572,7 @@ dependencies = [
 
 [[package]]
 name = "reroute-logic"
-version = "0.1.1-beta"
+version = "0.1.2-beta"
 dependencies = [
  "async-channel",
  "chrono",
@@ -6585,7 +6586,7 @@ dependencies = [
 
 [[package]]
 name = "reroute-tui"
-version = "0.1.1-beta"
+version = "0.1.2-beta"
 dependencies = [
  "arboard",
  "chrono",
