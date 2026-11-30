@@ -1,7 +1,10 @@
 # The Reroute logo
 
-- `mark.svg`: the mark, an R whose leg is a route ending in a dot, on its dark plate. The source for everything else.
-- `icon.svg`: the macOS app icon, the mark on Apple's 824 px plate with margins and a shadow. `iconutil` turns its PNG sizes into `crates/reroute-app/packaging/icon.icns`.
-- `mark-1024.png`, `icon-1024.png`: rendered copies.
+The logo and icon pack, as designed:
 
-The app's top-bar mark is `crates/reroute-app/assets/mark.svg`: the same vector declared at 44 px, the size it is drawn at on a Retina display, so it is rasterized pixel-exact. Colours are the app's: the lime signal `#C6F135` (as a gradient from `#D6FF4A` to `#B9E52A`) on the dark background `#0A0C0F`.
+- `reroute-flat.svg`: the flat logo, the source: the mark on its dark plate with Apple's icon margins and a shadow. `reroute-flat@2x.png` is its 2048 px render.
+- `reroute.icon`: the macOS Icon Composer document (Liquid Glass) the app icon is made from. `reroute-macos-1024.png` is its flat render.
+- `crates/reroute-app/packaging/icon.icns` and `icon.ico`: the macOS icon set and the Windows icon the bundle ships.
+- `crates/reroute-app/assets/mark.svg`: the top-bar mark, the flat logo without its shadow and margins, declared at 44 px, the size it is drawn at on a Retina display, so it is rasterized pixel-exact.
+
+Colours are the app's: the lime signal `#C6F135` on the dark background `#0A0C0F`.
