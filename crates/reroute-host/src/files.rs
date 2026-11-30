@@ -3,7 +3,7 @@
 
 use crate::mcp::McpPrefs;
 use crate::update::UpdatePrefs;
-use reroute_core::{DeviceList, Rules, Settings};
+use reroute_core::{DeviceList, KvSnapshot, Rules, Settings};
 use serde::{de::DeserializeOwned, Serialize};
 use std::path::{Path, PathBuf};
 
@@ -76,6 +76,11 @@ pub fn load_rules(data_dir: &Path) -> Rules {
 
 pub fn load_devices(data_dir: &Path) -> DeviceList {
     load_json(&data_dir.join("devices.json"))
+}
+
+/// The script store. A damaged file loads as an empty store.
+pub fn load_store(data_dir: &Path) -> KvSnapshot {
+    load_json(&data_dir.join("store.json"))
 }
 
 pub fn load_update_prefs(data_dir: &Path) -> UpdatePrefs {

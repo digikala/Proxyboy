@@ -4,6 +4,7 @@ use crate::ca::{CaError, CertificateAuthority};
 use crate::devices::DeviceAccess;
 use crate::expose::{self, ExposeHandle};
 use crate::forward::{self, ForwardHandle};
+use crate::kv::KvStore;
 use crate::network::{self, Network};
 use crate::pipeline::Pipeline;
 use crate::rules::{ExposedPort, Rules};
@@ -97,6 +98,7 @@ pub struct Engine {
     store: Arc<FlowStore>,
     pipeline: Arc<Pipeline>,
     devices: Arc<DeviceAccess>,
+    kv: Arc<KvStore>,
     inner: Mutex<Inner>,
 }
 
@@ -116,11 +118,13 @@ impl Engine {
         let client = upstream::build_client(settings.ignore_upstream_cert_errors)
             .map_err(|e| EngineError::Tls(e.to_string()))?;
         let devices = Arc::new(DeviceAccess::new());
+        let kv = Arc::new(KvStore::new());
         let pipeline = Arc::new(Pipeline::new(
             Arc::clone(&store),
             client,
             ca.cert_pem.clone(),
             Arc::clone(&devices),
+            Arc::clone(&kv),
         ));
         pipeline.set_rules(&rules);
         pipeline.configure(
@@ -134,6 +138,7 @@ impl Engine {
             store,
             pipeline,
             devices,
+            kv,
             inner: Mutex::new(Inner {
                 settings,
                 rules,
@@ -155,6 +160,12 @@ impl Engine {
     /// The devices paired to use exposed ports, and the token they pair with.
     pub fn devices(&self) -> &Arc<DeviceAccess> {
         &self.devices
+    }
+
+    /// The key-value store scripts share. The host loads it from and saves it to
+    /// `store.json`.
+    pub fn kv(&self) -> &Arc<KvStore> {
+        &self.kv
     }
 
     /// Console output of scripts with a sequence number above `after`.

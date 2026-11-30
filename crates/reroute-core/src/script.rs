@@ -2,15 +2,24 @@
 //!
 //! A script is plain JavaScript defining `onRequest(context, url, request)` and/or
 //! `onResponse(context, url, request, response)`. Each call gets a fresh QuickJS
-//! runtime: no state leaks between requests except `context.sharedState`, and a
-//! runaway script is stopped by a time and memory limit. Scripts have no file,
-//! network or timer access.
+//! runtime: no state leaks between requests except through `reroute.store`, the
+//! engine's [`KvStore`], and a runaway script is stopped by a time and memory limit.
+//! Scripts have no file, network or timer access.
+//!
+//! `context.sharedState` is the older way to keep state: a Proxy whose properties are
+//! the store's `shared.*` keys. It is deprecated; the first run of a script that touches
+//! it gets a warning in the console, once per script name per app run (see
+//! [`SharedStateWarnings`]).
 
+use crate::kv::{KvError, KvStore};
 use hyper::header::{HeaderMap, HeaderName, HeaderValue};
-use rquickjs::{CatchResultExt, Context, Function, Promise, Runtime};
+use rquickjs::function::Opt;
+use rquickjs::{CatchResultExt, Context, Ctx, Exception, Function, Object, Promise, Runtime};
 use serde::Serialize;
 use serde_json::{json, Map, Value};
-use std::collections::VecDeque;
+use std::cell::Cell;
+use std::collections::{HashSet, VecDeque};
+use std::rc::Rc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
@@ -47,8 +56,26 @@ pub struct Outcome {
     pub value: Value,
     /// Whether `body` differs from what was passed in.
     pub body_changed: bool,
-    pub shared_state: Value,
 }
+
+/// Which scripts have already been warned that `context.sharedState` is deprecated.
+///
+/// One per app run, owned by the pipeline and handed to every [`run`]: the warning is
+/// printed the first time a script touches `sharedState` and then not again for that
+/// script name until the app restarts.
+#[derive(Default)]
+pub struct SharedStateWarnings {
+    warned: Mutex<HashSet<String>>,
+}
+
+impl SharedStateWarnings {
+    /// True the first time `script_name` is seen.
+    fn first_touch(&self, script_name: &str) -> bool {
+        self.warned.lock().unwrap().insert(script_name.to_owned())
+    }
+}
+
+const SHARED_STATE_WARNING: &str = "context.sharedState is deprecated and will be removed in a later version: use reroute.store (get, set, update, …)";
 
 /// Result of one call, with whatever the script logged, also when it failed.
 #[derive(Debug)]
@@ -78,6 +105,70 @@ globalThis.__logs = [];
     if (__logs.length < 500) __logs.push([level, args.map(format).join(' ')]);
   };
   globalThis.console = { log: record('log'), debug: record('log'), info: record('info'), warn: record('warn'), error: record('error') };
+
+  // `reroute.store`: the host functions on `__store` speak JSON text; this layer turns
+  // JS values into JSON and back so nested objects cross unchanged.
+  const host = globalThis.__store;
+  delete globalThis.__store;
+  const name = (key) => String(key);
+  const encode = (what, value) => {
+    const json = JSON.stringify(value);
+    if (json === undefined) throw new TypeError(`${what} must be a JSON value (not undefined or a function)`);
+    return json;
+  };
+  const decode = (json) => (json === undefined ? undefined : JSON.parse(json));
+  const store = {
+    get: (key) => decode(host.get(name(key))),
+    set: (key, value, options) => {
+      const ttl = options?.ttl;
+      if (ttl !== undefined && !(typeof ttl === 'number' && Number.isFinite(ttl) && ttl >= 0)) {
+        throw new TypeError('reroute.store.set: ttl must be a number of seconds');
+      }
+      host.set(name(key), encode('reroute.store.set: the value', value), ttl ?? null);
+    },
+    update: (key, callback) => {
+      if (typeof callback !== 'function') throw new TypeError('reroute.store.update: the second argument must be a function');
+      return decode(host.update(name(key), (json) => encode('reroute.store.update: the callback result', callback(decode(json)))));
+    },
+    increment: (key, by) => host.increment(name(key), by === undefined ? 1 : Number(by)),
+    delete: (key) => host.delete(name(key)),
+    keys: (prefix) => host.keys(prefix === undefined ? '' : name(prefix)),
+    clear: () => host.clear(),
+  };
+  globalThis.reroute = Object.freeze({ store: Object.freeze(store) });
+
+  // `context.sharedState`: the `shared.*` keys as one object, deprecated.
+  globalThis.__sharedState = (context) => {
+    const scriptName = typeof context.scriptName === 'string' ? context.scriptName : '';
+    let touched = false;
+    const touch = () => {
+      if (touched) return;
+      touched = true;
+      if (host.firstTouch(scriptName)) console.warn(host.sharedStateWarning);
+    };
+    const at = (key) => `shared.${key}`;
+    const proxy = new Proxy({}, {
+      get: (_, key) => { touch(); return typeof key === 'string' ? store.get(at(key)) : undefined; },
+      set: (_, key, value) => {
+        touch();
+        if (value === undefined) store.delete(at(key)); else store.set(at(key), value);
+        return true;
+      },
+      deleteProperty: (_, key) => { touch(); store.delete(at(key)); return true; },
+      has: (_, key) => { touch(); return typeof key === 'string' && store.get(at(key)) !== undefined; },
+      ownKeys: () => { touch(); return store.keys('shared.').map((key) => key.slice('shared.'.length)); },
+      getOwnPropertyDescriptor: (_, key) => {
+        touch();
+        const value = typeof key === 'string' ? store.get(at(key)) : undefined;
+        return value === undefined ? undefined : { value, writable: true, enumerable: true, configurable: true };
+      },
+    });
+    Object.defineProperty(context, 'sharedState', {
+      enumerable: true,
+      get: () => proxy,
+      set: () => { throw new TypeError('context.sharedState cannot be replaced: set its properties one at a time, or use reroute.store'); },
+    });
+  };
 })();
 "#;
 
@@ -98,6 +189,8 @@ globalThis.__run = async (inputJson) => {
   const bodyBefore = JSON.stringify(subject.body);
   input.request.headers = caseless(input.request.headers);
   if (input.response) input.response.headers = caseless(input.response.headers);
+  if (input.context === null || typeof input.context !== 'object') input.context = {};
+  __sharedState(input.context);
   try {
     const handler = globalThis[name];
     if (typeof handler !== 'function') throw new Error(`The script does not define ${name}()`);
@@ -112,7 +205,7 @@ globalThis.__run = async (inputJson) => {
     for (const [key, value] of Object.entries(result.headers ?? {})) headers[key.toLowerCase()] = value;
     result.headers = headers;
     const bodyAfter = JSON.stringify(result.body);
-    return JSON.stringify({ ok: true, value: result, bodyChanged: bodyAfter !== bodyBefore, sharedState: input.context.sharedState ?? {}, logs: __logs });
+    return JSON.stringify({ ok: true, value: result, bodyChanged: bodyAfter !== bodyBefore, logs: __logs });
   } catch (error) {
     const message = error instanceof Error ? `${error.name}: ${error.message}` : String(error);
     return JSON.stringify({ ok: false, error: message, logs: __logs });
@@ -122,8 +215,17 @@ globalThis.__run = async (inputJson) => {
 
 /// Runs `code` for one phase. Blocks for up to `timeout`; call it from a blocking task.
 ///
-/// `input` is `{ phase, context, url, request, response }`.
-pub fn run(code: &str, phase: Phase, input: &Value, timeout: Duration) -> RunOutput {
+/// `input` is `{ phase, context, url, request, response }`; `context.scriptName` names
+/// the script in the deprecation warning. `kv` is what `reroute.store` and
+/// `context.sharedState` read and write.
+pub fn run(
+    code: &str,
+    phase: Phase,
+    input: &Value,
+    timeout: Duration,
+    kv: &Arc<KvStore>,
+    warnings: &Arc<SharedStateWarnings>,
+) -> RunOutput {
     let failed = |message: String| RunOutput {
         result: Err(message),
         logs: Vec::new(),
@@ -151,6 +253,9 @@ pub fn run(code: &str, phase: Phase, input: &Value, timeout: Duration) -> RunOut
 
     let input_json = input.to_string();
     let raw: Result<String, String> = context.with(|ctx| {
+        install_store(&ctx, kv, warnings)
+            .catch(&ctx)
+            .map_err(|e| e.to_string())?;
         ctx.eval::<rquickjs::Value, _>(PRELUDE).catch(&ctx).map_err(|e| e.to_string())?;
         // The user's code is evaluated on its own so line numbers in errors are theirs.
         ctx.eval::<rquickjs::Value, _>(code).catch(&ctx).map_err(|e| describe_load_error(&e.to_string()))?;
@@ -195,7 +300,6 @@ pub fn run(code: &str, phase: Phase, input: &Value, timeout: Duration) -> RunOut
         Ok(Outcome {
             value: parsed["value"].take(),
             body_changed: parsed["bodyChanged"] == true,
-            shared_state: parsed["sharedState"].take(),
         })
     } else {
         Err(parsed["error"]
@@ -204,6 +308,166 @@ pub fn run(code: &str, phase: Phase, input: &Value, timeout: Duration) -> RunOut
             .to_string())
     };
     RunOutput { result, logs }
+}
+
+// ---------------------------------------------------------------- the store in scripts
+
+/// Why a script's `update` callback did not produce a value to store.
+enum UpdateFailure {
+    Kv(KvError),
+    Js(rquickjs::Error),
+}
+
+impl From<KvError> for UpdateFailure {
+    fn from(err: KvError) -> Self {
+        UpdateFailure::Kv(err)
+    }
+}
+
+/// A store error becomes a thrown JS `Error` carrying its message, so an uncaught one
+/// shows up in the script console as "Error: The value of ... is too large".
+fn throw_kv<'js>(ctx: &Ctx<'js>, err: KvError) -> rquickjs::Error {
+    Exception::throw_message(ctx, &err.to_string())
+}
+
+/// Puts the host side of `reroute.store` on `globalThis.__store`; the prelude wraps it
+/// and removes the global. Values travel as JSON text in both directions. `get` answers
+/// `undefined` for an absent key, the rest map one to one onto [`KvStore`].
+///
+/// `update` calls the script's callback while the store is locked. A run is single
+/// threaded, so that is safe as long as the callback does not use the store itself,
+/// which would deadlock: every function refuses while a callback is running.
+fn install_store<'js>(
+    ctx: &Ctx<'js>,
+    store: &Arc<KvStore>,
+    warnings: &Arc<SharedStateWarnings>,
+) -> rquickjs::Result<()> {
+    // The closures must own what they use: the engine wants them to outlive any `'js`.
+    let in_update = Rc::new(Cell::new(false));
+    let guard = |ctx: &Ctx<'js>, in_update: &Cell<bool>| -> rquickjs::Result<()> {
+        if in_update.get() {
+            return Err(Exception::throw_message(
+                ctx,
+                "reroute.store cannot be used inside an update callback",
+            ));
+        }
+        Ok(())
+    };
+    let host = Object::new(ctx.clone())?;
+
+    let busy = Rc::clone(&in_update);
+    let kv = Arc::clone(store);
+    host.set(
+        "get",
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, key: String| {
+            guard(&ctx, &busy)?;
+            Ok::<_, rquickjs::Error>(kv.get(&key).map(|value| value.to_string()))
+        })?,
+    )?;
+
+    let busy = Rc::clone(&in_update);
+    let kv = Arc::clone(store);
+    host.set(
+        "set",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, key: String, json: String, ttl: Option<f64>| {
+                guard(&ctx, &busy)?;
+                let value = parse_json(&ctx, &json)?;
+                // The prelude checked for a finite, non-negative number; a huge one saturates.
+                let ttl = ttl
+                    .map(|seconds| Duration::try_from_secs_f64(seconds).unwrap_or(Duration::MAX));
+                kv.set(&key, value, ttl).map_err(|err| throw_kv(&ctx, err))
+            },
+        )?,
+    )?;
+
+    let busy = Rc::clone(&in_update);
+    let kv = Arc::clone(store);
+    host.set(
+        "update",
+        Function::new(
+            ctx.clone(),
+            move |ctx: Ctx<'js>, key: String, callback: Function<'js>| {
+                guard(&ctx, &busy)?;
+                busy.set(true);
+                let result = kv.try_update(&key, |current| {
+                    let current = current.map(|value| value.to_string());
+                    let next: String = callback.call((current,)).map_err(UpdateFailure::Js)?;
+                    parse_json(&ctx, &next).map_err(UpdateFailure::Js)
+                });
+                busy.set(false);
+                match result {
+                    Ok(value) => Ok(value.to_string()),
+                    Err(UpdateFailure::Kv(err)) => Err(throw_kv(&ctx, err)),
+                    Err(UpdateFailure::Js(err)) => Err(err),
+                }
+            },
+        )?,
+    )?;
+
+    let busy = Rc::clone(&in_update);
+    let kv = Arc::clone(store);
+    host.set(
+        "increment",
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, key: String, by: f64| {
+            guard(&ctx, &busy)?;
+            kv.increment(&key, by).map_err(|err| throw_kv(&ctx, err))
+        })?,
+    )?;
+
+    let busy = Rc::clone(&in_update);
+    let kv = Arc::clone(store);
+    host.set(
+        "delete",
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, key: String| {
+            guard(&ctx, &busy)?;
+            Ok::<_, rquickjs::Error>(kv.delete(&key))
+        })?,
+    )?;
+
+    let busy = Rc::clone(&in_update);
+    let kv = Arc::clone(store);
+    host.set(
+        "keys",
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>, prefix: Opt<String>| {
+            guard(&ctx, &busy)?;
+            Ok::<_, rquickjs::Error>(kv.keys(prefix.0.as_deref().unwrap_or("")))
+        })?,
+    )?;
+
+    let busy = Rc::clone(&in_update);
+    let kv = Arc::clone(store);
+    host.set(
+        "clear",
+        Function::new(ctx.clone(), move |ctx: Ctx<'js>| {
+            guard(&ctx, &busy)?;
+            kv.clear();
+            Ok::<_, rquickjs::Error>(())
+        })?,
+    )?;
+
+    let warnings = Arc::clone(warnings);
+    host.set(
+        "firstTouch",
+        Function::new(ctx.clone(), move |script_name: String| {
+            warnings.first_touch(&script_name)
+        })?,
+    )?;
+    host.set("sharedStateWarning", SHARED_STATE_WARNING)?;
+
+    ctx.globals().set("__store", host)
+}
+
+/// JSON text the prelude produced back into a value; a failure is a bug, but a thrown
+/// error beats a crash.
+fn parse_json<'js>(ctx: &Ctx<'js>, json: &str) -> rquickjs::Result<Value> {
+    serde_json::from_str(json).map_err(|err| {
+        Exception::throw_message(
+            ctx,
+            &format!("reroute.store got a value that is not JSON: {err}"),
+        )
+    })
 }
 
 /// Turns the engine's report of a script that does not load, e.g.
@@ -544,15 +808,46 @@ mod tests {
         })
     }
 
-    fn run_request(code: &str) -> RunOutput {
+    /// Runs `code` as the script "Test" against `kv`, warnings tracked in `warnings`.
+    fn run_with(
+        code: &str,
+        kv: &Arc<KvStore>,
+        warnings: &Arc<SharedStateWarnings>,
+        script_name: &str,
+    ) -> RunOutput {
         let input = input(
             Phase::Request,
-            json!({ "sharedState": {} }),
+            json!({ "scriptName": script_name }),
             "https://api.example.com/v1/users?page=2",
             request(),
             None,
         );
-        run(code, Phase::Request, &input, Duration::from_secs(2))
+        run(
+            code,
+            Phase::Request,
+            &input,
+            Duration::from_secs(2),
+            kv,
+            warnings,
+        )
+    }
+
+    fn run_request(code: &str) -> RunOutput {
+        run_with(code, &Arc::new(KvStore::new()), &Arc::default(), "Test")
+    }
+
+    /// Runs `code` in a fresh store and returns the store with the output.
+    fn run_in_store(code: &str) -> (Arc<KvStore>, RunOutput) {
+        let kv = Arc::new(KvStore::new());
+        let out = run_with(code, &kv, &Arc::default(), "Test");
+        (kv, out)
+    }
+
+    fn logs_of(out: &RunOutput) -> Vec<(&str, &str)> {
+        out.logs
+            .iter()
+            .map(|(level, message)| (level.as_str(), message.as_str()))
+            .collect()
     }
 
     #[test]
@@ -671,6 +966,8 @@ mod tests {
             Phase::Request,
             &input,
             Duration::from_millis(200),
+            &Arc::new(KvStore::new()),
+            &Arc::default(),
         );
         assert!(started.elapsed() < Duration::from_secs(3));
         assert_eq!(
@@ -689,11 +986,13 @@ mod tests {
     }
 
     #[test]
-    fn response_handler_sees_both_objects_and_shared_state_comes_back() {
+    fn response_handler_sees_both_objects_and_shared_state_lands_in_the_store() {
+        let kv = Arc::new(KvStore::new());
+        kv.set("shared.count", json!(1), None).unwrap();
         let response = json!({ "statusCode": 200, "headers": { "content-type": "application/json" }, "body": { "items": [1, 2] } });
         let input = input(
             Phase::Response,
-            json!({ "sharedState": { "count": 1 } }),
+            json!({ "scriptName": "Test" }),
             "https://api.example.com/x",
             request(),
             Some(response),
@@ -708,12 +1007,279 @@ mod tests {
             Phase::Response,
             &input,
             Duration::from_secs(2),
+            &kv,
+            &Arc::default(),
         );
         let outcome = out.result.unwrap();
         assert_eq!(outcome.value["statusCode"], 201);
         assert_eq!(outcome.value["body"]["items"], json!([1, 2, "2"]));
-        assert_eq!(outcome.shared_state, json!({ "count": 2 }));
+        assert_eq!(kv.get("shared.count"), Some(json!(2)));
         assert!(outcome.body_changed);
+    }
+
+    // ------------------------------------------------------------ reroute.store
+
+    #[test]
+    fn store_get_and_set_cross_as_json_and_absent_reads_as_undefined() {
+        let (kv, out) = run_in_store(
+            r#"function onRequest() {
+                 console.log(reroute.store.get("missing"));
+                 reroute.store.set("user", { name: "Ada", tags: ["a", "b"], nested: { ok: true } });
+                 reroute.store.set("n", 3);
+                 reroute.store.set("nothing", null);
+                 const user = reroute.store.get("user");
+                 console.log(user.name, user.tags.length, user.nested.ok, reroute.store.get("n") + 1, reroute.store.get("nothing"));
+               }"#,
+        );
+        out.result.as_ref().unwrap();
+        assert_eq!(
+            logs_of(&out),
+            vec![("log", "undefined"), ("log", "Ada 2 true 4 null")]
+        );
+        assert_eq!(
+            kv.get("user"),
+            Some(json!({ "name": "Ada", "tags": ["a", "b"], "nested": { "ok": true } }))
+        );
+        assert_eq!(kv.get("n"), Some(json!(3)));
+        assert_eq!(kv.get("nothing"), Some(Value::Null));
+    }
+
+    #[test]
+    fn store_set_takes_a_ttl_in_seconds() {
+        let (kv, out) = run_in_store(
+            r#"function onRequest() {
+                 reroute.store.set("token", "t", { ttl: 3600 });
+                 reroute.store.set("gone", "x", { ttl: 0 });
+                 console.log(reroute.store.get("gone"));
+               }"#,
+        );
+        out.result.as_ref().unwrap();
+        assert_eq!(logs_of(&out), vec![("log", "undefined")]);
+        let entry = kv.entries("token").remove(0);
+        let expires = entry.expires.expect("a ttl was given");
+        assert!((3_599_000..=3_601_000).contains(&(expires - entry.updated)));
+        assert_eq!(kv.get("gone"), None);
+        // Not a number of seconds: refused before anything is stored.
+        let (kv, out) =
+            run_in_store(r#"function onRequest() { reroute.store.set("k", 1, { ttl: "soon" }); }"#);
+        assert_eq!(
+            out.result.unwrap_err(),
+            "TypeError: reroute.store.set: ttl must be a number of seconds"
+        );
+        assert!(kv.is_empty());
+    }
+
+    #[test]
+    fn store_update_runs_the_callback_on_the_current_value_and_stores_its_result() {
+        let (kv, out) = run_in_store(
+            r#"function onRequest() {
+                 const first = reroute.store.update("hits", (n) => (n ?? 0) + 1);
+                 const second = reroute.store.update("hits", (n) => n + 1);
+                 const list = reroute.store.update("list", (l) => [...(l ?? []), "x"]);
+                 console.log(first, second, JSON.stringify(list));
+               }"#,
+        );
+        out.result.as_ref().unwrap();
+        assert_eq!(logs_of(&out), vec![("log", "1 2 [\"x\"]")]);
+        assert_eq!(kv.get("hits"), Some(json!(2)));
+        assert_eq!(kv.get("list"), Some(json!(["x"])));
+    }
+
+    #[test]
+    fn store_update_callback_errors_propagate_and_leave_the_key_alone() {
+        let (kv, out) = run_in_store(
+            r#"function onRequest() {
+                 reroute.store.set("k", 1);
+                 try {
+                   reroute.store.update("k", () => { throw new RangeError("boom"); });
+                 } catch (e) {
+                   console.log(`${e.name}: ${e.message}`, reroute.store.get("k"));
+                 }
+                 // Nothing to store: refused rather than written as null.
+                 try { reroute.store.update("k", () => undefined); } catch (e) { console.log(e.message); }
+                 // The store is locked while the callback runs; using it there is refused.
+                 try { reroute.store.update("k", () => reroute.store.get("k")); } catch (e) { console.log(e.message); }
+                 reroute.store.update("k", () => { throw new Error("uncaught"); });
+               }"#,
+        );
+        assert_eq!(out.result.as_ref().unwrap_err(), "Error: uncaught");
+        assert_eq!(
+            logs_of(&out),
+            vec![
+                ("log", "RangeError: boom 1"),
+                ("log", "reroute.store.update: the callback result must be a JSON value (not undefined or a function)"),
+                ("log", "reroute.store cannot be used inside an update callback"),
+            ]
+        );
+        assert_eq!(kv.get("k"), Some(json!(1)));
+    }
+
+    #[test]
+    fn store_increment_delete_keys_and_clear() {
+        let (kv, out) = run_in_store(
+            r#"function onRequest() {
+                 console.log(reroute.store.increment("hits"), reroute.store.increment("hits", 2.5), reroute.store.increment("down", -1));
+                 reroute.store.set("session:a", 1);
+                 reroute.store.set("session:b", 2);
+                 reroute.store.set("other", 3);
+                 console.log(JSON.stringify(reroute.store.keys("session:")), reroute.store.keys().length);
+                 console.log(reroute.store.delete("other"), reroute.store.delete("other"), reroute.store.keys().length);
+                 try { reroute.store.increment("session:a", "x"); } catch (e) { console.log(e.message); }
+                 reroute.store.set("text", "t");
+                 try { reroute.store.increment("text"); } catch (e) { console.log(e.message); }
+                 reroute.store.clear();
+                 console.log(reroute.store.keys().length);
+               }"#,
+        );
+        out.result.as_ref().unwrap();
+        assert_eq!(
+            logs_of(&out),
+            vec![
+                ("log", "1 3.5 -1"),
+                ("log", "[\"session:a\",\"session:b\"] 5"),
+                ("log", "true false 4"),
+                ("log", "The value of \"session:a\" is not a number"),
+                ("log", "The value of \"text\" is not a number"),
+                ("log", "0"),
+            ]
+        );
+        assert!(kv.is_empty());
+    }
+
+    #[test]
+    fn a_store_error_is_thrown_with_its_message() {
+        let (kv, out) = run_in_store(
+            r#"function onRequest() {
+                 reroute.store.set("small", 1);
+                 reroute.store.set("big", "x".repeat(300 * 1024));
+               }"#,
+        );
+        let message = out.result.unwrap_err();
+        assert!(
+            message.starts_with("Error: The value of \"big\" is 307202 bytes; the store keeps at most 256 KB per key"),
+            "{message}"
+        );
+        assert_eq!(kv.get("small"), Some(json!(1)));
+        assert_eq!(kv.get("big"), None);
+    }
+
+    #[test]
+    fn the_store_global_cannot_be_replaced() {
+        let out = run_request(
+            r#"function onRequest() {
+                 try { reroute.store = null; } catch (e) { console.log(e.name); }
+                 try { reroute.store.get = null; } catch (e) { console.log(e.name); }
+                 console.log(typeof reroute.store.get);
+               }"#,
+        );
+        out.result.as_ref().unwrap();
+        assert_eq!(
+            logs_of(&out),
+            vec![
+                ("log", "TypeError"),
+                ("log", "TypeError"),
+                ("log", "function")
+            ]
+        );
+    }
+
+    // ------------------------------------------------------------ context.sharedState
+
+    #[test]
+    fn shared_state_properties_are_store_keys_under_the_shared_prefix() {
+        let kv = Arc::new(KvStore::new());
+        let warnings = Arc::default();
+        let code = r#"function onRequest(context) {
+                 context.sharedState.count = (context.sharedState.count ?? 0) + 1;
+                 context.sharedState.count += 1;
+               }"#;
+        run_with(code, &kv, &warnings, "A").result.unwrap();
+        assert_eq!(kv.get("shared.count"), Some(json!(2)));
+        run_with(code, &kv, &warnings, "A").result.unwrap();
+        assert_eq!(kv.get("shared.count"), Some(json!(4)));
+
+        // Objects, `in`, `delete`, enumeration and JSON all go through the store.
+        let out = run_with(
+            r#"function onRequest(context) {
+                 const state = context.sharedState;
+                 state.user = { name: "Ada" };
+                 state.user.name = "Bob"; // a nested write is lost: the object is a copy
+                 console.log(state.user.name, "count" in state, "nope" in state);
+                 state.user = { ...state.user, name: "Bob" };
+                 console.log(Object.keys(state).join(","), JSON.stringify(state));
+                 delete state.count;
+                 state.gone = undefined;
+                 console.log(Object.keys(state).join(","));
+               }"#,
+            &kv,
+            &warnings,
+            "A",
+        );
+        out.result.as_ref().unwrap();
+        assert_eq!(
+            logs_of(&out),
+            vec![
+                ("log", "Ada true false"),
+                (
+                    "log",
+                    "count,user {\"count\":4,\"user\":{\"name\":\"Bob\"}}"
+                ),
+                ("log", "user"),
+            ]
+        );
+        assert_eq!(kv.keys(""), vec!["shared.user".to_string()]);
+    }
+
+    #[test]
+    fn replacing_shared_state_as_a_whole_is_refused() {
+        let (kv, out) = run_in_store(
+            r#"function onRequest(context) {
+                 context.sharedState.a = 1;
+                 context.sharedState = { b: 2 };
+               }"#,
+        );
+        assert_eq!(
+            out.result.unwrap_err(),
+            "TypeError: context.sharedState cannot be replaced: set its properties one at a time, or use reroute.store"
+        );
+        assert_eq!(kv.keys(""), vec!["shared.a".to_string()]);
+    }
+
+    #[test]
+    fn the_deprecation_warning_is_printed_once_per_script_name() {
+        let kv = Arc::new(KvStore::new());
+        let warnings = Arc::new(SharedStateWarnings::default());
+        let touches = r#"function onRequest(context) {
+                 context.sharedState.n = 1;
+                 context.sharedState.n;
+                 console.log("ran");
+               }"#;
+        let out = run_with(touches, &kv, &warnings, "A");
+        assert_eq!(
+            logs_of(&out),
+            vec![("warn", SHARED_STATE_WARNING), ("log", "ran")],
+            "warned once although sharedState was touched twice"
+        );
+        let out = run_with(touches, &kv, &warnings, "A");
+        assert_eq!(
+            logs_of(&out),
+            vec![("log", "ran")],
+            "not again for the same script"
+        );
+        let out = run_with(touches, &kv, &warnings, "B");
+        assert_eq!(
+            logs_of(&out),
+            vec![("warn", SHARED_STATE_WARNING), ("log", "ran")],
+            "another script gets its own warning"
+        );
+        // A script that leaves sharedState alone is not warned.
+        let out = run_with(
+            "function onRequest() { reroute.store.set('x', 1); }",
+            &kv,
+            &warnings,
+            "C",
+        );
+        assert!(out.logs.is_empty());
     }
 
     #[test]

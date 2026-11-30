@@ -3,22 +3,28 @@
 //! Every operation of the web UI's `Backend` interface (`src/lib/backend.ts`) that does
 //! more than read the engine is a method here; the GPUI bridge calls them.
 
-use crate::files::{load_update_prefs, save_json};
+use crate::files::{load_store, load_update_prefs, save_json};
 use crate::mcp::{McpPrefs, McpServer, McpStatus};
 use crate::stream::{replay, Batcher, BATCH_WINDOW};
 use crate::system::{self, adb, simctl, system_proxy, trust};
 use crate::update::UpdatePrefs;
 use reroute_core::flow::FlowEvent;
 use reroute_core::rules::MockTarget;
-use reroute_core::{DeviceList, Engine, EngineStatus, Rules, SearchScope, Settings};
+use reroute_core::{DeviceList, Engine, EngineStatus, KvEntry, Rules, SearchScope, Settings};
 use serde::Serialize;
+use serde_json::Value;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 use tokio::sync::broadcast::error::RecvError;
 use tokio::task::JoinHandle;
 
 /// The data folder's folder of editor-managed mock files.
 pub const MOCKS_DIR: &str = "mocks";
+
+/// The script store is saved on change, but not more often than this: scripts may write
+/// on every request.
+pub const STORE_SAVE_INTERVAL: Duration = Duration::from_secs(1);
 
 /// The engine's status plus what only the desktop shell knows.
 #[derive(Clone, Debug, Serialize)]
@@ -52,7 +58,11 @@ pub struct Core {
 }
 
 impl Core {
+    /// Puts the saved script store into the engine, so scripts see what the last run
+    /// left (the settings, rules and devices are loaded by the front end that opens the
+    /// engine). Must be called before [`Core::keep_store_saved`].
     pub fn new(engine: Arc<Engine>, data_dir: PathBuf) -> Self {
+        engine.kv().restore(load_store(&data_dir));
         Self {
             engine,
             data_dir,
@@ -99,7 +109,7 @@ impl Core {
             loop {
                 let list = devices.snapshot();
                 if let Err(err) = save_json(&file, &list) {
-                    eprintln!("could not save the paired devices: {err}");
+                    tracing::error!("could not save the paired devices: {err}");
                 }
                 on_change(&list);
                 if changes.changed().await.is_err() {
@@ -107,6 +117,66 @@ impl Core {
                 }
             }
         })
+    }
+
+    /// The key-value store scripts share.
+    pub fn store_file(&self) -> PathBuf {
+        self.data_dir.join("store.json")
+    }
+
+    /// Saves the script store after every change, at most once per
+    /// [`STORE_SAVE_INTERVAL`], and calls `on_change` for every change as it happens so a
+    /// panel can refresh. Scripts write to the store inside the engine, so its own signal
+    /// is followed instead of saving from the places that change it. Expired entries are
+    /// swept before each save. Must be called inside the tokio runtime.
+    pub fn keep_store_saved(&self, on_change: impl Fn() + Send + 'static) -> JoinHandle<()> {
+        let kv = Arc::clone(self.engine.kv());
+        let file = self.store_file();
+        let mut changes = kv.subscribe();
+        tokio::spawn(async move {
+            let save = |label: &str| {
+                kv.sweep();
+                if let Err(err) = save_json(&file, &kv.snapshot()) {
+                    tracing::error!("could not save the script store {label}: {err}");
+                }
+            };
+            let mut last_save: Option<tokio::time::Instant> = None;
+            loop {
+                if changes.changed().await.is_err() {
+                    break;
+                }
+                on_change();
+                // Wait out the rest of the interval, still passing changes on.
+                if let Some(last) = last_save {
+                    let pause = tokio::time::sleep_until(last + STORE_SAVE_INTERVAL);
+                    tokio::pin!(pause);
+                    loop {
+                        tokio::select! {
+                            () = &mut pause => break,
+                            changed = changes.changed() => {
+                                if changed.is_err() {
+                                    break;
+                                }
+                                on_change();
+                            }
+                        }
+                    }
+                }
+                // Sweeping counts as a change; take it so it does not trigger another save.
+                changes.mark_unchanged();
+                save("after a change");
+                changes.mark_unchanged();
+                last_save = Some(tokio::time::Instant::now());
+            }
+        })
+    }
+
+    /// Saves the script store now, for quitting: a change made within the last
+    /// [`STORE_SAVE_INTERVAL`] may not be on disk yet.
+    pub fn save_store(&self) -> Result<(), String> {
+        let kv = self.engine.kv();
+        kv.sweep();
+        save_json(&self.store_file(), &kv.snapshot())
     }
 
     /// Folder holding files written by the built-in mock editor.
@@ -285,6 +355,30 @@ impl Core {
         Ok(path.to_string_lossy().into_owned())
     }
 
+    // ------------------------------------------------------------ script store
+
+    /// The store's live entries whose key starts with `prefix`, sorted; "" lists all.
+    pub fn kv_entries(&self, prefix: &str) -> Vec<KvEntry> {
+        self.engine.kv().entries(prefix)
+    }
+
+    /// Puts a value in the store, with an optional time to live.
+    pub fn kv_set(&self, key: &str, value: Value, ttl: Option<Duration>) -> Result<(), String> {
+        self.engine
+            .kv()
+            .set(key, value, ttl)
+            .map_err(|err| err.to_string())
+    }
+
+    /// Drops a key. False when there was nothing under it.
+    pub fn kv_delete(&self, key: &str) -> bool {
+        self.engine.kv().delete(key)
+    }
+
+    pub fn kv_clear(&self) {
+        self.engine.kv().clear();
+    }
+
     // ------------------------------------------------------------ paired devices
 
     /// Takes a device off the list and returns the list as it is now. Its next request to
@@ -444,7 +538,8 @@ impl RulesEdit<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::files::{load_devices, load_rules};
+    use crate::files::{load_devices, load_rules, load_store};
+    use serde_json::json;
     use std::path::Path;
 
     fn core_in(dir: &Path) -> Core {
@@ -572,5 +667,80 @@ mod tests {
         let restarted = core_in(dir2.path());
         restarted.engine.devices().restore(load_devices(dir.path()));
         assert_eq!(restarted.engine.devices().snapshot(), second);
+    }
+
+    #[tokio::test]
+    async fn the_script_store_is_saved_on_change_and_loaded_at_start() {
+        let dir = tempfile::tempdir().unwrap();
+        let core = core_in(dir.path());
+        assert!(core.kv_entries("").is_empty());
+        let (seen, mut changes) = tokio::sync::mpsc::unbounded_channel();
+        let saving = core.keep_store_saved(move || {
+            let _ = seen.send(());
+        });
+
+        // Nothing is saved until something changes.
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        assert!(!core.store_file().exists());
+
+        core.kv_set("hits", json!(1), None).unwrap();
+        changes.recv().await.unwrap();
+        // The first change is saved straight away.
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        let saved = load_store(dir.path());
+        assert_eq!(saved.entries.len(), 1);
+        assert_eq!(saved.entries[0].key, "hits");
+        assert_eq!(saved.entries[0].value, json!(1));
+
+        // A burst of changes within the interval is passed on at once and saved once,
+        // within the window.
+        core.kv_set("hits", json!(2), None).unwrap();
+        core.kv_set("token", json!("t"), Some(Duration::from_secs(3600)))
+            .unwrap();
+        // The store's watch channel folds changes that land before the saver wakes
+        // into one, so the burst is passed on at least once, not necessarily twice.
+        changes.recv().await.unwrap();
+        while changes.try_recv().is_ok() {}
+        let started = std::time::Instant::now();
+        loop {
+            let saved = load_store(dir.path());
+            if saved.entries.len() == 2 && saved.entries[0].value == json!(2) {
+                break;
+            }
+            assert!(
+                started.elapsed() < STORE_SAVE_INTERVAL + Duration::from_millis(500),
+                "the change was not saved within the window: {saved:?}"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+        assert!(core.kv_delete("hits"));
+        assert!(!core.kv_delete("hits"));
+        changes.recv().await.unwrap();
+        saving.abort();
+        core.save_store().unwrap();
+        let saved = load_store(dir.path());
+        assert_eq!(saved.entries.len(), 1);
+        assert_eq!(saved.entries[0].key, "token");
+        assert!(saved.entries[0].expires.is_some());
+
+        // The next start reads the file back.
+        let restarted = core_in(dir.path());
+        assert_eq!(restarted.kv_entries(""), saved.entries);
+        assert_eq!(restarted.engine.kv().get("token"), Some(json!("t")));
+        restarted.kv_clear();
+        assert!(restarted.kv_entries("").is_empty());
+    }
+
+    #[test]
+    fn a_broken_store_file_loads_as_empty() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("store.json"), b"{ not json").unwrap();
+        let core = core_in(dir.path());
+        assert!(core.kv_entries("").is_empty());
+        // A key past a limit is reported the way a script would see it.
+        assert_eq!(
+            core.kv_set("", json!(1), None),
+            Err("A store key cannot be empty".to_owned())
+        );
     }
 }

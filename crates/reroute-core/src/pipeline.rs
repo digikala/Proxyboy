@@ -10,10 +10,11 @@ use crate::devices::DeviceAccess;
 use crate::flow::{
     decode_content, CapturedBody, Flow, FlowSource, FlowState, FlowSummary, FlowTag, Header,
 };
+use crate::kv::KvStore;
 use crate::rules::path_target::{self, parse_host_spec};
 use crate::rules::redirect::Target;
 use crate::rules::{mock, redirect, CompiledRules, ExposedPort, Route, Rules, ScriptRule};
-use crate::script::{self, BodyKind, Phase, ScriptConsole};
+use crate::script::{self, BodyKind, Phase, ScriptConsole, SharedStateWarnings};
 use crate::store::FlowStore;
 use crate::trace::{self, MAX_TRACE_BODY};
 use crate::upstream::UpstreamClient;
@@ -32,7 +33,7 @@ use regex::Regex;
 use serde_json::{json, Value};
 use std::error::Error as StdError;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Host name that always resolves to the proxy's own pages when requested through it.
@@ -97,8 +98,10 @@ pub struct Pipeline {
     devices: Arc<DeviceAccess>,
     ca_pem: String,
     console: Arc<ScriptConsole>,
-    /// `context.sharedState` of scripts: one object that outlives a single call.
-    shared_state: Mutex<Value>,
+    /// The store scripts share through `reroute.store`.
+    kv: Arc<KvStore>,
+    /// Which scripts were already told that `context.sharedState` is deprecated.
+    shared_state_warnings: Arc<SharedStateWarnings>,
 }
 
 impl Pipeline {
@@ -107,6 +110,7 @@ impl Pipeline {
         client: UpstreamClient,
         ca_pem: String,
         devices: Arc<DeviceAccess>,
+        kv: Arc<KvStore>,
     ) -> Self {
         Self {
             store,
@@ -122,8 +126,14 @@ impl Pipeline {
             devices,
             ca_pem,
             console: Arc::new(ScriptConsole::default()),
-            shared_state: Mutex::new(json!({})),
+            kv,
+            shared_state_warnings: Arc::new(SharedStateWarnings::default()),
         }
+    }
+
+    /// The key-value store scripts share.
+    pub fn kv(&self) -> &Arc<KvStore> {
+        &self.kv
     }
 
     /// Output of `console.log` and errors from scripts.
@@ -686,12 +696,14 @@ impl Pipeline {
         response: Option<Value>,
         ctx: &RequestContext,
     ) -> Option<script::Outcome> {
-        let shared_state = self.shared_state.lock().unwrap().clone();
-        let context = json!({ "clientAddress": ctx.client_addr.to_string(), "scriptName": rule.name, "sharedState": shared_state });
+        let context =
+            json!({ "clientAddress": ctx.client_addr.to_string(), "scriptName": rule.name });
         let input = script::input(phase, context, url, request, response);
         let code = Arc::clone(rule);
+        let kv = Arc::clone(&self.kv);
+        let warnings = Arc::clone(&self.shared_state_warnings);
         let output = tokio::task::spawn_blocking(move || {
-            script::run(&code.code, phase, &input, script::TIMEOUT)
+            script::run(&code.code, phase, &input, script::TIMEOUT, &kv, &warnings)
         })
         .await;
         let (result, logs) = match output {
@@ -703,12 +715,7 @@ impl Pipeline {
                 .push(&rule.id, &rule.name, phase, url, &level, message);
         }
         match result {
-            Ok(outcome) => {
-                if outcome.shared_state.is_object() {
-                    *self.shared_state.lock().unwrap() = outcome.shared_state.clone();
-                }
-                Some(outcome)
-            }
+            Ok(outcome) => Some(outcome),
             Err(message) => {
                 self.console
                     .push(&rule.id, &rule.name, phase, url, "error", message);
@@ -1710,6 +1717,7 @@ mod tests {
             crate::upstream::build_client(false).unwrap(),
             String::new(),
             Arc::clone(&devices),
+            Arc::new(KvStore::new()),
         );
         (pipeline, store, devices)
     }
