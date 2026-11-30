@@ -95,6 +95,7 @@ p { margin: 0 0 1em; }
 .button:hover { text-decoration: none; filter: brightness(1.08); }
 .button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
 .hero small { display: block; color: var(--faint); margin-top: 10px; font-size: 0.85rem; }
+.hero .brew { display: inline-block; margin: 14px auto 0; text-align: left; }
 .shot {
   margin: 32px auto 0; border-radius: var(--radius); overflow: hidden;
   box-shadow: var(--shadow); border: 1px solid var(--line); background: var(--panel);
