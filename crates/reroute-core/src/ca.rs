@@ -18,6 +18,9 @@ const SET_ASIDE_SUFFIX: &str = "orphaned";
 const VALIDITY_DAYS: i64 = 3650;
 /// Subject of a certificate made by this version.
 const COMMON_NAME: &str = "Reroute CA";
+/// The name the certificate carried before the product was renamed. A pair with it is
+/// set aside like an orphan and a new one made, so the name devices see is the product's.
+const RETIRED_COMMON_NAME: &str = "Proxyboy CA";
 const ORGANIZATION: &str = "Reroute";
 
 #[derive(Debug, thiserror::Error)]
@@ -102,12 +105,22 @@ impl CertificateAuthority {
 /// fails, loading fails: making a new pair would otherwise mean overwriting it.
 fn settle_files(dir: &Path) -> Result<Option<(PathBuf, PathBuf)>, CaError> {
     let (cert, key) = (dir.join(CERT_FILE), dir.join(KEY_FILE));
-    if cert.exists() && key.exists() {
+    if cert.exists() && key.exists() && !carries_retired_name(&cert) {
         return Ok(Some((cert, key)));
     }
     set_aside(&cert)?;
     set_aside(&key)?;
     Ok(None)
+}
+
+/// Whether the certificate at `path` still names the product by its old name. A file
+/// that cannot be read or parsed is not: the load reports that on its own.
+fn carries_retired_name(path: &Path) -> bool {
+    std::fs::read(path)
+        .ok()
+        .and_then(|pem| CertificateDer::from_pem_slice(&pem).ok())
+        .and_then(|der| common_name_of(&der))
+        .is_some_and(|name| name == RETIRED_COMMON_NAME)
 }
 
 /// Moves a file that has lost its partner out of the way, keeping its bytes, to
@@ -333,6 +346,20 @@ mod tests {
         std::fs::write(dir.path().join(KEY_FILE), key.serialize_pem()).unwrap();
         let ca = CertificateAuthority::load_or_create(dir.path()).unwrap();
         assert_eq!(ca.common_name, "Older Name CA");
+    }
+
+    #[test]
+    fn a_certificate_with_the_retired_name_is_set_aside_for_a_new_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let (old_cert, _) = write_pair(dir.path(), CERT_FILE, KEY_FILE, RETIRED_COMMON_NAME);
+        let ca = CertificateAuthority::load_or_create(dir.path()).unwrap();
+        assert_eq!(ca.common_name, COMMON_NAME);
+        assert_ne!(ca.cert_pem, old_cert);
+        assert_eq!(read(dir.path(), "reroute-ca.pem.orphaned"), old_cert);
+        assert!(dir.path().join("reroute-ca.key.orphaned").exists());
+        // The new pair is kept from then on.
+        let again = CertificateAuthority::load_or_create(dir.path()).unwrap();
+        assert_eq!(again.cert_pem, ca.cert_pem);
     }
 
     #[cfg(unix)]

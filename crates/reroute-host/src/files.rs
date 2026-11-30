@@ -21,12 +21,6 @@ pub const DATA_DIR_NAME: &str = "Reroute";
 /// only place the old name remains.
 pub const OLD_DATA_DIR_NAME: &str = "com.proxyboy.desktop";
 
-/// The root certificate's file names before the rename, and their names now.
-const OLD_CA_FILES: [(&str, &str); 2] = [
-    ("proxyboy-ca.pem", reroute_core::ca::CERT_FILE),
-    ("proxyboy-ca.key", reroute_core::ca::KEY_FILE),
-];
-
 /// Where the app keeps its files, or `None` when the platform has no data directory.
 pub fn data_dir() -> Option<PathBuf> {
     dirs::data_dir().map(|base| data_dir_in(&base))
@@ -39,32 +33,15 @@ pub fn data_dir_in(base: &Path) -> PathBuf {
     let dir = base.join(DATA_DIR_NAME);
     let old = base.join(OLD_DATA_DIR_NAME);
     if !dir.exists() && old.is_dir() {
-        match std::fs::rename(&old, &dir) {
-            Ok(()) => carry_over_ca(&dir),
-            Err(err) => eprintln!(
+        if let Err(err) = std::fs::rename(&old, &dir) {
+            eprintln!(
                 "Could not move the data folder {} to {}: {err}",
                 old.display(),
                 dir.display()
-            ),
+            );
         }
     }
     dir
-}
-
-/// The root certificate's files under their old names, in a data folder that was just
-/// moved. The engine looks for the new names (`reroute_core::ca::CERT_FILE`, `KEY_FILE`)
-/// and would otherwise make a new certificate, which every device would have to trust
-/// again. A file that cannot be renamed is left; the engine then starts afresh.
-fn carry_over_ca(dir: &Path) {
-    let ca = dir.join("ca");
-    for (old, new) in OLD_CA_FILES {
-        let (from, to) = (ca.join(old), ca.join(new));
-        if from.is_file() && !to.exists() {
-            if let Err(err) = std::fs::rename(&from, &to) {
-                eprintln!("Could not rename {} to {new}: {err}", from.display());
-            }
-        }
-    }
 }
 
 pub fn system_proxy_backup(data_dir: &Path) -> PathBuf {
@@ -210,27 +187,6 @@ mod data_dir_tests {
         // A second resolution finds the new folder and leaves it alone.
         assert_eq!(data_dir_in(base.path()), dir);
         assert!(dir.join("rules.json").exists());
-    }
-
-    #[test]
-    fn the_certificate_keeps_its_identity_across_the_move() {
-        let base = tempfile::tempdir().unwrap();
-        let ca = base.path().join(OLD_DATA_DIR_NAME).join("ca");
-        std::fs::create_dir_all(&ca).unwrap();
-        std::fs::write(ca.join("proxyboy-ca.pem"), "cert").unwrap();
-        std::fs::write(ca.join("proxyboy-ca.key"), "key").unwrap();
-
-        let dir = data_dir_in(base.path());
-        let ca = dir.join("ca");
-        assert_eq!(
-            std::fs::read_to_string(ca.join(reroute_core::ca::CERT_FILE)).unwrap(),
-            "cert"
-        );
-        assert_eq!(
-            std::fs::read_to_string(ca.join(reroute_core::ca::KEY_FILE)).unwrap(),
-            "key"
-        );
-        assert!(!ca.join("proxyboy-ca.pem").exists());
     }
 
     #[test]
