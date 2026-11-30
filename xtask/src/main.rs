@@ -15,6 +15,11 @@
 //!   release/Reroute-<version>-windows-<arch>.zip   Reroute.exe, zipped (no installer yet)
 //!
 //! The zip names are the ones the update check looks for (`reroute-host/src/update.rs`).
+//!
+//! `cargo xtask windows-icon` draws `packaging/icon.ico` from the app's mark
+//! (`windows_icon.rs`).
+
+mod windows_icon;
 
 use std::env;
 use std::fs;
@@ -49,12 +54,19 @@ cargo xtask bundle [options]
                           APPLE_TEAM_ID and APPLE_APP_PASSWORD (an app-specific password)
                           in the environment, or a notarytool keychain profile named by
                           APPLE_NOTARY_PROFILE. Also switched on by REROUTE_NOTARIZE=1.
+
+cargo xtask windows-icon
+
+  Draws crates/reroute-app/packaging/icon.ico, the Windows icon, from
+  crates/reroute-app/assets/mark.svg: the plate edge to edge, at every size Windows
+  uses. Run it when the logo changes.
 ";
 
 fn main() {
     let mut args = env::args().skip(1);
     match args.next().as_deref() {
         Some("bundle") => bundle(Options::parse(args)),
+        Some("windows-icon") => windows_icon::make(&workspace_root()),
         Some("help" | "--help" | "-h") | None => print!("{USAGE}"),
         Some(other) => fail(&format!("Unknown task `{other}`.\n\n{USAGE}")),
     }

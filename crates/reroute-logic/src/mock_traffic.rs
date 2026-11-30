@@ -2125,4 +2125,74 @@ mod tests {
         assert!(second.read_text_file(SAMPLE_MOCK_PATH).is_ok());
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    // ------------------------------------------------------------------ Persian text
+
+    /// A mock answer in Persian, as a shop's API sends one: a product title, a price in
+    /// Persian digits with the Persian thousands separator (U+066C), and a word joined by a
+    /// zero-width non-joiner (U+200C), which must come back where it was.
+    const PERSIAN_MOCK_FILE: &str = "HTTP/1.1 200 OK\nContent-Type: application/json; charset=utf-8\n\n{\n  \"title\": \"گوشی موبایل سامسونگ\",\n  \"price\": \"۱۲۵٬۰۰۰ تومان\",\n  \"note\": \"می\u{200c}خواهم\"\n}\n";
+
+    #[test]
+    fn a_persian_mock_file_reads_back_as_written() {
+        let mock = mock(0);
+        let path = mock.write_mock_file("rule-fa", PERSIAN_MOCK_FILE.into(), "http");
+        let read = mock.read_text_file(&path).unwrap();
+        assert_eq!(read, PERSIAN_MOCK_FILE);
+        assert!(read.contains("می\u{200c}خواهم"));
+    }
+
+    #[test]
+    fn persian_mock_files_survive_a_restart_as_utf8() {
+        let dir =
+            std::env::temp_dir().join(format!("reroute-mock-files-fa-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("mock-files.json");
+        let first = mock(0);
+        first.persist_files_in(file.clone());
+        let path = first.write_mock_file("rule-fa", PERSIAN_MOCK_FILE.into(), "http");
+        // On disk the letters are UTF-8 as they are, not \u escapes or a code page's guess.
+        let on_disk = std::fs::read_to_string(&file).unwrap();
+        assert!(on_disk.contains("گوشی موبایل سامسونگ"));
+        assert!(on_disk.contains("۱۲۵٬۰۰۰ تومان"));
+        let second = mock(0);
+        second.persist_files_in(file);
+        assert_eq!(second.read_text_file(&path).unwrap(), PERSIAN_MOCK_FILE);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_persian_body_is_sized_in_bytes_not_letters() {
+        // Four letters, two bytes each in UTF-8: the size column shows what goes on the wire.
+        let body = body_of(Some("سلام".into())).unwrap();
+        assert_eq!(body.size, 8);
+        assert_eq!(body.text.as_deref(), Some("سلام"));
+        // Six Persian digits and the separator are two bytes each, the space one, ت two.
+        assert_eq!(
+            body_of(Some("۱۲۵٬۰۰۰ ت".into())).unwrap().size,
+            2 * 7 + 1 + 2
+        );
+    }
+
+    #[test]
+    fn persian_queries_find_nothing_in_the_english_traffic_and_do_not_panic() {
+        let mock = mock(40);
+        for scope in [
+            SearchScope::Any,
+            SearchScope::RequestHeader,
+            SearchScope::ResponseHeader,
+            SearchScope::RequestBody,
+            SearchScope::ResponseBody,
+        ] {
+            assert!(mock.search("گوشی", scope).is_empty());
+            assert!(mock.search("  می\u{200c}خواهم  ", scope).is_empty());
+            assert!(mock.search("۱۲۳", scope).is_empty());
+        }
+        // A query half Persian, half English matches only where both halves are together.
+        assert!(mock
+            .search("sample product گوشی", SearchScope::Any)
+            .is_empty());
+        assert!(!mock.search("sample product", SearchScope::Any).is_empty());
+    }
 }

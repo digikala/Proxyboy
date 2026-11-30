@@ -10,5 +10,6 @@ description = "Build tasks of the workspace, run as `cargo xtask <task>`"
 [lints]
 workspace = true
 
-# No dependencies on purpose: the tasks only start cargo and the platform's own tools.
+# No dependencies on purpose: the tasks only start cargo and the platform's own tools,
+# and `windows-icon` draws and encodes the icon with its own few hundred lines.
 [dependencies]

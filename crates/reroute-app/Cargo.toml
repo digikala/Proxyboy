@@ -74,6 +74,10 @@ dirs = "7"
 # WP17: the pairing code of Exposed ports (qrcode.react), drawn as rects.
 qrcode = { version = "0.15", default-features = false, features = ["std"] }
 
+# build.rs: links packaging/icon.ico into Reroute.exe. The version gpui-pre uses.
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3.0"
+
 [dev-dependencies]
 # WP7: TestAppContext for the toast timer, the leave guard and the key bindings.
 gpui = { workspace = true, features = ["test-support"] }
