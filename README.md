@@ -628,7 +628,7 @@ Windows is paused. The current app has not been built or tested on Windows, and 
 What is missing:
 
 - an installer (`cargo xtask bundle` on Windows only zips `Reroute.exe`)
-- the icon and version information in the exe
+- version information in the exe (the icon is in it: `crates/reroute-app/build.rs` links `packaging/icon.ico`)
 - a menu bar
 
 What differs from macOS, in the code that is kept for it:

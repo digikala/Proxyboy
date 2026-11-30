@@ -138,4 +138,61 @@ mod tests {
         assert_eq!(base_name("/a/b//"), "b");
         assert_eq!(base_name(""), "");
     }
+
+    // A Persian product, as a shop's API answers: the letters are several bytes each, so
+    // every split below has to land on a character boundary.
+    const PERSIAN_JSON: &str =
+        "{\"title\":\"گوشی موبایل سامسونگ\",\"price\":\"۱۲۵٬۰۰۰ تومان\",\"note\":\"می\u{200c}خواهم\"}";
+
+    #[test]
+    fn a_persian_body_splits_from_its_head() {
+        let text = format!(
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n\r\n{PERSIAN_JSON}"
+        );
+        assert_eq!(
+            head_of(&text),
+            "HTTP/1.1 200 OK\r\nContent-Type: application/json; charset=utf-8\r\n\r\n"
+        );
+        assert_eq!(body_of(&text), PERSIAN_JSON);
+        assert_eq!(without_head(&text), PERSIAN_JSON);
+        // A body that is Persian from its first letter is all body.
+        assert_eq!(head_of("سلام دنیا"), "");
+        assert_eq!(body_of("سلام دنیا"), "سلام دنیا");
+    }
+
+    #[test]
+    fn with_head_reads_a_persian_body_as_json_or_text() {
+        assert_eq!(
+            with_head(PERSIAN_JSON),
+            format!("HTTP/1.1 200 OK\nContent-Type: application/json\n\n{PERSIAN_JSON}")
+        );
+        assert_eq!(
+            with_head("سلام دنیا"),
+            "HTTP/1.1 200 OK\nContent-Type: text/plain\n\nسلام دنیا"
+        );
+        assert_eq!(without_head(&with_head(PERSIAN_JSON)), PERSIAN_JSON);
+    }
+
+    #[test]
+    fn json_check_reads_persian_json() {
+        assert_eq!(json_check(PERSIAN_JSON), Some(JsonCheck::Ok));
+        assert_eq!(
+            json_check(&format!(
+                "HTTP/1.1 200 OK\ncontent-type: application/json\n\n{PERSIAN_JSON}"
+            )),
+            Some(JsonCheck::Ok)
+        );
+        // Cut off inside a Persian string: an error, not a panic on a broken character.
+        assert!(matches!(
+            json_check("{\"title\":\"گوشی موب"),
+            Some(JsonCheck::Error(_))
+        ));
+        assert_eq!(json_check("سلام دنیا"), None);
+    }
+
+    #[test]
+    fn base_name_keeps_a_persian_file_name() {
+        assert_eq!(base_name("/mocks/محصولات/گوشی.json"), "گوشی.json");
+        assert_eq!(base_name("/mocks/محصولات/"), "محصولات");
+    }
 }
