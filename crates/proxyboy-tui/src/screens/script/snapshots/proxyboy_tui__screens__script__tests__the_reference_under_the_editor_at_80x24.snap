@@ -1,0 +1,28 @@
+---
+source: crates/proxyboy-tui/src/screens/script/tests.rs
+expression: out
+---
+" proxyboy   >  script  https://a… Ctrl+K   [capture esc] ● 192.168.1.20:9090 +1 "
+" Scripting      ▸ ● [ New ] │                                                   "
+" JavaScript that changes a  │ │ request                                       │ "
+" request on the way out, or │ │ method · scheme · host · port · path ·        │ "
+" the response on the way    │ │ headers · queries · body                      │ "
+" back.                      │ ╰───────────────────────────────────────────────╯ "
+"────────────────────────────│ ╭───────────────────────────────────────────────╮ "
+" ▸ ● https://api.shop.ex… 0 │ │ response                                      │ "
+"     → cart-flags · resp…   │ │ statusCode · headers · body · bodyFilePath    │ "
+"                            │ ╰───────────────────────────────────────────────╯ "
+"                            │ ╭───────────────────────────────────────────────╮ "
+"                            │ │ context.sharedState                           │ "
+"                            │ │ kept between calls, shared by all scripts,    │ "
+"                            │ │ gone when you quit                            │ "
+"                            │ ╰───────────────────────────────────────────────╯ "
+"                            │                                                   "
+"                            │ LIMITS                                            "
+"                            │ · No network, timers, imports or files.           "
+"                            │ · A call is stopped after 5 seconds.              "
+"                            │ · Bodies over 20 MB skip the script.              "
+"                            │ · A script that fails leaves the flow unchanged.  "
+"                            │ · Mocked responses are not passed through         "
+"                            │   onResponse.                                     "
+" 1 script on · 0 flows c…  Ctrl+K command  Ctrl+N new  Ctrl+S save  esc capture "
