@@ -9,7 +9,7 @@
 <meta property="og:description" content="The gate your app's traffic runs through. An HTTP(S) debugging proxy for macOS, in a window or in the terminal.">
 <meta property="og:image" content="{{public}}/screenshots/hero.png">
 <link rel="icon" href="mark.svg" type="image/svg+xml">
-<link rel="stylesheet" href="site.css">
+<link rel="stylesheet" href="site.css?v=4">
 </head>
 <body>
 <header class="top">
@@ -34,7 +34,9 @@
       <a class="button" id="download" href="https://github.com/{{repo}}/releases/latest">Download for Apple silicon</a>
       <a class="button ghost" href="guide/">Read the guide</a>
     </div>
-    <pre class="brew"><code>brew install --cask digikala/tap/reroute</code></pre>
+    <div class="brew">
+      <span class="box"><code>brew install --cask digikala/tap/reroute</code><button type="button" class="copy" data-copy="brew install --cask digikala/tap/reroute" aria-label="Copy the install command">Copy</button></span>
+    </div>
     <small id="download-note">macOS 13 or later. Free and open source, MIT.</small>
     <div class="shot">
       <img src="screenshots/hero.png" width="1800" height="1120" alt="The Reroute window in the light theme: sources on the left, the flow table with rule tags in the middle and the inspector showing a JSON response on the right">
@@ -159,7 +161,7 @@ reroute --mock       # generated traffic, nothing on the machine changes</code><
       <div class="two">
         <div>
           <h3>Homebrew</h3>
-          <pre><code>brew install --cask digikala/tap/reroute</code></pre>
+          <div class="brew left"><span class="box"><code>brew install --cask digikala/tap/reroute</code><button type="button" class="copy" data-copy="brew install --cask digikala/tap/reroute" aria-label="Copy the install command">Copy</button></span></div>
           <p>Installs <strong>Reroute.app</strong> and puts the <code>reroute</code> command on your PATH.</p>
           <h3>Download</h3>
           <p>Get the disk image for your Mac from the <a href="https://github.com/{{repo}}/releases/latest">latest release</a>, open it, drag <strong>Reroute.app</strong> to Applications and open it. The app is signed with a Developer ID and notarized by Apple, so it opens without a warning.</p>
@@ -197,6 +199,17 @@ cargo xtask bundle              # release/Reroute.app</code></pre>
 </footer>
 
 <script>
+for (const button of document.querySelectorAll('button.copy')) {
+  button.addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(button.dataset.copy);
+      button.textContent = 'Copied';
+    } catch (err) {
+      button.textContent = 'Select it';
+    }
+    setTimeout(() => { button.textContent = 'Copy'; }, 1600);
+  });
+}
 (async () => {
   const log = document.getElementById('log');
   try {

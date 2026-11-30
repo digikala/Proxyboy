@@ -95,7 +95,19 @@ p { margin: 0 0 1em; }
 .button:hover { text-decoration: none; filter: brightness(1.08); }
 .button.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
 .hero small { display: block; color: var(--faint); margin-top: 10px; font-size: 0.85rem; }
-.hero .brew { display: block; width: fit-content; max-width: 100%; margin: 16px auto 0; text-align: left; }
+.brew { display: flex; justify-content: center; margin-top: 16px; }
+.brew.left { justify-content: flex-start; margin: 0 0 12px; }
+.brew .box {
+  display: inline-flex; align-items: center; gap: 12px; max-width: 100%;
+  background: var(--code-bg); border-radius: 8px; padding: 8px 8px 8px 14px;
+}
+.brew .box code { background: none; padding: 0; overflow-x: auto; white-space: nowrap; }
+.brew .copy {
+  flex: none; font: inherit; font-size: 0.85rem; cursor: pointer;
+  padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--ink);
+}
+.brew .copy:hover { border-color: var(--accent); color: var(--accent); }
 .shot {
   margin: 32px auto 0; border-radius: var(--radius); overflow: hidden;
   box-shadow: var(--shadow); border: 1px solid var(--line); background: var(--panel);
