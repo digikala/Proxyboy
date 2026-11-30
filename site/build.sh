@@ -50,9 +50,11 @@ jq -s 'add
           }))
     } end' "$out/releases.raw.json" > "$out/api/latest"
 rm "$out/releases.raw.json"
+# With no release yet there is no feed: the page then links to the releases page, and
+# the app's check reports that it could not read the server rather than a bad version.
 if [ "$(cat "$out/api/latest")" = "null" ]; then
-  echo "no release to list" >&2
-  exit 1
+  echo "no release to list; the site goes up without api/latest" >&2
+  rm "$out/api/latest"
 fi
 
 # The guide: the README rendered by GitHub, inside the site's frame. Image paths and
@@ -71,4 +73,4 @@ title=$(sed -n '1s/^# //p' "$root/README.md")
 } > "$out/guide/index.html"
 
 sed -i.bak -e "s|{{public}}|$public|g" -e "s|{{repo}}|$repo|g" "$out/index.html" && rm "$out/index.html.bak"
-echo "built $out: $(jq -r .version "$out/api/latest") is the latest release"
+echo "built $out: $(jq -r .version "$out/api/latest" 2>/dev/null || echo no) release listed"
