@@ -6,6 +6,7 @@
 
 use std::io::{self, Stdout};
 use std::panic;
+use std::time::Duration;
 
 use crossterm::event::{
     DisableBracketedPaste, DisableFocusChange, DisableMouseCapture, EnableBracketedPaste,
@@ -19,6 +20,10 @@ use crossterm::terminal::{
 use crossterm::{execute, ExecutableCommand as _};
 use ratatui::backend::CrosstermBackend;
 use ratatui::Terminal;
+
+/// The name of the engine runtime's threads (`host.rs`). Tokio catches a panic there, so
+/// the hook leaves the terminal alone: the screen goes on.
+pub const ENGINE_THREAD: &str = "proxyboy-engine";
 
 pub type Tui = Terminal<CrosstermBackend<Stdout>>;
 
@@ -43,7 +48,7 @@ impl std::ops::DerefMut for Guard {
 
 impl Drop for Guard {
     fn drop(&mut self) {
-        restore(self.keyboard);
+        restore(self.keyboard, true);
     }
 }
 
@@ -69,7 +74,10 @@ pub fn enter() -> io::Result<Guard> {
     }
     let previous = panic::take_hook();
     panic::set_hook(Box::new(move |info| {
-        restore(keyboard);
+        // Tokio catches a panic on the engine's threads and the screen goes on (crash.rs).
+        if std::thread::current().name() != Some(ENGINE_THREAD) {
+            restore(keyboard, false);
+        }
         previous(info);
     }));
     let terminal = Terminal::new(CrosstermBackend::new(stdout))?;
@@ -77,10 +85,18 @@ pub fn enter() -> io::Result<Guard> {
 }
 
 /// Gives the terminal back. Errors are ignored: there is nothing left to tell them to.
-fn restore(keyboard: bool) {
+/// On a normal exit `drain` throws away input that came after the last key the loop read,
+/// while the terminal is still raw: with the keyboard protocol on, the release of the
+/// Ctrl+Q that quit arrives after it and would otherwise land at the shell's prompt.
+fn restore(keyboard: bool, drain: bool) {
     let mut stdout = io::stdout();
     if keyboard {
         let _ = stdout.execute(PopKeyboardEnhancementFlags);
+    }
+    if drain {
+        while crossterm::event::poll(Duration::from_millis(20)).unwrap_or(false) {
+            let _ = crossterm::event::read();
+        }
     }
     let _ = execute!(
         stdout,
