@@ -2,6 +2,7 @@
 //! agents. Each acts at once; only the agents' port waits for Save with the settings.
 
 use gpui::{div, prelude::*, px, AnyElement, Context, Focusable as _, SharedString};
+use proxyboy_host::cli;
 use proxyboy_host::mcp::McpPrefs;
 use proxyboy_host::system::adb::AndroidDevice;
 
@@ -13,6 +14,7 @@ use super::parts::{
 use super::{ConnectScreen, RowState};
 use crate::assets;
 use crate::bridge;
+use crate::commands;
 use crate::model::app::claude_code_command;
 use crate::theme::Tokens;
 use crate::widgets::button::{button, ButtonSize};
@@ -37,6 +39,14 @@ const NETWORK_SECURITY_CONFIG: &str = r#"<!-- res/xml/network_security_config.xm
 
 <!-- AndroidManifest.xml -->
 <application android:networkSecurityConfig="@xml/network_security_config" ...>"#;
+
+/// The command a failed `install cli` says to run in a terminal, if it names one.
+fn terminal_command(error: &str) -> Option<&str> {
+    error
+        .split_once("Run this in a terminal: ")
+        .map(|(_, command)| command.trim())
+        .filter(|command| !command.is_empty())
+}
 
 /// `text-[12px] text-faint`: what a card says while it has nothing to list.
 fn quiet(t: &Tokens, text: &'static str) -> AnyElement {
@@ -185,10 +195,92 @@ impl ConnectScreen {
         .when_some(self.mac_error.clone(), |this, error| {
             this.child(error_line(t, error))
         })
+        // The `proxyboy` command is the terminal UI the bundle carries; it is built for
+        // macOS and Linux.
+        .when(!IS_WINDOWS, |this| this.child(self.cli_part(t, cx)))
         .child(card_note(t).child(format!(
             "The certificate and its key are made on first launch and never leave {THIS_MACHINE}."
         )))
         .into_any_element()
+    }
+
+    /// "Install the proxyboy command", as `install cli` in the command bar: links
+    /// `CLI_LINK` to the terminal UI in the bundle. A failure stays on the card, with a
+    /// link that copies the command to run in a terminal when it names one.
+    fn cli_part(&self, t: &Tokens, cx: &mut Context<Self>) -> AnyElement {
+        let ui = self.ui.clone();
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(4.))
+            .child(
+                div().flex().child(
+                    card_button(
+                        "connect-install-cli",
+                        CardVariant::Ghost,
+                        self.installing_cli,
+                        t,
+                        cx.listener(|this, _, _, cx| this.install_cli(cx)),
+                    )
+                    .child(if self.installing_cli {
+                        "Installing…"
+                    } else {
+                        commands::INSTALL_CLI_LABEL
+                    }),
+                ),
+            )
+            .child(
+                div().text_size(px(11.)).text_color(t.faint).child(
+                    rich("connect-cli-hint")
+                        .text("Links ")
+                        .mono(cli::CLI_LINK, t.fg)
+                        .text(" to the terminal UI in this app, so ")
+                        .mono("proxyboy", t.fg)
+                        .text(" runs in any terminal."),
+                ),
+            )
+            .when_some(self.cli_error.clone(), |this, error| {
+                let command = terminal_command(&error).map(str::to_string);
+                this.child(error_line(t, format!("Could not install: {error}")))
+                    .when_some(command, |this, command| {
+                        this.child(div().text_size(px(11.)).text_color(t.faint).child(
+                            rich("connect-cli-copy").link(
+                                "Copy the command",
+                                t.fg,
+                                true,
+                                move |_, cx| {
+                                    copy_text(
+                                        &ui,
+                                        command.clone(),
+                                        "Command copied: paste it in a terminal",
+                                        cx,
+                                    )
+                                },
+                            ),
+                        ))
+                    })
+            })
+            .into_any_element()
+    }
+
+    fn install_cli(&mut self, cx: &mut Context<Self>) {
+        if self.installing_cli {
+            return;
+        }
+        self.installing_cli = true;
+        self.cli_error = None;
+        cx.notify();
+        let installed = bridge::host(cx).install_cli();
+        cx.spawn(async move |this, cx| {
+            let installed = installed.await;
+            let _ = this.update(cx, |this, cx| {
+                this.installing_cli = false;
+                this.toast(commands::cli_installed_message(&installed), cx);
+                this.cli_error = installed.err();
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     fn trust(&mut self, cx: &mut Context<Self>) {
@@ -897,5 +989,26 @@ impl ConnectScreen {
             });
         })
         .detach();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_failed_install_offers_the_command_it_names() {
+        assert_eq!(
+            terminal_command(
+                "/usr/local/bin is not writable. Run this in a terminal: sudo ln -sf /Applications/Proxyboy.app/Contents/MacOS/proxyboy-tui /usr/local/bin/proxyboy"
+            ),
+            Some(
+                "sudo ln -sf /Applications/Proxyboy.app/Contents/MacOS/proxyboy-tui /usr/local/bin/proxyboy"
+            )
+        );
+        assert_eq!(
+            terminal_command("/usr/local/bin/proxyboy exists and is not a link"),
+            None
+        );
     }
 }

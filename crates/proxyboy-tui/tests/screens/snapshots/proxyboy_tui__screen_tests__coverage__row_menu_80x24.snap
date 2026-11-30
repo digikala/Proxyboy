@@ -1,0 +1,28 @@
+---
+source: crates/proxyboy-tui/src/../tests/screens/coverage.rs
+expression: shot(&mut model)
+---
+" proxyboy   > mock, redirect, …   [pair] ● 192.168.1.20:9090 +1 [pause] [clear] "
+" LIVE RULES [ mock 1 on ] [ redirect 1 on ] [ script 1 on ]                     "
+" [ expose :4000 :8888 ]                      HTTPS decrypted · no hosts skipped "
+"  #     METHOD  CODE HOST       PATH         RULE       TYPE      SIZE     TIME "
+"  ╭─────────────────────────────╮images/ban…            webp     47 KB    67 ms "
+"  │ Copy URL                    │v1/discove…  expose    json    2.1 KB   104 ms "
+"  │ Copy as cURL                │collect                none       0 B   178 ms "
+"┃ │ Copy response body          │v1/cart/     script    json    1.6 KB   215 ms "
+"  │─────────────────────────────│v1/user/lo…            json    1.9 KB   252 ms "
+"  │ Mock this answer…           │generate_2…            none       0 B   289 ms "
+"──│ Redirect this host…         │───────────────────────────────────────────────"
+"  │ Change with a script…       │                                               "
+"  │─────────────────────────────│                                               "
+"  │ Pin static.shop.example.com │                                               "
+"  │ Delete                      │                                               "
+"  ╰─────────────────────────────╯                                               "
+"                           Select a flow to inspect it                          "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+" 40 flows · 7 trace lines · …  follow  Ctrl+K command  Ctrl+F find  space pause "

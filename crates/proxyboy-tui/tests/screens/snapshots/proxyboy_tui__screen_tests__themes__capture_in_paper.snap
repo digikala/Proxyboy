@@ -1,0 +1,135 @@
+---
+source: crates/proxyboy-tui/src/../tests/screens/themes.rs
+expression: "format!(\"{text}\\n{styles}\")"
+---
+" proxyboy [sources]   > mock, redirect, scr… Ctrl+K   [pair] ● listening 192.168.1.20:9090 +1 mock data [pause] [clear] "
+" LIVE RULES [ mock 1 on ] [ redirect 1 on ] [ script 1 on ] [ expose :4000 :8888 ]   HTTPS decrypted · no hosts skipped "
+"   All flows           40 │▸ #     METHOD  CODE HOST       PATH          │ #2 GET 200  expose                         ✗ "
+"   Trace                7 │  2     GET     200  stage.exa… /v1/discove…  │ https://stage.example.com/v1/discovery/home  "
+"  APPS ON THIS MAC        │  4     POST    204  tracker.e… /collect      │ hh:mm:ss.mmm · 104 ms · 2.1 KB · from curl   "
+" ▸ adb                 22 │┃ 5     GET     200  api.shop.… /v1/cart/     │──────────────────────────────────────────────"
+" ▸ curl                 5 │  6     POST    200  api.shop.… /v1/user/lo…  │ Came in through port :4000, as … [Open rule] "
+" ▸ Safari               7 │  7     GET     204  connectiv… /generate_2…  │ [mock this answer] [redirect this host]      "
+" ▸ Simulator            4 │┃ 8     DELETE  404  api.shop.… /v1/cart/it…  │ [script] [diff with…]                        "
+"  DEVICES                 │  9     POST    200  api.shop.… /v1/user/up…  │──────────────────────────────────────────────"
+" ▸ 192.168.1.44         2 │  11    PUT     500  api.shop.… /v1/profile…  │ Summary   Request   Response   Cookies   Au… "
+"  HOSTS                   │  12    GET     200  api.shop.… /v1/address…  │──────────────────────────────────────────────"
+"   api.shop.example.c… 19 │  13    GET     200  www.examp… /assets/app…  │ headers 6  body · json   find in body Ctrl+F "
+"   connectivitycheck.e… 3 │  14    GET     200  feeds.exa… /rss.xml      │   1 {                                        "
+"   feeds.example.org    2 │┃ 15    GET     200  api.shop.… /v1/search/…  │   2   "status": 200,                         "
+"   stage.example.com    3 │  16    GET     304  www.examp… /assets/app…  │   3   "data": {                              "
+"   static.shop.example… 3 │┃ 18    GET     200  api.shop.… /v1/applica…  │   4     "pager": {                           "
+"   tracker.example.net  2 │  19    POST    200  www.examp… /graphql      │   5       "current_page": 1,                 "
+"   www.example.com      8 │  20    GET     200  api.shop.… /v1/assets/…  │   6       "total_pages": 12                  "
+"                          │  21    GET     200  static.sh… /images/ban…  │   7     },                                   "
+"                          │  22    GET     200  stage.exa… /v1/discove…  │   8     "products": [                        "
+"                          │  23    GET     200  api.shop.… /v2/plans/?…  │   9       {                                  "
+"                          │┃ 25    GET     200  api.shop.… /v1/cart/     │  10         "id": 200,                       "
+"                          │  26    POST    200  api.shop.… /v1/user/lo…  │  11         "title": "Sample product 1",     "
+"                          │  27    GET     204  connectiv… /generate_2…  │  12         "status": "out_of_stock",        "
+"                          │┃ 28    DELETE  404  api.shop.… /v1/cart/it…  │  13         "order_limit": 5,                "
+"                          │  29    POST    200  api.shop.… /v1/user/up…  │  14         "rating": {                      "
+"                          │  30    GET     200  www.examp… /             │  15           "rate": 82,                    "
+"                          │  32    GET     200  api.shop.… /v1/address…  │  16           "count": 12                    "
+"                          │  33    GET     200  www.examp… /assets/app…  │  17         },                               "
+"                          │  34    GET     200  feeds.exa… /rss.xml      │  18         "properties": {                  "
+"                          │┃ 35    GET     200  api.shop.… /v1/search/…  │  19           "is_ship_by_seller": true,     "
+"                          │  36    GET     304  www.examp… /assets/app…  │  20           "has_similar_variants": true   "
+"                          │  37    GET     301  www.examp… /old-path     │  21         },                               "
+"                          │  39    POST    200  www.examp… /graphql      │  22         "price": {                       "
+"                          │  40    GET     200  api.shop.… /v1/assets/…  │  23           "selling_price": 125000,       "
+"                          │  41    GET     200  static.sh… /images/ban…  │  24           "discount_percent": 0          "
+"──────────────────────────│  42    GET     200  stage.exa… /v1/discove…  │  25         },                               "
+"  Filter hosts            │  43    GET     200  api.shop.… /v2/plans/?…  │  26         "badges": [                      "
+" 40 flows · 7 trace lines · kept in memory unt…  follow  Ctrl+K command  Ctrl+F find  space pause  Ctrl+Backspace clear "
+
+aaaaaaaaabcbbbbbbbcbbdedffffffffffffffffffffdffffffdbbcggggcbhbiiiiiiiiibbbbbbbbbbbbbbbbbbbiibjjjjjjjjjbcgggggcbcgggggcb
+dffffffffffdklmmmmlnnnnlkdklmmmmmmmmlnnnnlkdklmmmmmmlnnnnlkdklmmmmmmlnnnnnnnnnnnlkdddffffffffffffffffffffffffffffffffffd
+opoooooooooooooooooooooppoqrsssssssfffffffsffffsffffffffffsffffffffffffssqbiibaaabtttbuuuuuuuubbbbbbbbbbbbbbbbbbbbbbbbib
+vwvvvvvvvvvvvvvvvvvvvvvvwvqxxpppppxxxxxxxxxyyyyxxxxxxxxxxxxzzzzzzzzzzzzxxqbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+vvwwwwwwwwwwwwwwwwvvvvvvvvqssfffffsssssssssAAAAssssssssssssddddddddddddssqbiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiibbb
+vwvvvvvvvvvvvvvvvvvvvvvwwvqBCDDDDDCCCCCCCCCEEEECCCCCCCCCCCCFFFFFFFFFFFFCCqGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+vwvvvvvvvvvvvvvvvvvvvvvvwvqssfffffsssssssssAAAAssssssssssssddddddddddddssqllllllllllllllllllllllmmmmmlllllllkHHHHHHHHHkl
+vwvvvvvvvvvvvvvvvvvvvvvvwvqssfffffsssssssssAAAAssssssssssssddddddddddddssqbcaaaaiiiiiiiiiiiicbcaaaaaaaaiiiiiiiiiicbbbbbb
+vwvvvvvvvvvvvvvvvvvvvvvvwvqBCDDDDDCCCCCCCCCIIIICCCCCCCCCCCCFFFFFFFFFFFFCCqbcaaaaaacbcaaaaiiiiiicbbbbbbbbbbbbbbbbbbbbbbbb
+vvwwwwwwwvvvvvvvvvvvvvvvvvqssfffffsssssssssAAAAssssssssssssddddddddddddssqGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGGG
+vwvvvvvvvvvvvvvvvvvvvvvvwvqssfffffsssssssssJJJJssssssssssssddddddddddddssqbiiiiiiibbbiiiiiiibbbaaaaaaaabbbiiiiiiibbbiiib
+vvwwwwwvvvvvvvvvvvvvvvvvvvqssfffffsssssssssAAAAssssssssssssddddddddddddssqGGGGGGGGGGGGGGGGGGGGGhhhhhhhhGGGGGGGGGGGGGGGGG
+vwvvvvvvvvvvvvvvvvvvvvvwwvqssfffffsssssssssAAAAssssssssssssddddddddddddssqbiiiiiiiiibbaaaaaaaaaaabbbiiiiiiiiiiiiiiiiiiib
+vwvvvvvvvvvvvvvvvvvvvvvvwvqssfffffsssssssssAAAAssssssssssssddddddddddddssqiiiiigbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+vwvvvvvvvvvvvvvvvvvvvvvvwvqKLMMMMMLLLLLLLLLNNNNLLLLLLLLLLLLOOOOOOOOOOOOLLqiiiiibbgggggggggbPPPgbbbbbbbbbbbbbbbbbbbbbbbbb
+vwvvvvvvvvvvvvvvvvvvvvvvwvqssfffffsssssssssrrrrssssssssssssddddddddddddssqiiiiibbgggggggbgbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+vwvvvvvvvvvvvvvvvvvvvvvvwvqQRSSSSSRRRRRRRRRQQQQRRRRRRRRRRRRTTTTTTTTTTTTRRqiiiiibbbbggggggggbgbbbbbbbbbbbbbbbbbbbbbbbbbbb
+vwvvvvvvvvvvvvvvvvvvvvvvwvqssfffffsssssssssAAAAssssssssssssddddddddddddssqiiiiibbbbbbgggggggggggggggbPgbbbbbbbbbbbbbbbbb
+vwvvvvvvvvvvvvvvvvvvvvvvwvqssfffffsssssssssAAAAssssssssssssddddddddddddssqiiiiibbbbbbggggggggggggggbPPbbbbbbbbbbbbbbbbbb
+vvvvvvvvvvvvvvvvvvvvvvvvvvqssfffffsssssssssAAAAssssssssssssddddddddddddssqiiiiibbbbggbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+vvvvvvvvvvvvvvvvvvvvvvvvvvqssfffffsssssssssAAAAssssssssssssddddddddddddssqiiiiibbbbgggggggggggbgbbbbbbbbbbbbbbbbbbbbbbbb
+vvvvvvvvvvvvvvvvvvvvvvvvvvqssfffffsssssssssAAAAssssssssssssddddddddddddssqiiiiibbbbbbgbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+vvvvvvvvvvvvvvvvvvvvvvvvvvqBCDDDDDCCCCCCCCCEEEECCCCCCCCCCCCFFFFFFFFFFFFCCqiiiiibbbbbbbbgggggbPPPgbbbbbbbbbbbbbbbbbbbbbbb
+vvvvvvvvvvvvvvvvvvvvvvvvvvqssfffffsssssssssAAAAssssssssssssddddddddddddssqiiiiibbbbbbbbggggggggbbbbbbbbbbbbbbbbbbbgbbbbb
+vvvvvvvvvvvvvvvvvvvvvvvvvvqssfffffsssssssssAAAAssssssssssssddddddddddddssqiiiiibbbbbbbbgggggggggbbbbbbbbbbbbbbbgbbbbbbbb
+vvvvvvvvvvvvvvvvvvvvvvvvvvqBCDDDDDCCCCCCCCCIIIICCCCCCCCCCCCFFFFFFFFFFFFCCqiiiiibbbbbbbbggggggggggggggbPgbbbbbbbbbbbbbbbb
+vvvvvvvvvvvvvvvvvvvvvvvvvvqssfffffsssssssssAAAAssssssssssssddddddddddddssqiiiiibbbbbbbbgggggggggbgbbbbbbbbbbbbbbbbbbbbbb
+vvvvvvvvvvvvvvvvvvvvvvvvvvqssfffffsssssssssAAAAssssssssssssddddddddddddssqiiiiibbbbbbbbbbgggggggbPPgbbbbbbbbbbbbbbbbbbbb
+vvvvvvvvvvvvvvvvvvvvvvvvvvqssfffffsssssssssAAAAssssssssssssddddddddddddssqiiiiibbbbbbbbbbggggggggbPPbbbbbbbbbbbbbbbbbbbb
+vvvvvvvvvvvvvvvvvvvvvvvvvvqssfffffsssssssssAAAAssssssssssssddddddddddddssqiiiiibbbbbbbbggbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+vvvvvvvvvvvvvvvvvvvvvvvvvvqssfffffsssssssssAAAAssssssssssssddddddddddddssqiiiiibbbbbbbbgggggggggggggbgbbbbbbbbbbbbbbbbbb
+vvvvvvvvvvvvvvvvvvvvvvvvvvqKLMMMMMLLLLLLLLLNNNNLLLLLLLLLLLLOOOOOOOOOOOOLLqiiiiibbbbbbbbbbggggggggggggggggggggbPPPPgbbbbb
+vvvvvvvvvvvvvvvvvvvvvvvvvvqssfffffsssssssssrrrrssssssssssssddddddddddddssqiiiiibbbbbbbbbbgggggggggggggggggggggggbPPPPbbb
+vvvvvvvvvvvvvvvvvvvvvvvvvvqssfffffsssssssssrrrrssssssssssssddddddddddddssqiiiiibbbbbbbbggbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+vvvvvvvvvvvvvvvvvvvvvvvvvvqssfffffsssssssssAAAAssssssssssssddddddddddddssqiiiiibbbbbbbbggggggggbgbbbbbbbbbbbbbbbbbbbbbbb
+vvvvvvvvvvvvvvvvvvvvvvvvvvqssfffffsssssssssAAAAssssssssssssddddddddddddssqiiiiibbbbbbbbbbggggggggggggggggbPPPPPPgbbbbbbb
+vvvvvvvvvvvvvvvvvvvvvvvvvvqssfffffsssssssssAAAAssssssssssssddddddddddddssqiiiiibbbbbbbbbbgggggggggggggggggggbPbbbbbbbbbb
+UUUUUUUUUUUUUUUUUUUUUUUUUUqssfffffsssssssssAAAAssssssssssssddddddddddddssqiiiiibbbbbbbbggbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+vVWWWWWWWWWWWWVVVVVVVVVVVvqssfffffsssssssssAAAAssssssssssssddddddddddddssqiiiiibbbbbbbbgggggggggbgbbbbbbbbbbbbbbbbbbbbbb
+biiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiiibbiiiiiibbiiiiiiiiiiiiiibbiiiiiiiiiiibbiiiiiiiiiiibbiiiiiiiiiiiiiiiiiiiib
+
+a fg #24201b bg #fbf9f4 BOLD
+b fg #24201b bg #fbf9f4
+c fg #c6bdab bg #fbf9f4
+d fg #24201b bg #efebe3
+e fg #435d00 bg #efebe3 BOLD
+f fg #645c52 bg #efebe3
+g fg #4f4840 bg #fbf9f4
+h fg #5a7f00 bg #fbf9f4
+i fg #645c52 bg #fbf9f4
+j fg #834c00 bg #fbf9f4
+k fg #a3c62c bg #edf5c6
+l fg #24201b bg #edf5c6
+m fg #435d00 bg #edf5c6 BOLD
+n fg #4f4840 bg #edf5c6
+o fg #24201b bg #e2dacb BOLD
+p fg #645c52 bg #e2dacb
+q fg #dfd8ca bg #efebe3
+r fg #1e5aa8 bg #efebe3
+s fg #4f4840 bg #efebe3
+t fg #435d00 bg #fbf9f4 BOLD
+u fg #24201b bg #c3ec3a BOLD
+v fg #4f4840 bg #f7f4ed
+w fg #645c52 bg #f7f4ed
+x fg #4f4840 bg #e2dacb
+y fg #435d00 bg #e2dacb
+z fg #24201b bg #e2dacb
+A fg #435d00 bg #efebe3
+B fg #59309f bg #e3dcde
+C fg #4f4840 bg #e3dcde
+D fg #645c52 bg #e3dcde
+E fg #435d00 bg #e3dcde
+F fg #24201b bg #e3dcde
+G fg #dfd8ca bg #fbf9f4
+H fg #435d00 bg #edf5c6
+I fg #834c00 bg #e3dcde BOLD
+J fg #a8271b bg #efebe3 BOLD
+K fg #1e5aa8 bg #dedfde
+L fg #4f4840 bg #dedfde
+M fg #645c52 bg #dedfde
+N fg #435d00 bg #dedfde
+O fg #24201b bg #dedfde
+P fg #1e5aa8 bg #fbf9f4
+Q fg #435d00 bg #e1e0d1
+R fg #4f4840 bg #e1e0d1
+S fg #645c52 bg #e1e0d1
+T fg #24201b bg #e1e0d1
+U fg #dfd8ca bg #f7f4ed
+V fg #24201b bg #fffdf9
+W fg #645c52 bg #fffdf9

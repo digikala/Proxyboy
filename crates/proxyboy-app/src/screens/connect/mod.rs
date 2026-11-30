@@ -106,6 +106,10 @@ pub struct ConnectScreen {
     trusting: bool,
     switching: bool,
     mac_error: Option<String>,
+    /// "Install the proxyboy command" is linking.
+    installing_cli: bool,
+    /// Why the last install failed: kept on the card, with the command to run instead.
+    cli_error: Option<String>,
 
     android: Listed<AndroidDevice>,
     android_rows: HashMap<String, RowState>,
@@ -307,6 +311,8 @@ impl ConnectScreen {
             trusting: false,
             switching: false,
             mac_error: None,
+            installing_cli: false,
+            cli_error: None,
             android: Listed::asking(),
             android_rows: HashMap::new(),
             proxy_hover: None,
