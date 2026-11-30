@@ -1,7 +1,6 @@
-# Builds the Windows x64 app and keeps its zip as an artifact of the run. Windows releases
-# are paused: this has never run, and the app is unverified on Windows (no installer, no
-# menu bar, never started on a Windows machine). It runs only when asked
-# (Actions → Windows → Run workflow).
+# Builds the Windows x64 app and keeps its zip as an artifact of the run, to try a branch
+# without a release. The Release workflow builds the same zip for a version tag and
+# attaches it to the release. It runs only when asked (Actions → Windows → Run workflow).
 
 name: Windows
 

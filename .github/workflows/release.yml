@@ -1,13 +1,14 @@
-# Publishes a release when a version tag is pushed: builds the Apple silicon app, then
-# creates the GitHub release for the tag and attaches its zip.
+# Publishes a release when a version tag is pushed: builds the Apple silicon app and the
+# Windows x64 app, then creates the GitHub release for the tag and attaches their files.
 #
 #   git tag v1.2.0 && git push origin v1.2.0
 #
 # The tag has to be `v` and the version in the root Cargo.toml ([workspace.package]), on a commit
 # that is on main. Anything else stops the run before a build starts.
 #
-# Windows releases are paused: the app has not been built or run on Windows yet. The
-# Windows workflow builds it by hand (Actions → Windows → Run workflow).
+# The Windows app is a zip holding Reroute.exe: no installer, and not signed. The Windows
+# workflow builds the same zip by hand, without a release (Actions → Windows → Run
+# workflow).
 
 name: Release
 
@@ -175,9 +176,37 @@ jobs:
             release/Reroute-${{ needs.check.outputs.version }}-arm64.zip
           if-no-files-found: error
 
+  windows:
+    name: Windows x64 app
+    needs: check
+    # windows-latest is x64, and the bundle is built for the runner, so the zip is the
+    # windows-x64 one. A release waits for it: if this build fails, nothing is published.
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      # rust-toolchain.toml names the toolchain and its components; with no arguments
+      # rustup installs the one it names (rustup is on the runner).
+      - name: Install the Rust toolchain
+        run: rustup toolchain install
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build
+        run: cargo xtask bundle
+
+      # The zip holding Reroute.exe: the download, and what the update check fetches on
+      # Windows (the website lists it as windows-x64).
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64
+          path: release/Reroute-${{ needs.check.outputs.version }}-windows-x64.zip
+          if-no-files-found: error
+
   publish:
     name: Publish the release
-    needs: [check, build]
+    needs: [check, build, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -195,6 +224,7 @@ jobs:
         run: |
           mkdir files
           mv artifacts/macos-arm64/* files/
+          mv artifacts/windows-x64/* files/
           ls -l files
           # A release made by hand for this tag keeps its notes and gets the files.
           if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
