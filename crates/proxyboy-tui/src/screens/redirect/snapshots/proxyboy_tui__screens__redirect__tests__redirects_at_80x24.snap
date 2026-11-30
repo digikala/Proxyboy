@@ -1,0 +1,28 @@
+---
+source: crates/proxyboy-tui/src/screens/redirect/tests.rs
+expression: shot(&mut model)
+---
+" proxyboy   >  redirect  https:/… Ctrl+K   [capture esc] ● 192.168.1.20:9090 +1 "
+" Redirects      ▸ ● [ New ] │                                                   "
+" Matching requests go to a  │                                                   "
+" different server. The app  │                                                   "
+" never knows.               │                                                   "
+"────────────────────────────│ SEND IT TO                                        "
+" ▸ ● https://api.shop.ex… 2 │ ┌───────────────────────────────────────────────┐ "
+"     → http://localhost:…   │ │ PART    ARRIVES AS          LEAVES AS (EMPTY  │ "
+"                            │ │                             KEEPS IT)         │ "
+"                            │ │ scheme  https             →  http             │ "
+"                            │ │ host    api.shop.example… →  localhost        │ "
+"                            │ │ port    443               →  3000             │ "
+"                            │ │ path    /v1/search/*      →  keep             │ "
+"                            │ │ query   *                 →  keep             │ "
+"                            │ └───────────────────────────────────────────────┘ "
+"                            │  [ ] Keep the original Host header                "
+"                            │                                                   "
+"                            │ TRY IT ON A CAPTURED FLOW                         "
+"                            │               #3 GET /v1/search/phones?q=pixel ▾  "
+"                            │ ┌───────────────────────────────────────────────┐ "
+"                            │ │ asked https://api.shop.example.com/v1/search… │ "
+"                            │ │ sent  http://localhost:3000/v1/search/phones… │ "
+"                            │ └───────────────────────────────────────────────┘ "
+" 1 redirect on · 2 flows…  Ctrl+K command  Ctrl+N new  Ctrl+S save  esc capture "

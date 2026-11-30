@@ -1,0 +1,28 @@
+---
+source: crates/proxyboy-tui/src/screens/script/tests.rs
+expression: shot(&mut model)
+---
+" proxyboy   >  script  https://a… Ctrl+K   [capture esc] ● 192.168.1.20:9090 +1 "
+" Scripting      ▸ ● [ New ] │                                                   "
+" JavaScript that changes a  │ ┌───────────────────────────────────────────────┐ "
+" request on the way out, or │ │ 1 async function onResponse(context, url, requ│ "
+" the response on the way    │ │ 2   response.body.flags = { newCheckout: true │ "
+" back.                      │ │ 3   return response;                          │ "
+"────────────────────────────│ │ 4 }                                           │ "
+" ▸ ● https://api.shop.ex… 0 │ │ 5                                             │ "
+"     → cart-flags · resp…   │ └───────────────────────────────────────────────┘ "
+"                            │                                                   "
+"                            │ ╭───────────────────────────────────────────────╮ "
+"                            │ │ CONSOLE                             [ Clear ] │ "
+"                            │ │ 22:13:21.000 log   cart has 3   response /v1… │ "
+"                            │ │                    items                      │ "
+"                            │ │ 22:13:23.000 warn  flags        response /v1… │ "
+"                            │ │                    missing,                   │ "
+"                            │ │                    adding them                │ "
+"                            │ │ 22:13:24.000 error TypeError:   response /v1… │ "
+"                            │ │                    cannot read                │ "
+"                            │ │                    'total' of                 │ "
+"                            │ │                    undefined                  │ "
+"                            │ │ 22:13:25.000 info  done         response /v1… │ "
+"                            │ ╰───────────────────────────────────────────────╯ "
+" 1 script on · 0 flows c…  Ctrl+K command  Ctrl+N new  Ctrl+S save  esc capture "
