@@ -245,6 +245,9 @@ fn bundle_mac(root: &Path, version: &str, options: &Options) {
     run(Command::new("ditto")
         .arg(&app)
         .arg(staging.join(format!("{PRODUCT}.app"))));
+    // bundle_mac runs on macOS only, but xtask is compiled on Windows too, where
+    // std::os::unix does not exist.
+    #[cfg(unix)]
     std::os::unix::fs::symlink("/Applications", staging.join("Applications"))
         .unwrap_or_else(|err| fail(&format!("could not link Applications: {err}")));
     run(Command::new("hdiutil")
