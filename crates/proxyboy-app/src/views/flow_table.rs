@@ -1204,7 +1204,10 @@ impl FlowTable {
         t: &Tokens,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let scroll_x = self.scroll.0.borrow().base_handle.offset().x;
+        let scroll_x = {
+            let handle = &self.scroll.0.borrow().base_handle;
+            header_offset(handle.offset().x, handle.max_offset().x)
+        };
         let tips = self.menu.is_none();
         let cells = columns
             .iter()
@@ -1347,7 +1350,7 @@ impl FlowTable {
                     .h(px(HEADER_HEIGHT))
                     .w(px(row_width))
                     // The header is a separate element; its columns stay over the body's
-                    // when that is scrolled sideways.
+                    // when that is scrolled sideways (see `header_offset`).
                     .ml(scroll_x)
                     .font_family(assets::MONO)
                     .text_size(px(10.))
@@ -1668,6 +1671,15 @@ impl Render for FlowTable {
     }
 }
 
+/// The header's sideways shift for the body's scroll offset. A wheel or trackpad event adds
+/// its whole delta to the offset and asks for a draw; the body clamps the offset to its
+/// edges during that draw, after the header was laid out, and asks for no second draw.
+/// Clamping here the way the body does keeps the header over the columns when a scroll
+/// runs past an edge, which momentum scrolling does at the end of most gestures.
+fn header_offset(offset_x: Pixels, max_x: Pixels) -> Pixels {
+    offset_x.clamp(-max_x.max(px(0.)), px(0.))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1723,6 +1735,18 @@ mod tests {
         assert_eq!(by(ColumnKey::Host, true), [2, 4, 1, 3]);
         assert_eq!(by(ColumnKey::Host, false), [1, 3, 2, 4]);
         assert_eq!(by(ColumnKey::DurationMs, false), [2, 4, 3, 1]);
+    }
+
+    #[test]
+    fn the_header_follows_the_body_and_stops_at_its_edges() {
+        // In range: the same shift as the body.
+        assert_eq!(header_offset(px(-40.), px(300.)), px(-40.));
+        // Past the right edge the body stops at its maximum, and so does the header.
+        assert_eq!(header_offset(px(-350.), px(300.)), px(-300.));
+        // Past the left edge the body stops at zero.
+        assert_eq!(header_offset(px(25.), px(300.)), px(0.));
+        // Nothing to scroll: never shifted, also before the body's first layout.
+        assert_eq!(header_offset(px(-10.), px(0.)), px(0.));
     }
 
     #[test]
