@@ -51,6 +51,7 @@ code, kbd {
   padding: 0.1em 0.4em;
 }
 pre {
+  max-width: 100%;
   background: var(--code-bg);
   border-radius: 8px;
   padding: 12px 14px;
@@ -58,6 +59,9 @@ pre {
 }
 pre code { background: none; padding: 0; }
 img { max-width: 100%; height: auto; display: block; }
+.shot img { width: 100%; }
+/* Grid and flex children must not grow to a screenshot's or a code line's own width. */
+.feature > *, .two > *, .verb, .hero, section, .wrap { min-width: 0; }
 h1, h2, h3 { line-height: 1.2; letter-spacing: -0.01em; margin: 0 0 0.5em; }
 h1 { font-size: clamp(2rem, 5vw, 3.2rem); font-weight: 700; }
 h2 { font-size: clamp(1.5rem, 3vw, 2rem); font-weight: 650; }
@@ -72,15 +76,16 @@ p { margin: 0 0 1em; }
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
 }
-.top .wrap { display: flex; align-items: center; gap: 20px; height: 56px; }
+.top .wrap { display: flex; align-items: center; gap: 20px; min-height: 56px; flex-wrap: wrap; padding-top: 6px; padding-bottom: 6px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--ink); font-weight: 650; }
 .brand img { width: 24px; height: 24px; }
-.top nav { margin-left: auto; display: flex; gap: 18px; font-size: 0.95rem; }
+.top nav { margin-left: auto; display: flex; gap: 18px; font-size: 0.95rem; flex-wrap: wrap; }
+@media (max-width: 640px) { .top nav { gap: 12px; } .top nav a.wide { display: none; } }
 .top nav a { color: var(--muted); }
 .top nav a:hover { color: var(--ink); text-decoration: none; }
 
 /* Hero */
-.hero { padding: 64px 0 24px; text-align: center; }
+.hero { padding: 48px 0 24px; text-align: center; overflow: hidden; }
 .hero p.lead { font-size: 1.2rem; color: var(--muted); max-width: 46rem; margin: 0 auto 1.6em; }
 .cta { display: inline-flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
 .button {
