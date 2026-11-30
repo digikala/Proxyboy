@@ -3,7 +3,7 @@
 //! gallery.rs`, which this follows in spirit).
 //!
 //! ```sh
-//! cargo run -p proxyboy-tui --example gallery
+//! cargo run -p proxyboy-tui --example tui_gallery
 //! ```
 //!
 //! An example rather than a flag of `proxyboy`, so it starts without the engine or the

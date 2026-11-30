@@ -13,21 +13,35 @@
 #![allow(dead_code)]
 
 pub mod app;
+pub mod command;
+pub mod compare;
+pub mod connect;
 pub mod derived;
 pub mod devices;
 pub mod flows;
+pub mod frame;
+pub mod inspector;
+pub mod rules;
+pub mod sources;
+pub mod table;
+pub mod trace;
 pub mod ui;
 pub mod update;
 
-use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
+use crossterm::event::Event;
 use proxyboy_logic::theme::{ThemeBase, ThemeChoice, ThemeId};
+
+use crate::actions::Action;
 
 use crate::msg::{HostRequest, HostResult, Msg};
 use crate::prefs::Prefs;
 use app::AppModel;
+use compare::{Compare, DiffStop};
 use derived::{DeepSearch, VisibleFlows};
 use devices::Devices;
 use flows::Flows;
+use frame::FrameState;
+use table::TableState;
 use ui::{ConnectPart, Ui, View};
 use update::UpdateModel;
 
@@ -56,27 +70,80 @@ pub enum ScreenPart {
     TraceFilters,
     TraceList,
     TraceDetail,
+    /// Diff's card: the list of differences, or the left text area while the text areas
+    /// are shown.
     Diff,
+    /// Diff's other controls (WP16).
+    DiffStop(DiffStop),
+    /// Connect's controls (WP18).
+    ConnectStop(connect::ConnectStop),
     Connect(ConnectPart),
+    /// A control of a rule screen beside its list, rail and tool panel (WP11).
+    Rule(rules::RuleStop),
+}
+
+/// The tab stops of the top bar (`views/top_bar.rs`), in the order Tab reaches them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TopStop {
+    /// The sources toggle, on capture.
+    Sources,
+    /// The command field.
+    Command,
+    Pair,
+    /// The listening chip's IP, then its port: each copies.
+    Ip,
+    Port,
+    /// `+1`: every address of this machine.
+    Networks,
+    /// Pause or resume.
+    Capturing,
+    Clear,
+    /// The `capture` link of every other view.
+    Capture,
+}
+
+/// The tab stops of the status bar (`views/status_bar.rs`): the follow toggle, each key
+/// hint (by its action) and the update notice.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StatusStop {
+    Follow,
+    Hint(Action),
+    Update,
+}
+
+/// The two splitters of capture: the sources column's and the inspector's. Their lines
+/// are tab stops in the app (`views/tab_order.rs`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Split {
+    Sources,
+    Inspector,
 }
 
 /// Where the keys go (ARCHITECTURE.md D5), in place of gpui's focus handles. Tab and
-/// Shift+Tab walk the app's order: top bar, live rules, find row, sources, flows,
-/// inspector, status bar; on a tool's view its parts stand between the bars.
+/// Shift+Tab walk the app's order (`views/tab_order.rs`): top bar, live rules, find row,
+/// sources, flows, inspector, status bar; on a tool's view its parts stand between the
+/// bars.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Focus {
+    TopBar(TopStop),
     Sources,
+    /// The sources column's "Filter hosts" field.
+    SourcesFilter,
     #[default]
     Flows,
+    /// A column's header in the flow table, a button that sorts (WP22).
+    FlowHeader(table::ColumnKey),
+    /// The edge after a column's header, moved with the arrows (WP22).
+    FlowEdge(table::ColumnKey),
     Inspector(InspectorTab),
+    Splitter(Split),
     CommandBar,
     Find,
     /// The live rules strip between the top bar and the find row.
     LiveRules,
-    /// The status bar's buttons (follow, the update notice).
-    StatusBar,
+    StatusBar(StatusStop),
     Screen(ScreenPart),
-    /// A context menu, the network list, a dialog: drawn last, owning the keys.
+    /// A context menu, the network list: drawn last, owning the keys.
     Popup,
 }
 
@@ -87,6 +154,14 @@ pub struct Model {
     pub ui: Ui,
     pub devices: Devices,
     pub update: UpdateModel,
+    /// Diff's sides and what its screen keeps (the app's `Compare` global and `DiffScreen`).
+    pub compare: Compare,
+    /// The inspector: the flow shown, its tabs, panes and find boxes (WP8).
+    pub inspector: inspector::InspectorState,
+    /// The command bar while it is open, and the commands waiting for the host (WP10).
+    pub command: command::CommandState,
+    /// The Connect screen while it is shown, and what was done to devices (WP18).
+    pub connect: connect::ConnectState,
     /// `ui-prefs.json`, shared with the app.
     pub prefs: Prefs,
     /// What the user chose (`theme <name>`); `theme/` paints it.
@@ -95,10 +170,20 @@ pub struct Model {
     pub visible: VisibleFlows,
     /// `useDeepSearch`.
     pub deep: DeepSearch,
+    /// The flow table's sort, layout, rows in order and scroll.
+    pub table: TableState,
+    /// The Trace screen's rows, scroll, controls and data tree (WP17).
+    pub trace: trace::TraceState,
+    /// The sources column's folds, filter, cursor and drag (WP7).
+    pub sources: sources::SourcesState,
+    /// The rule screen shown, its draft and its counts (WP11).
+    pub rules: rules::RulesState,
     /// Host calls asked for while applying messages; the loop drains them after each
     /// `update` (`take_requests`).
     pub requests: Vec<HostRequest>,
     pub focus: Focus,
+    /// What the frame keeps between draws: the hit map, the open menu, the splitters.
+    pub frame: FrameState,
     /// Draw before the next wait.
     pub dirty: bool,
     pub quit: bool,
@@ -106,8 +191,6 @@ pub struct Model {
     pub ticks: u64,
     /// The terminal's columns and rows, from the last resize.
     pub size: (u16, u16),
-    /// The spike's status bar shows the last key; WP5 drops it.
-    pub last_key: Option<String>,
 }
 
 impl Default for Model {
@@ -119,42 +202,52 @@ impl Default for Model {
 impl Model {
     pub fn new(prefs: Prefs) -> Self {
         let theme = prefs.theme_choice();
+        let frame = FrameState::new(&prefs);
+        let table = TableState::new(&prefs);
         Model {
             app: AppModel::default(),
             flows: Flows::default(),
             ui: Ui::new(&prefs),
             devices: Devices::default(),
             update: UpdateModel::default(),
+            compare: Compare::default(),
+            inspector: inspector::InspectorState::default(),
+            command: command::CommandState::default(),
+            connect: connect::ConnectState::default(),
             prefs,
             theme,
             visible: VisibleFlows::default(),
             deep: DeepSearch::default(),
+            table,
+            sources: sources::SourcesState::default(),
+            rules: rules::RulesState::default(),
+            trace: trace::TraceState::default(),
             requests: Vec::new(),
             focus: Focus::default(),
+            frame,
             dirty: true,
             quit: false,
             ticks: 0,
             size: (0, 0),
-            last_key: None,
         }
     }
 
     /// The entry point of the loop: applies one message. Synchronous, never awaits.
     pub fn update(&mut self, msg: Msg) {
         match msg {
-            Msg::Term(Event::Key(key)) if key.kind != KeyEventKind::Release => {
-                self.last_key = Some(describe(key));
-                if is_quit(key) {
-                    self.quit = true;
-                }
-                self.dirty = true;
-            }
             Msg::Term(Event::Resize(columns, rows)) => {
                 self.size = (columns, rows);
+                // A menu is closed by the window being resized (ContextMenu.tsx).
+                self.frame.menu = None;
+                if self.focus == Focus::Popup {
+                    self.focus = Focus::default();
+                }
+                crate::views::tab_order::settle(self);
                 self.dirty = true;
             }
-            // Key releases, the mouse, pastes and focus changes: WP5 onwards.
-            Msg::Term(_) => {}
+            // Keys, the mouse, pastes and focus changes go to the frame, which hands them
+            // on to the view that has the focus (`views::frame::handle`).
+            Msg::Term(event) => crate::views::frame::handle(self, &event),
             Msg::Flows(batch) => self.dirty |= self.flows.apply(batch),
             Msg::Host(result) => self.apply_host(result),
             Msg::External(change) => self.dirty |= self.app.apply_change(change),
@@ -172,9 +265,26 @@ impl Model {
     /// What follows every message: the deep search's effect, and the search it has
     /// waited long enough to send.
     fn after_update(&mut self) {
+        // The flow table's effects: follow new traffic, bring a focused flow into view.
+        self.dirty |= self
+            .table
+            .refresh(&self.flows, &mut self.ui, &mut self.visible);
         self.dirty |= self.deep.refresh(&mut self.ui, &self.flows, self.ticks);
+        // The trace's effects, while Trace is shown (WP17).
+        self.dirty |= self.trace.refresh(&self.flows, &mut self.ui);
+        // The inspector follows the focused flow and asks for its detail.
+        self.dirty |= crate::views::inspector::refresh(self);
+        // The rule screen follows the rules, its request and the flows (WP11).
+        crate::screens::rules::refresh(self);
+        crate::screens::connect::refresh(self);
+        // Diff's typed text is compared once typing has paused.
+        self.dirty |= self.compare.settle(self.ticks);
         if let Some((scope, query)) = self.deep.due(self.ticks) {
             self.requests.push(HostRequest::Search { query, scope });
+        }
+        // The command bar's suggestions follow the flows, once a second at most (WP10).
+        if let Some(bar) = &mut self.command.bar {
+            self.dirty |= bar.steady(&self.flows, self.ticks);
         }
     }
 
@@ -189,6 +299,13 @@ impl Model {
     /// their screens take them (WP8, WP12–WP15, WP18).
     fn apply_host(&mut self, result: HostResult) {
         let now = self.ticks;
+        // A command waiting for this answer goes on first (WP10).
+        crate::commands::answered(self, &result);
+        // So does the Connect screen (WP18).
+        crate::screens::connect::answered(self, &result);
+        // A rule screen's save goes on (WP11), then counts as any save of the rules.
+        crate::screens::rules::answered(self, &result);
+        let settings_saved = matches!(result, HostResult::SettingsSaved { .. });
         match result {
             HostResult::Loaded(Ok(loaded)) => {
                 self.app.status = Some(loaded.status);
@@ -204,15 +321,16 @@ impl Model {
                 self.dirty = true;
             }
             HostResult::Status(Err(_)) => {}
-            HostResult::SystemProxy(Err(error)) => self.toast(error),
+            // The Connect screen shows why (WP18).
+            HostResult::SystemProxy(Err(_)) => {}
             HostResult::Rules(Ok(rules)) => self.dirty |= self.app.set_rules(rules),
             HostResult::Rules(Err(_)) => {}
-            HostResult::RulesSaved(Ok(status)) => {
+            HostResult::RulesSavedTagged(_, Ok(status)) => {
                 self.app.status = Some(status);
                 self.dirty = true;
             }
             // The optimistic rules are wrong now: read back what the host has.
-            HostResult::RulesSaved(Err(error)) => {
+            HostResult::RulesSavedTagged(_, Err(error)) => {
                 self.toast(format!("Could not save rules: {error}"));
                 self.requests.push(HostRequest::GetRules);
             }
@@ -237,7 +355,9 @@ impl Model {
             HostResult::Devices(list) | HostResult::DeviceRemoved(Ok(list)) => {
                 self.dirty |= self.devices.set_list(list);
             }
-            HostResult::DeviceRemoved(Err(error)) => self.toast(error),
+            HostResult::DeviceRemoved(Err(error)) => {
+                self.toast(format!("Could not remove the device: {error}"))
+            }
             HostResult::UpdateLoaded {
                 prefs: Ok(prefs),
                 current_version,
@@ -286,18 +406,33 @@ impl Model {
             HostResult::McpStatus(Err(_)) => {}
             // The agents card (WP18) shows the message.
             HostResult::McpPrefsSaved(Err(_)) => {}
-            HostResult::FlowDetail { .. }
-            | HostResult::TextFile { .. }
-            | HostResult::MockFileWritten(_)
+            // Diff takes the flows and files it asked for; the inspector (WP8) and the
+            // mock editor (WP12) will take theirs.
+            HostResult::FlowDetail { id, detail } => {
+                // The flow table's menu waits for some (Copy as cURL, the mock).
+                crate::views::flow_table::detail_arrived(self, id, detail.as_deref());
+                self.diff_flow_answer(id, detail.as_deref());
+                crate::views::inspector::detail_arrived(self, id, detail);
+            }
+            HostResult::TextFile { path, result } => self.diff_file_answer(&path, result),
+            HostResult::MockFileWritten(_)
+            | HostResult::MockFileWrittenTagged(..)
             | HostResult::RedirectPreview(_)
             | HostResult::ScriptLogs(_)
             | HostResult::CaInfo(_)
             | HostResult::CaRevealed(_)
             | HostResult::AndroidDevices(_)
-            | HostResult::AndroidCaInstalled(_)
+            | HostResult::AndroidCaInstalled { .. }
+            | HostResult::AndroidProxySet { .. }
+            | HostResult::CliInstalled(_)
             | HostResult::IosSimulators(_)
             | HostResult::IosCaInstalled(_)
-            | HostResult::UpdateRevealed(_) => {}
+            | HostResult::UpdateRevealed(Ok(())) => {}
+            // The update dialog's reveal: trouble is told in a toast, as the app does.
+            HostResult::UpdateRevealed(Err(error)) => self.toast(error),
+        }
+        if settings_saved {
+            crate::views::sources::settings_saved(self);
         }
     }
 
@@ -330,6 +465,8 @@ impl Model {
             View::Trace => Focus::Screen(ScreenPart::TraceFilters),
             _ => Focus::Find,
         };
+        self.frame.find.stop = crate::views::find_row::FindStop::Text;
+        self.trace.filter_stop = trace::FilterStop::Text;
         self.dirty = true;
     }
 
@@ -341,33 +478,15 @@ impl Model {
     }
 }
 
-/// Ctrl+Q or Ctrl+C ends the spike. The app's `quit` command takes over in WP5.
-fn is_quit(key: KeyEvent) -> bool {
-    key.modifiers.contains(KeyModifiers::CONTROL)
-        && matches!(key.code, KeyCode::Char('q') | KeyCode::Char('c'))
-}
-
-fn describe(key: KeyEvent) -> String {
-    let mut parts = Vec::new();
-    if key.modifiers.contains(KeyModifiers::CONTROL) {
-        parts.push("ctrl".to_string());
-    }
-    if key.modifiers.contains(KeyModifiers::ALT) {
-        parts.push("alt".to_string());
-    }
-    if key.modifiers.contains(KeyModifiers::SHIFT) {
-        parts.push("shift".to_string());
-    }
-    parts.push(format!("{:?}", key.code).to_lowercase());
-    parts.join("+")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::model::flows::test_data::flow;
     use crate::model::ui::TOAST_TICKS;
-    use crossterm::event::{KeyEventState, MouseButton, MouseEvent, MouseEventKind};
+    use crossterm::event::{
+        KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers, MouseButton, MouseEvent,
+        MouseEventKind,
+    };
     use proxyboy_core::engine::EngineStatus;
     use proxyboy_core::flow::FlowEvent;
     use proxyboy_core::Rules;
@@ -399,17 +518,13 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_q_and_ctrl_c_quit_and_a_key_is_drawn() {
+    fn ctrl_q_and_ctrl_c_quit() {
         let mut model = Model::default();
-        assert!(drawn(&mut model));
         model.update(key(KeyCode::Char('x'), KeyModifiers::NONE));
-        assert!(drawn(&mut model) && !model.quit);
-        assert_eq!(model.last_key.as_deref(), Some("char('x')"));
         model.update(key(KeyCode::Char('q'), KeyModifiers::NONE));
         assert!(!model.quit);
         model.update(key(KeyCode::Char('q'), KeyModifiers::CONTROL));
         assert!(model.quit);
-        assert_eq!(model.last_key.as_deref(), Some("ctrl+char('q')"));
         let mut model = Model::default();
         model.update(key(KeyCode::Char('c'), KeyModifiers::CONTROL));
         assert!(model.quit);
@@ -509,7 +624,10 @@ mod tests {
         model.update(Msg::Host(HostResult::Status(Ok(status(true)))));
         assert!(model.app.status.is_some() && drawn(&mut model));
 
-        model.update(Msg::Host(HostResult::RulesSaved(Err("disk full".into()))));
+        model.update(Msg::Host(HostResult::RulesSavedTagged(
+            0,
+            Err("disk full".into()),
+        )));
         assert_eq!(
             model.ui.toast.as_ref().map(|t| t.text.as_str()),
             Some("Could not save rules: disk full")

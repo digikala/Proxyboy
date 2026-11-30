@@ -26,12 +26,15 @@ pub mod card;
 pub mod checkbox;
 pub mod clipboard;
 pub mod dialog;
+pub mod editor;
 pub mod empty_state;
 pub mod field;
 pub mod filter_chip;
+pub mod json_tree;
 pub mod kbd;
 pub mod level_badge;
 pub mod live_chip;
+pub mod picker;
 pub mod reveal;
 pub mod rule_list;
 pub mod segmented;
@@ -245,6 +248,10 @@ pub(crate) mod test {
 
     pub const ALLOWED: &str = "▸▾●▲✓✗…·→";
 
+    /// The half blocks of the pairing code (`screens/expose/qr.rs`), allowed for the QR
+    /// code only: two modules to a cell is what makes a code fit a terminal.
+    pub const QR: &str = "▀▄█";
+
     pub fn allowed(ch: char) -> bool {
         ch.is_ascii() || ('\u{2500}'..='\u{257f}').contains(&ch) || ALLOWED.contains(ch)
     }
@@ -255,6 +262,20 @@ pub(crate) mod test {
     }
 
     pub fn render(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> String {
+        checked(width, height, draw, allowed)
+    }
+
+    /// `render` for a screen that may show the pairing code: the half blocks pass too.
+    pub fn render_qr(width: u16, height: u16, draw: impl FnOnce(&mut Frame)) -> String {
+        checked(width, height, draw, |ch| allowed(ch) || QR.contains(ch))
+    }
+
+    fn checked(
+        width: u16,
+        height: u16,
+        draw: impl FnOnce(&mut Frame),
+        allowed: impl Fn(char) -> bool,
+    ) -> String {
         let mut terminal = Terminal::new(TestBackend::new(width, height)).expect("a test terminal");
         terminal.draw(draw).expect("a frame");
         let out = terminal.backend().to_string();
@@ -264,6 +285,35 @@ pub(crate) mod test {
                 "glyph {ch:?} (U+{:04X}) is outside D7",
                 ch as u32
             );
+        }
+        out
+    }
+
+    /// The local clock (`12:04:11` and `12:04:11.208`) as a fixed text of the same width:
+    /// the flows' times are shown in the machine's time zone, and a snapshot must not
+    /// depend on where the tests run.
+    pub fn redact_clock(text: &str) -> String {
+        let chars: Vec<char> = text.chars().collect();
+        let fits = |at: usize, shape: &str| {
+            at + shape.chars().count() <= chars.len()
+                && shape.chars().zip(&chars[at..]).all(|(s, c)| match s {
+                    'd' => c.is_ascii_digit(),
+                    other => other == *c,
+                })
+        };
+        let mut out = String::with_capacity(text.len());
+        let mut i = 0;
+        while i < chars.len() {
+            if fits(i, "dd:dd:dd.ddd") {
+                out.push_str("hh:mm:ss.mmm");
+                i += 12;
+            } else if fits(i, "dd:dd:dd") {
+                out.push_str("hh:mm:ss");
+                i += 8;
+            } else {
+                out.push(chars[i]);
+                i += 1;
+            }
         }
         out
     }

@@ -8,9 +8,12 @@
 
 use proxyboy_host::update::{UpdateCheck, UpdatePrefs};
 
+use ratatui::layout::Rect;
+
 use super::ui::{Dialog, Ui};
 use super::TICK_MS;
 use crate::msg::HostRequest;
+use crate::widgets::dialog::Dialog as DialogWidget;
 
 /// The download of the release in `check`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -34,6 +37,8 @@ pub struct UpdateModel {
     pub checked_endpoint: String,
     /// Kept here so it survives closing the dialog.
     pub download: DownloadState,
+    /// The update dialog's own state while it is open (`screens/update_dialog.rs`).
+    pub dialog: UpdateDialogState,
     /// `started` of `startAutomaticUpdateChecks`: the tick the checks began at, and the
     /// tick of the next one.
     started: Option<u64>,
@@ -41,6 +46,34 @@ pub struct UpdateModel {
     /// The `update` command ran before the preferences were loaded (`checkForUpdate`
     /// loads them first): it goes on once they are.
     check_after_load: bool,
+}
+
+/// What a button of the update dialog's footer does.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum UpdateButton {
+    Close,
+    Download,
+    /// "Downloading…", disabled.
+    Downloading,
+    /// "Try again" after a failed download.
+    Retry,
+    /// "Show in Finder": the saved zip.
+    Reveal(String),
+}
+
+/// What the update dialog keeps between draws: where the change log is scrolled to,
+/// which footer button has the focus (none when the dialog opens: the app focuses the
+/// dialog itself), and the dialog as last drawn, for the mouse.
+#[derive(Clone, Debug, Default)]
+pub struct UpdateDialogState {
+    pub scroll: u16,
+    /// The last row the change log can scroll to, and the rows it shows.
+    pub max_scroll: u16,
+    pub page: u16,
+    pub focus: Option<usize>,
+    /// The change log's rectangle, for the wheel.
+    pub changelog: Rect,
+    pub drawn: Option<(DialogWidget, Vec<UpdateButton>)>,
 }
 
 /// The first automatic check, 3 s after the preferences loaded.

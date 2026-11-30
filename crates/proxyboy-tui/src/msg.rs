@@ -10,7 +10,7 @@
 use proxyboy_core::flow::{FlowDetail, FlowEvent, SearchScope};
 use proxyboy_core::script::ScriptLogEntry;
 use proxyboy_core::{DeviceList, Rules, Settings};
-use proxyboy_host::mcp::{Change, McpStatus};
+use proxyboy_host::mcp::{Change, McpPrefs, McpStatus};
 use proxyboy_host::system::{adb::AndroidDevice, simctl::IosSimulator};
 use proxyboy_host::update::{UpdateCheck, UpdateDownload, UpdatePrefs};
 use proxyboy_host::{CaInfo, ProxyStatus};
@@ -25,13 +25,67 @@ pub enum HostRequest {
     /// `getRules`.
     GetRules,
     /// `searchFlows`.
-    Search { query: String, scope: SearchScope },
+    Search {
+        query: String,
+        scope: SearchScope,
+    },
     /// `UpdateModel::load`.
     LoadUpdatePrefs,
     /// `checkForUpdate`, by the `update` command or on the timer.
-    UpdateCheck { endpoint: String, automatic: bool },
+    UpdateCheck {
+        endpoint: String,
+        automatic: bool,
+    },
     /// `downloadUpdate`.
     DownloadUpdate(UpdateDownload),
+    /// `revealDownloadedUpdate`: the saved zip in Finder.
+    RevealDownloadedUpdate(String),
+    /// `getStatus` (`AppModel::refresh_status`): the networks before the `+1` list opens,
+    /// and when the terminal gets the focus back.
+    GetStatus,
+    /// `clearFlows`: the given flows, or everything.
+    ClearFlows(Option<Vec<u64>>),
+    /// `setCapturing`; the model has already shown the new state.
+    SetCapturing(bool),
+    /// `getFlow`: a flow's bodies for a side of Diff.
+    GetFlow(u64),
+    /// `readTextFile`: a file for a side of Diff.
+    ReadTextFile(String),
+    /// `saveRules` from a rule screen (WP11) or a command, answered by `RulesSavedTagged`
+    /// with the same tag so each tells its own saves apart.
+    SaveRulesTagged(Rules, u64),
+    /// `writeMockFile`: the editor-managed file of `mock <url>`: the rule's id, the
+    /// content and the extension (WP10).
+    WriteMockFile(String, String, String),
+    /// `writeMockFile` from the Mocks screen before it saves (WP12), answered by
+    /// `MockFileWrittenTagged` with the same tag.
+    WriteMockFileTagged(String, String, String, u64),
+    /// `getMcpStatus` and `saveMcpPrefs`, for `delegate on|off` (WP10).
+    GetMcpStatus,
+    SaveMcpPrefs(McpPrefs),
+    /// `saveSettings`: Skip this host in the sources (WP7), `skip <host>`.
+    SaveSettings(Settings),
+    /// The Connect screen (WP18): the certificate, the system proxy, adb and simctl,
+    /// the update preferences of its settings, and `install cli` (PLAN.md decision 1).
+    GetCaInfo,
+    InstallCaOnMac,
+    RevealCa,
+    SetSystemProxy(bool),
+    ListAndroidDevices,
+    SetAndroidProxy(String, bool),
+    InstallCaOnAndroid(String),
+    ListIosSimulators,
+    InstallCaOnIosSimulator(String),
+    SaveUpdatePrefs(UpdatePrefs),
+    InstallCli,
+    /// `getScriptLogs` and `clearScriptLogs`: the Scripting console (WP14).
+    GetScriptLogs(u64),
+    ClearScriptLogs,
+    /// `previewRedirect`: where the redirect's draft would send a URL (WP13's try-it).
+    PreviewRedirect(Box<proxyboy_core::rules::RedirectRule>, String),
+    /// The pair panel (WP15): `removeDevice` and `resetPairingToken`.
+    RemoveDevice(String),
+    ResetPairingToken,
 }
 
 pub enum Msg {
@@ -67,8 +121,8 @@ pub enum HostResult {
     Status(Result<ProxyStatus, String>),
     /// `getRules`: the rules read back after a save failed.
     Rules(Result<Rules, String>),
-    /// `saveRules`: the status after the save, or why it failed.
-    RulesSaved(Result<ProxyStatus, String>),
+    /// `saveRules` of `SaveRulesTagged`, with its tag (WP11).
+    RulesSavedTagged(u64, Result<ProxyStatus, String>),
     /// `saveSettings`: the settings sent, and the status after the save or why it failed.
     SettingsSaved {
         settings: Settings,
@@ -94,6 +148,8 @@ pub enum HostResult {
     },
     /// `writeMockFile`: the path of the managed file.
     MockFileWritten(Result<String, String>),
+    /// `writeMockFile` of `WriteMockFileTagged`, with its tag (WP12).
+    MockFileWrittenTagged(u64, Result<String, String>),
     /// `previewRedirect`: where the rule would send the URL (the try-it row).
     RedirectPreview(Result<String, String>),
     /// `getDevices`, `resetPairingToken` and the devices watch: the token and the paired
@@ -109,10 +165,18 @@ pub enum HostResult {
     CaRevealed(Result<(), String>),
     /// `setSystemProxy`: the status with the switch as it is now.
     SystemProxy(Result<ProxyStatus, String>),
-    /// `listAndroidDevices` and `setAndroidProxy`.
+    /// `listAndroidDevices`.
     AndroidDevices(Result<Vec<AndroidDevice>, String>),
     /// `installCaOnAndroid`: where the certificate was put on the device.
-    AndroidCaInstalled(Result<String, String>),
+    AndroidCaInstalled {
+        serial: String,
+        result: Result<String, String>,
+    },
+    /// `setAndroidProxy`: the list after the change, for the row of `serial`.
+    AndroidProxySet {
+        serial: String,
+        result: Result<Vec<AndroidDevice>, String>,
+    },
     /// `listIosSimulators`.
     IosSimulators(Result<Vec<IosSimulator>, String>),
     /// `installCaOnIosSimulator`.
@@ -140,4 +204,6 @@ pub enum HostResult {
     /// `saveMcpPrefs`: the status after the endpoint was started or stopped to match, or
     /// why the preferences are not usable.
     McpPrefsSaved(Result<McpStatus, String>),
+    /// `install cli`: where the link was made (WP18, PLAN.md decision 1).
+    CliInstalled(Result<String, String>),
 }
