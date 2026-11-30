@@ -1362,18 +1362,22 @@ impl FlowTable {
     fn empty(&self, nothing_captured: bool, t: &Tokens, cx: &App) -> impl IntoElement {
         // `EmptyState`: `flex h-full items-center justify-center p-6 text-center
         // text-faint`.
+        // The sentence is a block as wide as the table, so it wraps inside it: as a flex
+        // item on its own, text keeps its full width and runs past the edges.
+        let paragraph = div().w_full().min_w_0().text_center();
         div()
             .flex()
             .size_full()
             .items_center()
             .justify_center()
             .p(px(24.))
-            .text_center()
             .text_color(t.faint)
             .map(|this| {
                 if !nothing_captured {
-                    return this
-                        .child("No flow matches. Pick another source, or relax the filters.");
+                    return this.child(
+                        paragraph
+                            .child("No flow matches. Pick another source, or relax the filters."),
+                    );
                 }
                 let address = self
                     .app
@@ -1412,7 +1416,7 @@ impl FlowTable {
                         strikethrough: None,
                     })
                     .collect();
-                this.child(StyledText::new(text).with_runs(runs))
+                this.child(paragraph.child(StyledText::new(text).with_runs(runs)))
             })
     }
 }
