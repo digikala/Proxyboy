@@ -1,6 +1,8 @@
 [workspace]
 members = ["crates/reroute-core", "crates/reroute-host", "crates/reroute-logic", "crates/reroute-app", "crates/reroute-tui", "xtask"]
 resolver = "2"
+# vendor/ holds patched copies of dependencies (see [patch.crates-io] below), not members.
+exclude = ["vendor"]
 
 # What every crate of the app shares. The version is the app's version: the bundle
 # (`cargo xtask bundle` reads it from here), the update check and the release tag all
@@ -50,6 +52,13 @@ tokio-rustls = "0.26"
 # `[lints] workspace = true`.
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
+
+# gpui's Windows platform, with right-to-left text fixed: gpui-pre 0.3.14 places the glyphs
+# of an Arabic, Persian or Hebrew run left to right, so the letters are joined but drawn in
+# reverse. vendor/gpui-pre-windows is the crate as published, with `DrawGlyphRun` in
+# src/direct_write.rs changed (see vendor/README.md). Drop this when gpui-pre has the fix.
+[patch.crates-io]
+gpui-pre-windows = { path = "vendor/gpui-pre-windows" }
 
 [profile.release]
 opt-level = 3
