@@ -57,7 +57,7 @@ Not included yet: breakpoints, request compose/repeat, WebSocket message inspect
 **1. Get the app.** With [Homebrew](https://brew.sh):
 
 ```bash
-brew install --cask digikala/reroute/reroute
+brew install --cask digikala/tap/reroute
 ```
 
 That installs **Reroute.app** and puts the `reroute` command on your PATH. Or [download the latest Reroute](https://github.com/digikala/reroute/releases/latest): on the release page, pick the file for your machine under Assets.
