@@ -8,7 +8,7 @@ exclude = ["vendor"]
 # (`cargo xtask bundle` reads it from here), the update check and the release tag all
 # use it, so a release bumps this one line.
 [workspace.package]
-version = "0.1.2-beta"
+version = "0.1.3-beta"
 edition = "2021"
 license = "MIT"
 
