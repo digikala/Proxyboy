@@ -1,0 +1,28 @@
+---
+source: crates/proxyboy-tui/src/views/inspector/tests.rs
+expression: shot(&mut model)
+---
+" proxyboy   > mock, redirect, …   [pair] ● 192.168.1.20:9090 +1 [pause] [clear] "
+" LIVE RULES [ mock 1 on ] [ redirect 1 on ] [ script 1 on ]                     "
+" [ expose :4000 :8888 ]                      HTTPS decrypted · no hosts skipped "
+"▸ #     METHOD  CODE HOST       PATH         RULE       TYPE      SIZE     TIME "
+"┃ 25    GET     200  api.shop.… /v1/cart/     script    json    1.6 KB   155 ms "
+"  26    POST    200  api.shop.… /v1/user/lo…            json    1.9 KB   192 ms "
+"  27    GET     204  connectiv… /generate_2…            none       0 B   229 ms "
+"┃ 28    DELETE  404  api.shop.… /v1/cart/it…  script    json      55 B   266 ms "
+"  29    POST    200  api.shop.… /v1/user/up…            json    2.7 KB   303 ms "
+"  30    GET     200  www.examp… /                       html      99 B   340 ms "
+"────────────────────────────────────────────────────────────────────────────────"
+" #30 GET 200  https://www.example.com/      [mock] [redirect] [script] [diff] ✗ "
+" Summary   Request   Cookies   Auth            │ Response                       "
+"───────────────────────────────────────────────│────────────────────────────────"
+" headers 8  query 0  …  find in headers Ctrl+F │ body · html  tr…  find in body "
+" KEY              VALUE                        │ 1 <!doctype html>              "
+" host             www.example.com              │ 2 <html>                       "
+" client           android                      │ 3   <head><title>Example</title"
+" applicationver…  3204                         │   ></head>                     "
+" accept           application/json             │ 4   <body><h1>Hello</h1></body>"
+" accept-encoding  gzip                         │ 5 </html>                      "
+" authorization    Bearer mock.token.value      │                                "
+" cookie           session=abc123; theme=dark;… │                                "
+" 40 flows · 7 trace lines · …  follow  Ctrl+K command  Ctrl+F find  space pause "
