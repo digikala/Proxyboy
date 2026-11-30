@@ -1,4 +1,6 @@
 # Checks every pull request and every push to main: format, lints, tests.
+# A change that touches only the website (site/, published by the Pages workflow)
+# has no Rust in it and is not checked.
 #
 # macOS only, as the app is: Windows builds are paused (see the Windows workflow).
 
@@ -6,9 +8,15 @@ name: CI
 
 on:
   pull_request:
+    paths-ignore:
+      - site/**
+      - .github/workflows/pages.yml
   push:
     branches:
       - main
+    paths-ignore:
+      - site/**
+      - .github/workflows/pages.yml
 
 permissions:
   contents: read
