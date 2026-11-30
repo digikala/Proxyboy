@@ -39,6 +39,9 @@ tree-sitter-json = "0.24"
 # gpui-component's icons (IconName), served through assets::Assets. gpui-component
 # depends on it but does not re-export the asset source.
 gpui-kit-assets = { workspace = true }
+# The completion items of the script editor's provider (gpui-component speaks LSP's types);
+# the version gpui-component and gpui-base use.
+lsp-types = "0.97"
 # gpui-component's base layer, for its unstyled modal host (widgets/dialog.rs): the
 # styled `Dialog` paints its own shadow over ours and ignores presses near the top.
 gpui-base = { workspace = true }

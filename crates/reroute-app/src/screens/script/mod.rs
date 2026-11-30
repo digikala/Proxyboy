@@ -7,6 +7,7 @@
 //! rule shown and are made again for another rule, as React keys them by `draft.id`: the
 //! editor's undo history and the console's lines do not carry over.
 
+mod completion;
 mod console;
 mod parts;
 mod reference;
@@ -38,6 +39,9 @@ use reroute_logic::format::BodyLanguage;
 use reroute_logic::store_parts::key_count;
 use reroute_logic::tools::has_name;
 
+/// Ctrl+Space in the script editor (`completion`).
+pub use self::completion::bindings as completion_bindings;
+
 /// The screen for the frame, kept while it is shown.
 pub fn screen(stores: &Stores, window: &mut Window, cx: &mut App) -> Entity<ScriptingScreen> {
     let stores = Stores::new(&stores.ui, &stores.app, &stores.flows);
@@ -51,7 +55,7 @@ struct Shown {
     id: String,
     code: Entity<CodeView>,
     console: Entity<ScriptConsole>,
-    _subscription: Subscription,
+    _subscriptions: [Subscription; 2],
 }
 
 pub struct ScriptingScreen {
@@ -174,7 +178,7 @@ impl ScriptingScreen {
                     code.set_content(&draft.code, BodyLanguage::Javascript, window, cx)
                 });
                 let editor = self.editor.clone();
-                let _subscription = cx.subscribe(&code, move |_, _, event: &CodeViewEvent, cx| {
+                let changed = cx.subscribe(&code, move |_, _, event: &CodeViewEvent, cx| {
                     let CodeViewEvent::Changed(text) = event;
                     editor.update(cx, |editor, cx| {
                         if editor.draft().is_some_and(|draft| draft.code != *text) {
@@ -183,12 +187,13 @@ impl ScriptingScreen {
                         }
                     });
                 });
+                let completions = completion::attach(&code.read(cx).editor().clone(), cx);
                 let rule_id = draft.id.clone();
                 self.shown = Some(Shown {
                     id: draft.id,
                     code,
                     console: cx.new(|cx| ScriptConsole::new(rule_id, cx)),
-                    _subscription,
+                    _subscriptions: [changed, completions],
                 });
             }
         }
@@ -389,8 +394,9 @@ impl Render for ScriptingScreen {
                     // A taller line than CodeMirror's own, as drawn; the gutter follows
                     // the same height.
                     .child(
-                        div()
+                        completion::menu_keys(div(), shown.code.read(cx).editor())
                             .debug_selector(|| "script-code".into())
+                            .key_context(completion::CONTEXT)
                             .h(px(356.))
                             // ⌘S in the editor is its own (`onSaveRequest`): it saves
                             // whether or not anything changed, so a saved rule that
@@ -453,6 +459,8 @@ mod tests {
         stores: Stores,
         frame: FocusHandle,
         screen: Option<Entity<ScriptingScreen>>,
+        /// How often the window's Back (Esc) ran.
+        backs: usize,
     }
 
     impl Render for Harness {
@@ -460,6 +468,7 @@ mod tests {
             div()
                 .key_context("Window")
                 .track_focus(&self.frame)
+                .on_action(cx.listener(|this, _: &crate::actions::Back, _, _| this.backs += 1))
                 .size_full()
                 .flex()
                 .flex_col()
@@ -535,6 +544,7 @@ mod tests {
             stores: for_view,
             frame: cx.focus_handle(),
             screen: None,
+            backs: 0,
         });
         cx.simulate_resize(gpui::size(px(1440.), px(1400.)));
         cx.run_until_parked();
@@ -890,6 +900,139 @@ mod tests {
         assert_eq!(
             toast(&stores, cx).as_deref(),
             Some("The store is already empty")
+        );
+    }
+
+    /// The script editor, with the caret at the end of its text.
+    fn type_into_the_editor(
+        harness: &Entity<Harness>,
+        cx: &mut VisualTestContext,
+    ) -> Entity<gpui_component::input::EditorState> {
+        let screen = the_screen(harness, cx);
+        let code = screen.read_with(cx, |screen, cx| {
+            screen
+                .shown
+                .as_ref()
+                .unwrap()
+                .code
+                .read(cx)
+                .editor()
+                .clone()
+        });
+        click(cx, "script-code");
+        code.update(cx, |state, cx| {
+            let end = state.text().len();
+            state.set_selected_range(end..end, cx)
+        });
+        code
+    }
+
+    fn menu(
+        code: &Entity<gpui_component::input::EditorState>,
+        cx: &mut VisualTestContext,
+    ) -> Option<Vec<String>> {
+        code.read_with(cx, |state, _| {
+            let menu = state.completion_menu_state();
+            menu.open
+                .then(|| menu.items.iter().map(|item| item.label.clone()).collect())
+        })
+    }
+
+    fn code_text(
+        code: &Entity<gpui_component::input::EditorState>,
+        cx: &mut VisualTestContext,
+    ) -> String {
+        code.read_with(cx, |state, _| state.value().to_string())
+    }
+
+    #[gpui::test]
+    fn the_script_editor_completes_the_api_as_you_type(cx: &mut TestAppContext) {
+        let (harness, _, cx) = setup_with(cx, Rc::default(), vec![script("a", "*://a/*", "")]);
+        let screen = the_screen(&harness, cx);
+        let code = type_into_the_editor(&harness, cx);
+
+        cx.simulate_input("reroute.sto");
+        cx.run_until_parked();
+        assert_eq!(menu(&code, cx), Some(vec!["store".to_string()]));
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert_eq!(code_text(&code, cx), "reroute.store");
+        assert_eq!(menu(&code, cx), None);
+        // The draft follows, as for any edit.
+        assert_eq!(draft(&screen, cx).code, "reroute.store");
+
+        // After the dot, the store's methods; Down and Tab take the second, and the caret
+        // lands between its quotes.
+        cx.simulate_input(".");
+        cx.run_until_parked();
+        let methods = menu(&code, cx).expect("open");
+        assert_eq!(methods[..2], ["get".to_string(), "set".to_string()]);
+        cx.simulate_keystrokes("down tab");
+        cx.run_until_parked();
+        assert_eq!(code_text(&code, cx), "reroute.store.set(\"\", )");
+        cx.simulate_input("k");
+        cx.run_until_parked();
+        assert_eq!(code_text(&code, cx), "reroute.store.set(\"k\", )");
+    }
+
+    #[gpui::test]
+    fn escape_closes_the_menu_and_ctrl_space_opens_it(cx: &mut TestAppContext) {
+        let (harness, _, cx) = setup_with(cx, Rc::default(), vec![script("a", "*://a/*", "")]);
+        let code = type_into_the_editor(&harness, cx);
+
+        cx.simulate_input("context.s");
+        cx.run_until_parked();
+        assert_eq!(
+            menu(&code, cx),
+            Some(vec!["scriptName".to_string(), "sharedState".to_string()])
+        );
+        let deprecated = code.read_with(cx, |state, _| {
+            state.completion_menu_state().items[1].deprecated
+        });
+        assert_eq!(deprecated, Some(true));
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert_eq!(menu(&code, cx), None);
+        // The editor keeps the focus: Esc went back one step only.
+        let focused = harness.update_in(cx, |_, window, cx| {
+            use gpui::Focusable as _;
+            code.focus_handle(cx).is_focused(window)
+        });
+        assert!(focused);
+        assert_eq!(harness.read_with(cx, |harness, _| harness.backs), 0);
+        assert_eq!(code_text(&code, cx), "context.s");
+
+        cx.simulate_keystrokes("ctrl-space");
+        cx.run_until_parked();
+        assert_eq!(
+            menu(&code, cx),
+            Some(vec!["scriptName".to_string(), "sharedState".to_string()])
+        );
+        // Tab with no menu goes on to the next control, as before.
+        cx.simulate_keystrokes("escape tab");
+        cx.run_until_parked();
+        assert_eq!(code_text(&code, cx), "context.s");
+        let focused = harness.update_in(cx, |_, window, cx| {
+            use gpui::Focusable as _;
+            code.focus_handle(cx).is_focused(window)
+        });
+        assert!(!focused);
+    }
+
+    #[gpui::test]
+    fn a_handler_lands_with_the_caret_in_its_body(cx: &mut TestAppContext) {
+        let (harness, _, cx) = setup_with(cx, Rc::default(), vec![script("a", "*://a/*", "")]);
+        let code = type_into_the_editor(&harness, cx);
+        cx.simulate_input("onReq");
+        cx.run_until_parked();
+        assert_eq!(menu(&code, cx), Some(vec!["onRequest".to_string()]));
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        cx.simulate_input("x");
+        cx.run_until_parked();
+        assert_eq!(
+            code_text(&code, cx),
+            "async function onRequest(context, url, request) {\n  x\n  return request;\n}"
         );
     }
 }
