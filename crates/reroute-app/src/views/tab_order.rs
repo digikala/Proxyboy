@@ -334,7 +334,8 @@ fn the_rule_screens_tab_from_the_list_through_the_editor_to_the_rail(cx: &mut Te
     for (tool, rail) in [
         (RuleToolView::Mock, true),
         (RuleToolView::Redirect, true),
-        (RuleToolView::Script, false),
+        // Scripting's rail has the toggle between the reference and the store.
+        (RuleToolView::Script, true),
         (RuleToolView::Expose, true),
     ] {
         show(&ui, View::Rule(tool), cx);

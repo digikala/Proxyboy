@@ -311,6 +311,8 @@ pub struct RuleScreen<T: RuleBase> {
     props: RuleScreenProps<T>,
     status: Option<AnyElement>,
     rail: Option<AnyElement>,
+    /// The rail is shown beside "how to start" as well, when there is no rule to edit.
+    rail_always: bool,
     children: Vec<AnyElement>,
 }
 
@@ -323,6 +325,7 @@ pub fn rule_screen<T: RuleBase>(
         props,
         status: None,
         rail: None,
+        rail_always: false,
         children: Vec::new(),
     }
 }
@@ -337,6 +340,12 @@ impl<T: RuleBase> RuleScreen<T> {
     /// The right rail, beside the editor.
     pub fn rail(mut self, rail: impl IntoElement) -> Self {
         self.rail = Some(rail.into_any_element());
+        self
+    }
+
+    /// Shows the rail without a rule as well (Scripting's Store panel is about no rule).
+    pub fn rail_always(mut self, always: bool) -> Self {
+        self.rail_always = always;
         self
     }
 }
@@ -523,6 +532,7 @@ impl<T: RuleBase> RenderOnce for RuleScreen<T> {
             .child(list);
 
         // ---- the editor, or how to start
+        let rail_width = props.rail_width;
         let main = div()
             .id("rule-main")
             .debug_selector(|| "rule-main".into())
@@ -608,7 +618,6 @@ impl<T: RuleBase> RenderOnce for RuleScreen<T> {
                                 ),
                             )
                         });
-                    let rail_width = props.rail_width;
                     this.child(header).child(
                         // `flex flex-wrap gap-5`
                         div()
@@ -628,25 +637,31 @@ impl<T: RuleBase> RenderOnce for RuleScreen<T> {
                                     .children(self.children),
                             )
                             .when_some(self.rail, |this, rail| {
-                                // `flex min-w-0 flex-1 flex-col gap-2`, basis railWidth - 60,
-                                // at most railWidth
-                                this.child(
-                                    div()
-                                        .debug_selector(|| "rule-rail".into())
-                                        .flex()
-                                        .flex_col()
-                                        .min_w_0()
-                                        .flex_grow(1.)
-                                        .flex_shrink(1.)
-                                        .flex_basis(px(rail_width - 60.))
-                                        .max_w(px(rail_width))
-                                        .gap(px(8.))
-                                        .child(rail),
-                                )
+                                this.child(rail_column(rail, rail_width))
                             }),
                     )
                 }
-                None => this.child(empty(&props, &editor, &t)),
+                None => match self.rail.filter(|_| self.rail_always) {
+                    // `flex flex-wrap gap-5`, as beside the editor.
+                    Some(rail) => this.child(
+                        div()
+                            .flex()
+                            .flex_1()
+                            .flex_wrap()
+                            .gap(px(20.))
+                            .child(
+                                div()
+                                    .flex()
+                                    .min_w_0()
+                                    .flex_grow(999.)
+                                    .flex_shrink(1.)
+                                    .flex_basis(px(520.))
+                                    .child(empty(&props, &editor, &t)),
+                            )
+                            .child(rail_column(rail, rail_width)),
+                    ),
+                    None => this.child(empty(&props, &editor, &t)),
+                },
             });
 
         let hints = {
@@ -689,6 +704,22 @@ impl<T: RuleBase> RenderOnce for RuleScreen<T> {
             )
             .child(status_bar(&ui, &app).hints(hints).children(self.status))
     }
+}
+
+/// The rail beside the editor: `flex min-w-0 flex-1 flex-col gap-2`, basis railWidth -
+/// 60, at most railWidth.
+fn rail_column(rail: AnyElement, rail_width: f32) -> impl IntoElement {
+    div()
+        .debug_selector(|| "rule-rail".into())
+        .flex()
+        .flex_col()
+        .min_w_0()
+        .flex_grow(1.)
+        .flex_shrink(1.)
+        .flex_basis(px(rail_width - 60.))
+        .max_w(px(rail_width))
+        .gap(px(8.))
+        .child(rail)
 }
 
 /// `Title`: the rule's name as its title. A click turns it into a field.

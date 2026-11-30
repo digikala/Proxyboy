@@ -5,5 +5,6 @@ pub mod app;
 pub mod derived;
 pub mod devices;
 pub mod flows;
+pub mod store;
 pub mod ui;
 pub mod update;

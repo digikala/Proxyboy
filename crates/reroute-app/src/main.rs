@@ -126,6 +126,7 @@ fn main() {
             let devices = cx.new(|_| Devices::default());
             let ui = cx.new(Ui::new);
             model::update::UpdateModel::init(cx);
+            model::store::init(cx);
             let menu_bar = menu::MenuBar::start(ui.clone(), app.clone(), cx);
             connect(
                 app.clone(),

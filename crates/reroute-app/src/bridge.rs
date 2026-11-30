@@ -27,7 +27,7 @@ use gpui::{App, Entity, Global, PathPromptOptions};
 use reroute_core::flow::FlowEvent;
 use reroute_core::rules::{redirect, RedirectRule};
 use reroute_core::script::ScriptLogEntry;
-use reroute_core::{DeviceList, Engine, FlowDetail, Rules, SearchScope, Settings};
+use reroute_core::{DeviceList, Engine, FlowDetail, KvEntry, Rules, SearchScope, Settings};
 use reroute_host::cli;
 use reroute_host::files;
 use reroute_host::mcp::{Change, McpPrefs, McpServer, McpStatus, Notify};
@@ -152,6 +152,8 @@ pub fn host(cx: &App) -> &Host {
 pub struct ExternalChanges {
     changes: async_channel::Receiver<Change>,
     devices: async_channel::Receiver<DeviceList>,
+    /// One message per change of the script store.
+    store: async_channel::Receiver<()>,
 }
 
 /// `setup` of `src-tauri/src/lib.rs`, before the window opens: puts back a system proxy
@@ -195,6 +197,15 @@ pub fn start_host(
             let _ = devices_tx.try_send(list.clone());
         });
     }
+    // Scripts write to the store inside the engine; the panel follows its signal, and
+    // the file is saved after changes as the other files are.
+    let (store_tx, store) = async_channel::unbounded();
+    {
+        let _inside_runtime = runtime().enter();
+        core.keep_store_saved(move || {
+            let _ = store_tx.try_send(());
+        });
+    }
     // The window only learns about its own changes from the operations it calls; what
     // an agent changes has to be pushed to it.
     let (changes_tx, changes) = async_channel::unbounded();
@@ -219,7 +230,11 @@ pub fn start_host(
 
     Ok((
         Host { core, mcp, mock },
-        ExternalChanges { changes, devices },
+        ExternalChanges {
+            changes,
+            devices,
+            store,
+        },
     ))
 }
 
@@ -259,7 +274,17 @@ impl ExternalChanges {
         let Self {
             changes,
             devices: device_lists,
+            store,
         } = self;
+        let store_changes = crate::model::store::init(cx);
+        cx.spawn(async move |cx| {
+            while let Ok(()) = store.recv().await {
+                // A script writing on every request sends many; one repaint takes them all.
+                while store.try_recv().is_ok() {}
+                store_changes.update(cx, |changes, cx| changes.changed(cx));
+            }
+        })
+        .detach();
         cx.spawn(async move |cx| {
             while let Ok(change) = changes.recv().await {
                 app.update(cx, |app, cx| app.apply_change(change, cx));
@@ -328,10 +353,14 @@ pub fn start_flow_stream(flows: Entity<Flows>, cx: &mut App) {
 }
 
 /// `RunEvent::Exit` of lib.rs: leave the machine's network settings the way we found
-/// them. Registered once, in main.
+/// them, and put the script store's last changes on disk. Registered once, in main.
 pub fn restore_system_proxy_on_quit(cx: &mut App) {
     cx.on_app_quit(|cx| {
         // The mock never changed the machine's settings, so there is nothing to restore.
+        // A change within the last second may not be on disk yet.
+        if let Err(err) = host(cx).core.save_store() {
+            eprintln!("could not save the script store: {err}");
+        }
         if host(cx).mock.is_none() {
             let backup = host(cx).core.system_proxy_backup();
             if let Err(err) = system_proxy::disable(&backup) {
@@ -515,6 +544,34 @@ impl Host {
     /// Console output of scripts newer than `after` (a sequence number; 0 for all that is kept).
     pub fn get_script_logs(&self, after: u64) -> Vec<ScriptLogEntry> {
         self.core.engine.script_logs(after)
+    }
+
+    /// The script store's live entries, sorted by key.
+    pub fn kv_entries(&self) -> Vec<KvEntry> {
+        self.core.kv_entries("")
+    }
+
+    /// Whether the store holds a live value under `key`.
+    pub fn kv_has(&self, key: &str) -> bool {
+        self.core.engine.kv().get(key).is_some()
+    }
+
+    /// How many keys the store holds.
+    pub fn kv_len(&self) -> usize {
+        self.core.engine.kv().len()
+    }
+
+    /// Puts a value under a key, keeping the deadline the key had.
+    pub fn kv_set(&self, key: &str, value: serde_json::Value) -> Result<(), String> {
+        self.core.kv_set(key, value, None)
+    }
+
+    pub fn kv_delete(&self, key: &str) -> bool {
+        self.core.kv_delete(key)
+    }
+
+    pub fn kv_clear(&self) {
+        self.core.kv_clear()
     }
 
     pub fn clear_script_logs(&self) {

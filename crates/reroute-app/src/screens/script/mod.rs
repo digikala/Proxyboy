@@ -1,6 +1,7 @@
 //! The Scripting screen: `src/features/scripting/ScriptingScreen.tsx` on the rule-screen
 //! scaffold (`screens::rules`), with `ScriptConsole.tsx` (`console`) and
-//! `ScriptReference.tsx` (`reference`) beside it.
+//! `ScriptReference.tsx` (`reference`) beside it. The rail shows the reference or, by
+//! its toggle or the `store` command, the script store (`store`, new in 0.1.1).
 //!
 //! The editor's text is the draft's `code`. The code view and the console belong to the
 //! rule shown and are made again for another rule, as React keys them by `draft.id`: the
@@ -9,6 +10,7 @@
 mod console;
 mod parts;
 mod reference;
+mod store;
 
 use std::rc::Rc;
 
@@ -18,6 +20,7 @@ use reroute_core::rules::ScriptRule;
 use self::console::ScriptConsole;
 use self::parts::{functions, runs_on_response, validate, when};
 use self::reference::script_reference;
+use self::store::StorePanel;
 use super::rules::{
     matcher_fields, plural, rule_screen, specs, RowLines, RuleBase as _, RuleEditor,
     RuleScreenProps, Run,
@@ -25,11 +28,14 @@ use super::rules::{
 use crate::actions::Save;
 use crate::assets;
 use crate::commands::Stores;
+use crate::model::ui::Ui;
 use crate::theme::{ActiveTokens as _, Tokens};
 use crate::views::code_view::{CodeView, CodeViewEvent, CodeViewOptions};
 use crate::widgets::card::card;
 use crate::widgets::checkbox::checkbox;
+use crate::widgets::segmented::{segmented, SegmentedOption};
 use reroute_logic::format::BodyLanguage;
+use reroute_logic::store_parts::key_count;
 use reroute_logic::tools::has_name;
 
 /// The screen for the frame, kept while it is shown.
@@ -50,11 +56,17 @@ struct Shown {
 
 pub struct ScriptingScreen {
     editor: Entity<RuleEditor<ScriptRule>>,
+    ui: Entity<Ui>,
+    store: Entity<StorePanel>,
     shown: Option<Shown>,
     _subscriptions: Vec<Subscription>,
 }
 
-fn props() -> RuleScreenProps<ScriptRule> {
+/// How wide the rail may get with the reference, and with the store's table.
+const RAIL_WIDTH: f32 = 300.;
+const STORE_RAIL_WIDTH: f32 = 560.;
+
+fn props(store_open: bool) -> RuleScreenProps<ScriptRule> {
     RuleScreenProps {
         title: "Scripting",
         description:
@@ -79,8 +91,33 @@ fn props() -> RuleScreenProps<ScriptRule> {
             })]
         }),
         chip: None,
-        rail_width: 300.,
+        rail_width: if store_open {
+            STORE_RAIL_WIDTH
+        } else {
+            RAIL_WIDTH
+        },
     }
+}
+
+/// The rail's toggle: the reference, or the store.
+fn rail_toggle(ui: &Entity<Ui>, store_open: bool) -> impl IntoElement {
+    let ui = ui.clone();
+    // In a row, so the box is the toggle's own width.
+    div().flex().child(
+        div().debug_selector(|| "script-rail-toggle".into()).child(
+            segmented(
+                "script-rail-toggle",
+                vec![
+                    SegmentedOption::new(false, "Reference"),
+                    SegmentedOption::new(true, "Store"),
+                ],
+                store_open,
+                "Beside the script",
+            )
+            .small(true)
+            .on_change(move |open, _, cx| ui.update(cx, |ui, cx| ui.set_store_open(*open, cx))),
+        ),
+    )
 }
 
 impl ScriptingScreen {
@@ -88,10 +125,17 @@ impl ScriptingScreen {
         let editor = cx.new(|cx| {
             RuleEditor::new(specs::SCRIPT, stores, cx).validate(|rule, _| validate(rule))
         });
-        let _subscriptions =
-            vec![cx.observe_in(&editor, window, |this, _, window, cx| this.sync(window, cx))];
+        let ui = stores.ui.clone();
+        let store = cx.new(|cx| StorePanel::new(ui.clone(), window, cx));
+        let _subscriptions = vec![
+            cx.observe_in(&editor, window, |this, _, window, cx| this.sync(window, cx)),
+            cx.observe(&ui, |_, _, cx| cx.notify()),
+            cx.observe(&store, |_, _, cx| cx.notify()),
+        ];
         let mut this = Self {
             editor,
+            ui,
+            store,
             shown: None,
             _subscriptions,
         };
@@ -207,9 +251,28 @@ impl Render for ScriptingScreen {
             )
         };
 
-        let mut screen = rule_screen(&self.editor, props())
+        let store_open = self.ui.read(cx).store_open;
+        let status = if store_open {
+            format!("{status} · {}", key_count(self.store.read(cx).len()))
+        } else {
+            status
+        };
+        let rail = div()
+            .flex()
+            .flex_col()
+            .gap(px(12.))
+            .child(rail_toggle(&self.ui, store_open))
+            .map(|this| {
+                if store_open {
+                    this.child(self.store.clone()).into_any_element()
+                } else {
+                    this.child(script_reference(&t)).into_any_element()
+                }
+            });
+        let mut screen = rule_screen(&self.editor, props(store_open))
             .status(status)
-            .rail(script_reference(&t));
+            .rail(rail)
+            .rail_always(store_open);
         let (Some(draft), Some(shown)) = (draft, &self.shown) else {
             return screen;
         };
@@ -412,8 +475,33 @@ mod tests {
         cx: &mut TestAppContext,
         logs: Rc<RefCell<Vec<ScriptLogEntry>>>,
     ) -> (Entity<Harness>, Stores, &mut VisualTestContext) {
+        setup_with(
+            cx,
+            logs,
+            vec![
+                script("a", "*://a.test/*", "// a\n"),
+                script("b", "*://b.test/*", "// b\n"),
+            ],
+        )
+    }
+
+    fn setup_with(
+        cx: &mut TestAppContext,
+        logs: Rc<RefCell<Vec<ScriptLogEntry>>>,
+        scripts: Vec<ScriptRule>,
+    ) -> (Entity<Harness>, Stores, &mut VisualTestContext) {
         let cleared = logs.clone();
         cx.update(|cx| {
+            use reroute_logic::mock_traffic::{Mock, MockOptions};
+            let mock = Mock::new(
+                MockOptions {
+                    quiet: true,
+                    ..MockOptions::default()
+                },
+                1_700_000_000_000,
+            );
+            cx.set_global(crate::bridge::test_host(std::sync::Arc::new(mock)));
+            crate::model::store::init(cx);
             gpui_component::init(cx);
             crate::theme::apply(
                 crate::theme::ThemeChoice::Theme(crate::theme::ThemeId::Dark),
@@ -435,10 +523,7 @@ mod tests {
         let ui = cx.new(Ui::new);
         let app = cx.new(|_| AppModel {
             rules: Some(Rules {
-                scripts: vec![
-                    script("a", "*://a.test/*", "// a\n"),
-                    script("b", "*://b.test/*", "// b\n"),
-                ],
+                scripts,
                 ..Rules::default()
             }),
             ..AppModel::default()
@@ -584,6 +669,227 @@ mod tests {
         assert_eq!(
             stores.ui.read_with(cx, |ui, _| ui.toast.clone()).as_deref(),
             Some("Tick Request, Response or Answer without the server")
+        );
+    }
+
+    // ---- the Store panel
+
+    fn host_core(cx: &mut VisualTestContext) -> reroute_host::Core {
+        cx.update(|_, cx| crate::bridge::host(cx).core.clone())
+    }
+
+    fn panel(screen: &Entity<ScriptingScreen>, cx: &mut VisualTestContext) -> Entity<StorePanel> {
+        screen.read_with(cx, |screen, _| screen.store.clone())
+    }
+
+    fn selected_key(
+        screen: &Entity<ScriptingScreen>,
+        cx: &mut VisualTestContext,
+    ) -> Option<String> {
+        let panel = panel(screen, cx);
+        panel.read_with(cx, |panel, _| panel.selected_key().map(String::from))
+    }
+
+    fn toast(stores: &Stores, cx: &mut VisualTestContext) -> Option<String> {
+        stores
+            .ui
+            .read_with(cx, |ui, _| ui.toast.as_ref().map(|t| t.to_string()))
+    }
+
+    /// Clicks the right half of the rail's toggle: Store.
+    fn open_the_store(cx: &mut VisualTestContext) {
+        let bounds = cx.debug_bounds("script-rail-toggle").expect("the toggle");
+        let at = gpui::point(
+            bounds.origin.x + bounds.size.width * 0.75,
+            bounds.center().y,
+        );
+        cx.simulate_click(at, Modifiers::default());
+        cx.run_until_parked();
+    }
+
+    fn set(cx: &mut VisualTestContext, key: &str, value: serde_json::Value) {
+        host_core(cx).kv_set(key, value, None).unwrap();
+        store_changed(cx);
+    }
+
+    /// What the bridge does when the store's signal moves.
+    fn store_changed(cx: &mut VisualTestContext) {
+        cx.update(|_, cx| {
+            let changes = crate::model::store::signal(cx).unwrap();
+            changes.update(cx, |changes, cx| changes.changed(cx));
+        });
+        // A store read just now is read again a moment later.
+        cx.executor()
+            .advance_clock(std::time::Duration::from_millis(300));
+        cx.run_until_parked();
+    }
+
+    #[gpui::test]
+    fn the_toggle_shows_the_store_and_the_status_counts_its_keys(cx: &mut TestAppContext) {
+        let (harness, stores, cx) = setup(cx, Rc::default());
+        let screen = the_screen(&harness, cx);
+        host_core(cx)
+            .kv_set("hits", serde_json::json!(3), None)
+            .unwrap();
+        host_core(cx)
+            .kv_set(
+                "token",
+                serde_json::json!("t"),
+                Some(std::time::Duration::from_secs(3600)),
+            )
+            .unwrap();
+        assert!(cx.debug_bounds("store-row-0").is_none());
+
+        open_the_store(cx);
+        assert!(stores.ui.read_with(cx, |ui, _| ui.store_open));
+        assert!(cx.debug_bounds("store-row-0").is_some());
+        assert!(cx.debug_bounds("store-row-1").is_some());
+        assert_eq!(panel(&screen, cx).read_with(cx, |panel, _| panel.len()), 2);
+
+        // Live: a script writes while the panel is open.
+        set(cx, "session:a", serde_json::json!({"user": 1}));
+        assert!(cx.debug_bounds("store-row-2").is_some());
+        assert_eq!(panel(&screen, cx).read_with(cx, |panel, _| panel.len()), 3);
+    }
+
+    #[gpui::test]
+    fn select_edit_and_save_a_value_with_cmd_s(cx: &mut TestAppContext) {
+        let (harness, stores, cx) = setup(cx, Rc::default());
+        let screen = the_screen(&harness, cx);
+        host_core(cx)
+            .kv_set("a", serde_json::json!(1), None)
+            .unwrap();
+        host_core(cx)
+            .kv_set("hits", serde_json::json!(3), None)
+            .unwrap();
+        open_the_store(cx);
+
+        click(cx, "store-row-1");
+        assert_eq!(selected_key(&screen, cx).as_deref(), Some("hits"));
+        click(cx, "store-editor");
+        cx.simulate_keystrokes("cmd-a");
+        cx.simulate_input("[4, 2]");
+        cx.run_until_parked();
+        cx.simulate_keystrokes("cmd-s");
+        cx.run_until_parked();
+        assert_eq!(
+            host_core(cx).engine.kv().get("hits"),
+            Some(serde_json::json!([4, 2]))
+        );
+        // The script was not saved instead: nothing of it changed.
+        assert!(!screen.read_with(cx, |screen, cx| screen.editor.read(cx).dirty(cx)));
+        assert!(toast(&stores, cx).is_none());
+
+        // What is not JSON is said under the editor, and the store keeps its value.
+        cx.simulate_keystrokes("cmd-a");
+        cx.simulate_input("{oops");
+        cx.run_until_parked();
+        click(cx, "store-save");
+        let error = panel(&screen, cx).read_with(cx, |panel, _| panel.error());
+        assert!(
+            error
+                .as_deref()
+                .is_some_and(|e| e.starts_with("Not JSON: ")),
+            "{error:?}"
+        );
+        assert!(cx.debug_bounds("store-error").is_some());
+        assert_eq!(
+            host_core(cx).engine.kv().get("hits"),
+            Some(serde_json::json!([4, 2]))
+        );
+        // Typing again clears it.
+        cx.simulate_input("x");
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("store-error").is_none());
+    }
+
+    #[gpui::test]
+    fn delete_drops_the_selected_key_and_clear_all_empties_the_store(cx: &mut TestAppContext) {
+        let (harness, stores, cx) = setup(cx, Rc::default());
+        let screen = the_screen(&harness, cx);
+        for key in ["a", "b", "c"] {
+            host_core(cx)
+                .kv_set(key, serde_json::json!(key), None)
+                .unwrap();
+        }
+        open_the_store(cx);
+        click(cx, "store-row-1");
+        click(cx, "store-delete");
+        assert_eq!(host_core(cx).engine.kv().keys(""), ["a", "c"]);
+        assert_eq!(selected_key(&screen, cx), None);
+        assert!(cx.debug_bounds("store-row-2").is_none());
+
+        click(cx, "store-clear");
+        assert!(host_core(cx).kv_entries("").is_empty());
+        assert_eq!(
+            toast(&stores, cx).as_deref(),
+            Some("Cleared 2 keys from the store")
+        );
+        assert!(cx.debug_bounds("store-empty").is_some());
+        assert!(cx.debug_bounds("store-row-0").is_none());
+    }
+
+    #[gpui::test]
+    fn the_commands_open_the_store_at_a_key_and_clear_it(cx: &mut TestAppContext) {
+        // No script at all: the store is still shown, beside how to start.
+        let (harness, stores, cx) = setup_with(cx, Rc::default(), vec![]);
+        for key in (0..30).map(|n| format!("k{n:02}")) {
+            host_core(cx)
+                .kv_set(&key, serde_json::json!(1), None)
+                .unwrap();
+        }
+        let run = |command, cx: &mut VisualTestContext| {
+            let for_run = stores.clone();
+            cx.update(|_, cx| crate::commands::run_command(command, None, &for_run, cx));
+            cx.run_until_parked();
+        };
+        run(
+            reroute_logic::command::Command::Store {
+                key: Some("k25".into()),
+            },
+            cx,
+        );
+        let screen = the_screen(&harness, cx);
+        assert_eq!(
+            stores.ui.read_with(cx, |ui, _| (ui.view, ui.store_open)),
+            (
+                crate::model::ui::View::Rule(crate::model::ui::RuleToolView::Script),
+                true
+            )
+        );
+        assert_eq!(selected_key(&screen, cx).as_deref(), Some("k25"));
+        assert!(stores.ui.read_with(cx, |ui, _| ui.store_request.is_none()));
+        // Scrolled to it.
+        cx.update(|window, cx| window.simulate_next_frame(cx));
+        cx.run_until_parked();
+        assert!(cx.debug_bounds("store-row-25").is_some());
+        assert!(cx.debug_bounds("store-row-0").is_none());
+
+        run(
+            reroute_logic::command::Command::Store {
+                key: Some("nope".into()),
+            },
+            cx,
+        );
+        assert_eq!(
+            toast(&stores, cx).as_deref(),
+            Some("Nothing stored under “nope”")
+        );
+        assert_eq!(selected_key(&screen, cx).as_deref(), Some("k25"));
+
+        run(reroute_logic::command::Command::ClearStore, cx);
+        store_changed(cx);
+        assert!(host_core(cx).kv_entries("").is_empty());
+        assert_eq!(
+            toast(&stores, cx).as_deref(),
+            Some("Cleared 30 keys from the store")
+        );
+        assert!(cx.debug_bounds("store-empty").is_some());
+        assert_eq!(selected_key(&screen, cx), None);
+        run(reroute_logic::command::Command::ClearStore, cx);
+        assert_eq!(
+            toast(&stores, cx).as_deref(),
+            Some("The store is already empty")
         );
     }
 }

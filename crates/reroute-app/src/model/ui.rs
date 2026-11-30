@@ -260,6 +260,12 @@ pub struct Ui {
     /// The rule selected on each tool's screen, remembered while another view is shown.
     pub tool_selection: HashMap<RuleToolView, String>,
     pub connect_focus: ConnectFocus,
+    /// Whether the Scripting screen's rail shows the Store panel rather than the
+    /// reference. Kept while other views are shown.
+    pub store_open: bool,
+    /// A key for the Store panel to select and bring into view, waiting for the panel
+    /// to take it (`take_store_request`), as `tool_request` waits for its screen.
+    pub store_request: Option<String>,
     /// Set by a screen while it holds unsaved edits. Anything that would leave the
     /// screen is handed to it instead of happening; the screen asks, then runs it or
     /// drops it.
@@ -325,6 +331,8 @@ impl Ui {
             tool_request: None,
             tool_selection: HashMap::new(),
             connect_focus: ConnectFocus::default(),
+            store_open: false,
+            store_request: None,
             leave_guard: None,
             command_open: false,
             toast: None,
@@ -407,6 +415,39 @@ impl Ui {
             };
             cx.notify();
         });
+    }
+
+    /// Opens Scripting with the Store panel shown, at one of its keys when given.
+    /// On Scripting already, nothing is left: a script's unsaved edits stay as they are.
+    pub fn open_store(&mut self, key: Option<String>, cx: &mut Context<Self>) {
+        let act = move |ui: &mut Ui, cx: &mut Context<Ui>| {
+            ui.view = View::Rule(RuleToolView::Script);
+            ui.store_open = true;
+            ui.store_request = key;
+            cx.notify();
+        };
+        if self.view == View::Rule(RuleToolView::Script) {
+            act(self, cx);
+        } else {
+            self.leaving(cx, act);
+        }
+    }
+
+    /// Called by the Store panel once it has shown the key asked for.
+    pub fn take_store_request(&mut self, cx: &mut Context<Self>) -> Option<String> {
+        let request = self.store_request.take();
+        if request.is_some() {
+            cx.notify();
+        }
+        request
+    }
+
+    /// The rail toggle of Scripting: the Store panel, or the reference.
+    pub fn set_store_open(&mut self, open: bool, cx: &mut Context<Self>) {
+        if self.store_open != open {
+            self.store_open = open;
+            cx.notify();
+        }
     }
 
     /// Called by the screen once it has acted on `tool_request`.

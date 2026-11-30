@@ -31,6 +31,7 @@ use reroute_logic::drafts::{
 use reroute_logic::filters::{matches_url, TextField, TextOp};
 use reroute_logic::format::{new_id, to_http_message};
 use reroute_logic::platform::{ends_like_folder, expand_home_path, IS_WINDOWS};
+use reroute_logic::store_parts::key_count;
 use reroute_logic::tools::RuleTool;
 
 pub use crate::screens::diff::model::{diff_flows, diff_with};
@@ -144,6 +145,11 @@ pub fn run_command(command: Command, method: Option<String>, stores: &Stores, cx
             Some(url) => script(url, method, stores, cx),
             None => open_tool(RuleTool::Script, None, ui, cx),
         },
+        Command::Store { key } => open_store(key, ui, cx),
+        Command::ClearStore => {
+            clear_store(ui, cx);
+            ui.update(cx, |ui, cx| ui.open_store(None, cx));
+        }
         Command::Expose {
             port,
             host,
@@ -204,6 +210,33 @@ fn capture(action: CaptureAction, stores: &Stores, cx: &mut App) {
         CaptureAction::Clear => bridge::host(cx).clear_flows(None),
         CaptureAction::Show => {}
     }
+}
+
+/// `store <key>`: the Store panel at that key. A key the store does not hold opens the
+/// panel as it is and says so.
+fn open_store(key: Option<String>, ui: &Entity<Ui>, cx: &mut App) {
+    let key = match key {
+        Some(key) if !bridge::host(cx).kv_has(&key) => {
+            toast(ui, format!("Nothing stored under “{key}”"), cx);
+            None
+        }
+        key => key,
+    };
+    ui.update(cx, |ui, cx| ui.open_store(key, cx));
+}
+
+/// Empties the script store at once, as `capture clear` empties the capture, and says
+/// how much went.
+pub fn clear_store(ui: &Entity<Ui>, cx: &mut App) {
+    let host = bridge::host(cx);
+    let count = host.kv_len();
+    host.kv_clear();
+    let message = if count == 0 {
+        "The store is already empty".to_string()
+    } else {
+        format!("Cleared {} from the store", key_count(count))
+    };
+    toast(ui, message, cx);
 }
 
 pub fn connect_part(card: Card) -> ConnectPart {

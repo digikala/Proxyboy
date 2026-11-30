@@ -41,7 +41,9 @@ use reroute_logic::command::{
     complete_word, matching_verbs, next_step, parse_command, stored_pattern, with_slot_value,
     Command, Parsed, SlotKind, Verb, VerbInfo, VERBS,
 };
-use reroute_logic::suggest::{count_matching, suggest_urls, UrlSuggestion, DEFAULT_LIMIT};
+use reroute_logic::suggest::{
+    count_matching, suggest_keys, suggest_urls, KeySuggestion, UrlSuggestion, DEFAULT_LIMIT,
+};
 use reroute_logic::tools::live_rules;
 
 /// The key context of the bar: the ⌥ verbs do not apply in it.
@@ -97,6 +99,8 @@ enum Row {
     },
     /// An endpoint among the captured flows, for the URL being typed.
     Url(UrlSuggestion),
+    /// A key of the script store, for `store <key>`.
+    Key(KeySuggestion),
     /// One of the fixed words the slot takes.
     Choice(String),
     /// How a mock answers.
@@ -155,6 +159,8 @@ pub struct CommandBar {
     taken_at: Instant,
     retake: Option<Task<()>>,
     suggestions: Option<(String, u64, Vec<UrlSuggestion>)>,
+    /// The store's keys for what is typed, and the store's version they were read at.
+    key_suggestions: Option<(String, u64, Vec<KeySuggestion>)>,
     counted: Option<(String, Option<String>, u64, usize)>,
     placeholder: SharedString,
     scroll: ScrollHandle,
@@ -251,6 +257,7 @@ impl CommandBar {
             taken_at: Instant::now(),
             retake: None,
             suggestions: None,
+            key_suggestions: None,
             counted: None,
             placeholder: SharedString::default(),
             scroll: ScrollHandle::new(),
@@ -409,6 +416,31 @@ impl CommandBar {
             }
         };
 
+        let typed_key = slot
+            .as_ref()
+            .filter(|slot| slot.kind == SlotKind::Key)
+            .map(|slot| slot.value.clone());
+        let keys = match typed_key {
+            None => Vec::new(),
+            Some(typed) => {
+                let version = crate::model::store::signal(cx).map_or(0, |s| s.read(cx).version);
+                let fresh = !matches!(&self.key_suggestions,
+                    Some((at, seen, _)) if *at == typed && *seen == version);
+                if fresh {
+                    let entries = cx
+                        .try_global::<Host>()
+                        .map(Host::kv_entries)
+                        .unwrap_or_default();
+                    let found = suggest_keys(&entries, &typed, DEFAULT_LIMIT);
+                    self.key_suggestions = Some((typed, version, found));
+                }
+                self.key_suggestions
+                    .as_ref()
+                    .map(|(_, _, found)| found.clone())
+                    .unwrap_or_default()
+            }
+        };
+
         let mut sections = Vec::new();
         let mut preview = Vec::new();
         if !tagged {
@@ -507,6 +539,11 @@ impl CommandBar {
                     });
                 }
                 preview = answers;
+            } else if slot.kind == SlotKind::Key && !keys.is_empty() {
+                sections.push(Section {
+                    caption: Some("FROM THE STORE".into()),
+                    rows: keys.into_iter().map(Row::Key).collect(),
+                });
             } else if slot.kind == SlotKind::Path && !answers.is_empty() {
                 sections.push(Section {
                     caption: Some("THEN ANSWER WITH".into()),
@@ -661,6 +698,7 @@ impl CommandBar {
                 self.picked = Some((suggestion.pattern.clone(), suggestion.method.clone()));
                 self.fill(current, &suggestion.pattern, window, cx);
             }
+            Row::Key(suggestion) => self.fill(current, &suggestion.key, window, cx),
             Row::Choice(word) => self.fill(current, &word, window, cx),
             Row::Answer(answer) => self.answer_with(answer, window, cx),
         }
@@ -675,6 +713,13 @@ impl CommandBar {
                     return self.run(command, shape.method.clone(), cx);
                 }
             }
+        }
+        // A key opens at once, even one that reads like the verb's fixed word.
+        if let Row::Key(suggestion) = &row {
+            let command = Command::Store {
+                key: Some(suggestion.key.clone()),
+            };
+            return self.run(command, None, cx);
         }
         if let Row::Choice(word) = &row {
             let last = shape.parsed.slots.len().checked_sub(1);
@@ -827,6 +872,7 @@ impl CommandBar {
                 (plural(devices, "device"), false)
             }
             Verb::Trace => (plural(self.flows.read(cx).trace_lines.len(), "line"), false),
+            Verb::Store => (plural(cx.try_global::<Host>()?.kv_len(), "key"), false),
             Verb::Skip => (
                 plural(
                     app.settings
@@ -997,6 +1043,37 @@ impl CommandBar {
                             .child(count),
                     )
                     // Keeps its place on every row, so the counts stay in one column.
+                    .child(kbd("tab").when(!active, |kbd| kbd.invisible()))
+                    .into_any_element()
+            }
+            Row::Key(suggestion) => {
+                let (from, to) = suggestion.typed.unwrap_or((0, 0));
+                let key = StyledText::new(SharedString::from(suggestion.key.clone()))
+                    .with_highlights((from < to).then(|| {
+                        (
+                            from..to,
+                            HighlightStyle {
+                                color: Some(t.fg),
+                                font_weight: Some(FontWeight::SEMIBOLD),
+                                ..HighlightStyle::default()
+                            },
+                        )
+                    }));
+                line(34.)
+                    .font_family(assets::MONO)
+                    .child(
+                        fr(1.)
+                            .text_color(t.muted)
+                            .child(truncate(key.into_any_element())),
+                    )
+                    .child(
+                        fr(1.2)
+                            .text_size(px(12.))
+                            .text_color(t.faint)
+                            .child(truncate(
+                                SharedString::from(suggestion.value.clone()).into_any_element(),
+                            )),
+                    )
                     .child(kbd("tab").when(!active, |kbd| kbd.invisible()))
                     .into_any_element()
             }
@@ -1502,6 +1579,81 @@ mod tests {
                 bar.ui.read(cx).toast.as_ref().map(|t| t.as_ref()),
                 Some("Installed /usr/local/bin/reroute")
             );
+        });
+    }
+
+    #[gpui::test]
+    fn store_offers_the_stores_keys_and_enter_on_one_opens_it(cx: &mut TestAppContext) {
+        use reroute_logic::mock_traffic::{Mock, MockOptions};
+        let mock = Mock::new(
+            MockOptions {
+                quiet: true,
+                ..MockOptions::default()
+            },
+            1_700_000_000_000,
+        );
+        let host = crate::bridge::test_host(std::sync::Arc::new(mock));
+        // A key that reads like the fixed word: picking it opens it, never clears.
+        for (key, value) in [
+            ("clear", serde_json::json!(true)),
+            ("hits", serde_json::json!(3)),
+            ("shared.hits", serde_json::json!({"n": 1})),
+        ] {
+            host.core.kv_set(key, value, None).unwrap();
+        }
+        cx.update(|cx| cx.set_global(host));
+        let (bar, cx) = open(cx);
+        open_in_ui(&bar, cx);
+        bar.update_in(cx, |bar, window, cx| bar.change("store ", 0, window, cx));
+        bar.update_in(cx, |bar, _, cx| {
+            let shape = bar.shape(cx);
+            let rows: Vec<String> = shape
+                .rows
+                .iter()
+                .map(|row| match row {
+                    Row::Key(key) => format!("key {} = {}", key.key, key.value),
+                    Row::Choice(word) => format!("word {word}"),
+                    other => format!("{other:?}"),
+                })
+                .collect();
+            assert_eq!(
+                rows,
+                [
+                    "key clear = true",
+                    "key hits = 3",
+                    r#"key shared.hits = {"n":1}"#,
+                    "word clear"
+                ]
+            );
+            assert_eq!(
+                bar.live_state(Verb::Store, cx),
+                Some(("3 keys".into(), false))
+            );
+        });
+        bar.update_in(cx, |bar, window, cx| bar.change("store hit", 0, window, cx));
+        bar.update_in(cx, |bar, _, cx| {
+            let keys: Vec<String> = bar
+                .shape(cx)
+                .rows
+                .iter()
+                .filter_map(|row| match row {
+                    Row::Key(key) => Some(key.key.clone()),
+                    _ => None,
+                })
+                .collect();
+            assert_eq!(keys, ["hits", "shared.hits"]);
+        });
+        bar.update_in(cx, |bar, window, cx| bar.change("store cle", 0, window, cx));
+        cx.simulate_keystrokes("down");
+        cx.simulate_keystrokes("up");
+        cx.simulate_keystrokes("enter");
+        cx.run_until_parked();
+        assert!(!command_open(&bar, cx));
+        bar.update_in(cx, |bar, _, cx| {
+            let ui = bar.ui.read(cx);
+            assert!(ui.store_open);
+            assert_eq!(ui.store_request.as_deref(), Some("clear"));
+            assert!(crate::bridge::host(cx).kv_has("clear"));
         });
     }
 

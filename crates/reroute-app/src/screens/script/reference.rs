@@ -8,15 +8,19 @@ use crate::theme::Tokens;
 use crate::widgets::caption::caption;
 use crate::widgets::card::card;
 
-const API: [(&str, &str); 3] = [
+const API: [(&str, &str); 4] = [
     (
         "request",
         "method · scheme · host · port · path · headers · queries · body",
     ),
     ("response", "statusCode · headers · body · bodyFilePath"),
     (
+        "reroute.store",
+        "get · set (ttl) · update · increment · delete · keys · clear: kept between calls, shared by all scripts, survives restarts",
+    ),
+    (
         "context.sharedState",
-        "kept between calls, shared by all scripts, gone when you quit",
+        "deprecated: now kept in the store under shared. keys; use reroute.store",
     ),
 ];
 

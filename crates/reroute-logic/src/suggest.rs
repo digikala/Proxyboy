@@ -6,11 +6,12 @@
 
 use std::collections::HashMap;
 
-use reroute_core::FlowSummary;
+use reroute_core::{FlowSummary, KvEntry};
 
 use reroute_core::rules::matcher::MatchMode;
 
 use super::filters::matches_url;
+use super::store_parts::short_value;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct UrlSuggestion {
@@ -158,6 +159,54 @@ pub fn count_matching(flows: &[FlowSummary], pattern: &str, method: Option<&str>
                 && matches_url(pattern, MatchMode::Wildcard, false, &f.url)
         })
         .count()
+}
+
+/// A key of the script store offered for `store <key>`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct KeySuggestion {
+    pub key: String,
+    /// The value on one line, shortened (`store_parts::short_value`).
+    pub value: String,
+    /// Where the typed text sits in `key`, to draw it bold: start and end byte offsets, or
+    /// None when nothing is typed or it cannot be marked as such.
+    pub typed: Option<(usize, usize)>,
+}
+
+/// How long a suggested key's value may be, in characters.
+pub const KEY_VALUE_CHARS: usize = 48;
+
+/// Keys of the store that contain the typed text, case-insensitively: those that start
+/// with it first, then the rest, each in key order; at most `limit` of them. `entries` are
+/// the store's live entries, as `Core::kv_entries("")` lists them.
+pub fn suggest_keys(entries: &[KvEntry], typed: &str, limit: usize) -> Vec<KeySuggestion> {
+    let needle = typed.trim().to_lowercase();
+    let mut kept: Vec<(bool, &KvEntry, Option<usize>)> = entries
+        .iter()
+        .filter_map(|entry| {
+            let lower = entry.key.to_lowercase();
+            let at = lower.find(&needle)?;
+            Some((at == 0, entry, Some(at)))
+        })
+        .collect();
+    kept.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.key.cmp(&b.1.key)));
+    kept.into_iter()
+        .take(limit)
+        .map(|(_, entry, at)| {
+            // Lower-casing can change a key's length; then the offsets are not its own.
+            let same = entry.key.len() == entry.key.to_lowercase().len();
+            let typed = at
+                .filter(|_| same && !needle.is_empty())
+                .map(|at| (at, at + needle.len()))
+                .filter(|(from, to)| {
+                    entry.key.is_char_boundary(*from) && entry.key.is_char_boundary(*to)
+                });
+            KeySuggestion {
+                key: entry.key.clone(),
+                value: short_value(&entry.value, KEY_VALUE_CHARS),
+                typed,
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -444,5 +493,53 @@ mod tests {
     #[test]
     fn count_matching_anchors_a_pattern_without_a_trailing_star() {
         assert_eq!(count_matching(&count_flows(), "api.test/v1/a", None), 2);
+    }
+
+    // ---- keys of the store ----
+
+    fn entry(key: &str, value: serde_json::Value) -> KvEntry {
+        KvEntry {
+            key: key.into(),
+            value,
+            updated: 0,
+            expires: None,
+        }
+    }
+
+    #[test]
+    fn keys_that_start_with_the_text_come_first_then_the_rest_in_key_order() {
+        let entries = [
+            entry("auth:token", serde_json::json!("abc")),
+            entry("hits", serde_json::json!(3)),
+            entry("shared.hits", serde_json::json!(1)),
+            entry("Hits:today", serde_json::json!({"n": 2})),
+        ];
+        let rows = suggest_keys(&entries, "hit", 6);
+        let keys: Vec<_> = rows.iter().map(|r| r.key.as_str()).collect();
+        assert_eq!(keys, ["Hits:today", "hits", "shared.hits"]);
+        assert_eq!(rows[0].typed, Some((0, 3)));
+        assert_eq!(rows[2].typed, Some((7, 10)));
+        assert_eq!(rows[0].value, r#"{"n":2}"#);
+        assert_eq!(rows[1].value, "3");
+    }
+
+    #[test]
+    fn nothing_typed_lists_every_key_up_to_the_limit_unmarked() {
+        let entries: Vec<_> = (0..10)
+            .map(|i| entry(&format!("k{i}"), serde_json::json!(i)))
+            .collect();
+        let rows = suggest_keys(&entries, "  ", 6);
+        assert_eq!(rows.len(), 6);
+        assert_eq!(rows[0].key, "k0");
+        assert!(rows.iter().all(|r| r.typed.is_none()));
+        assert!(suggest_keys(&entries, "zzz", 6).is_empty());
+    }
+
+    #[test]
+    fn a_long_value_is_shortened() {
+        let long = "x".repeat(200);
+        let rows = suggest_keys(&[entry("big", serde_json::json!(long))], "big", 6);
+        assert_eq!(rows[0].value.chars().count(), KEY_VALUE_CHARS);
+        assert!(rows[0].value.ends_with('…'));
     }
 }

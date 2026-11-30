@@ -25,6 +25,7 @@ pub enum Verb {
     Mock,
     Redirect,
     Script,
+    Store,
     Expose,
     Pair,
     Diff,
@@ -49,6 +50,7 @@ impl Verb {
             Verb::Mock => "mock",
             Verb::Redirect => "redirect",
             Verb::Script => "script",
+            Verb::Store => "store",
             Verb::Expose => "expose",
             Verb::Pair => "pair",
             Verb::Diff => "diff",
@@ -85,7 +87,7 @@ const fn info(verb: Verb, syntax: &'static str, does: &'static str) -> VerbInfo 
 }
 
 /// Every verb, in the order the command bar lists them.
-pub const VERBS: [VerbInfo; 18] = [
+pub const VERBS: [VerbInfo; 19] = [
     info(
         Verb::Capture,
         "capture pause | resume | clear",
@@ -103,6 +105,11 @@ pub const VERBS: [VerbInfo; 18] = [
         "Send to another server",
     ),
     info(Verb::Script, "script <url>", "Change it with JavaScript"),
+    info(
+        Verb::Store,
+        "store [key | clear]",
+        "What scripts keep between runs",
+    ),
     info(
         Verb::Expose,
         "expose <port> → <host | any>",
@@ -199,6 +206,12 @@ pub enum Command {
     Script {
         url: Option<String>,
     },
+    /// The script store on the Scripting screen. With a key: that key, selected.
+    Store {
+        key: Option<String>,
+    },
+    /// `store clear`: empties the script store.
+    ClearStore,
     /// No port: open Exposed ports. `host` None means any host (`expose 8888 → any`).
     Expose {
         port: Option<u16>,
@@ -256,6 +269,8 @@ pub enum SlotKind {
     Text,
     /// One of a few fixed words (`choices`).
     Choice,
+    /// A key of the script store: suggested from the store.
+    Key,
 }
 
 /// One place of a verb's grammar, with what has been typed into it.
@@ -308,6 +323,8 @@ const CAPTURE_ACTIONS: [&str; 3] = ["pause", "resume", "clear"];
 const CARDS: [&str; 4] = ["mac", "android", "ios", "agents"];
 const ON_OFF: [&str; 2] = ["on", "off"];
 const LAYOUTS: [&str; 3] = ["right", "bottom", "hidden"];
+/// The word after `store` that empties it rather than naming a key.
+const STORE_CLEAR: &str = "clear";
 
 fn spec(label: &str, kind: SlotKind, question: &'static str) -> SlotSpec {
     SlotSpec {
@@ -352,6 +369,11 @@ fn grammar(verb: Verb) -> Vec<SlotSpec> {
             arrow(spec("host", SlotKind::Target, "send them where?")),
         ],
         Verb::Script => vec![spec("url", SlotKind::Url, "which requests?")],
+        Verb::Store => {
+            let mut key = optional(spec("key | clear", SlotKind::Key, "which key?"));
+            key.choices = vec![STORE_CLEAR];
+            vec![key]
+        }
         Verb::Expose => {
             let mut host = arrow(spec("host | any", SlotKind::Host, "reach which host?"));
             host.choices = vec!["any"];
@@ -577,6 +599,15 @@ fn interpret(verb: Verb, values: &[String], has_arrow: bool, extra: bool) -> Mea
             }
         }
         Verb::Script => whole(Command::Script { url: non_empty(v0) }),
+        // A key may hold spaces: it is all of the rest. `clear` is the fixed word, in any
+        // case, as the other verbs take theirs.
+        Verb::Store => {
+            if v0.eq_ignore_ascii_case(STORE_CLEAR) {
+                whole(Command::ClearStore)
+            } else {
+                whole(Command::Store { key: non_empty(v0) })
+            }
+        }
         Verb::Expose => {
             if v0.is_empty() && !has_arrow && v1.is_empty() {
                 return whole(Command::Expose {
@@ -1018,9 +1049,9 @@ mod tests {
         assert_eq!(
             verbs(&VERBS),
             [
-                "capture", "find", "mock", "redirect", "script", "expose", "pair", "diff", "trace",
-                "connect", "skip", "delegate", "settings", "theme", "layout", "sources", "follow",
-                "update"
+                "capture", "find", "mock", "redirect", "script", "store", "expose", "pair", "diff",
+                "trace", "connect", "skip", "delegate", "settings", "theme", "layout", "sources",
+                "follow", "update"
             ]
         );
     }
@@ -1214,6 +1245,71 @@ mod tests {
                 url: s("api.test/*")
             })
         );
+    }
+
+    // ---- store ----
+
+    #[test]
+    fn store_bare_opens_the_store() {
+        assert_eq!(cmd("store"), Some(Command::Store { key: None }));
+        assert_eq!(cmd("store "), Some(Command::Store { key: None }));
+    }
+    #[test]
+    fn store_clear_empties_it_in_any_case() {
+        assert_eq!(cmd("store clear"), Some(Command::ClearStore));
+        assert_eq!(cmd("Store CLEAR "), Some(Command::ClearStore));
+    }
+    #[test]
+    fn store_a_key_is_all_of_the_rest_as_typed() {
+        assert_eq!(
+            cmd("store session:Token"),
+            Some(Command::Store {
+                key: s("session:Token")
+            })
+        );
+        assert_eq!(
+            cmd("store  my key "),
+            Some(Command::Store { key: s("my key") })
+        );
+        // Only the word alone clears.
+        assert_eq!(
+            cmd("store clear all"),
+            Some(Command::Store {
+                key: s("clear all")
+            })
+        );
+        assert_eq!(
+            cmd("store clears"),
+            Some(Command::Store { key: s("clears") })
+        );
+    }
+    #[test]
+    fn store_has_one_optional_key_slot_that_offers_clear() {
+        let p = parse_command("store tok");
+        assert_eq!(labels(&p), ["key | clear"]);
+        assert_eq!(values(&p), ["tok"]);
+        assert_eq!(p.current, Some(0));
+        assert_eq!(p.slots[0].kind, SlotKind::Key);
+        assert!(p.slots[0].optional);
+        assert_eq!(p.slots[0].choices, ["clear"]);
+        assert_eq!(p.slots[0].question, "which key?");
+        assert_eq!(p.problem, None);
+    }
+    #[test]
+    fn store_is_a_verb_of_its_own_after_script() {
+        assert_eq!(matching_verbs("st").len(), 1);
+        assert_eq!(matching_verbs("st")[0].verb, Verb::Store);
+        assert_eq!(complete_word("st"), s("store "));
+        // `s` still completes the first `s` verb in order.
+        assert_eq!(complete_word("s"), s("script "));
+        let info = VERBS.iter().find(|v| v.verb == Verb::Store).unwrap();
+        assert_eq!(info.syntax, "store [key | clear]");
+        assert_eq!(info.does, "What scripts keep between runs");
+        // Nothing to complete in the key slot, and no next slot to move to.
+        assert_eq!(complete_word("store cl"), None);
+        assert_eq!(next_step("store hits"), None);
+        assert_eq!(with_slot_value("store h", 0, "hits"), "store hits");
+        assert_eq!(with_slot_value("store ", 0, "hits"), "store hits");
     }
 
     // ---- expose ----
@@ -1566,7 +1662,7 @@ mod tests {
         assert_eq!(verbs(&matching_verbs("mo")), ["mock"]);
         assert_eq!(
             verbs(&matching_verbs("S")),
-            ["script", "skip", "settings", "sources"]
+            ["script", "store", "skip", "settings", "sources"]
         );
     }
     #[test]
