@@ -963,7 +963,10 @@ mod tests {
     }
 
     /// A 5 MB JSON body, pretty-printed as the inspector shows it: drawing a screen of it
-    /// stays well under 100 ms on the TestBackend, and the find box's search too.
+    /// takes a few tens of milliseconds on the TestBackend, and the find box's search too.
+    /// The limit is 500 ms, not 100: a busy CI runner has taken 111 ms for one draw, and
+    /// what the test is there to catch, work that grows with the whole body on every
+    /// draw, takes seconds.
     #[test]
     fn a_5_mb_body_draws_quickly() {
         let item = "{\"id\": 123456, \"name\": \"a fairly ordinary product name\", \"tags\": [\"x\", \"y\"], \"ok\": true}";
@@ -991,7 +994,7 @@ mod tests {
         assert_eq!(v.match_count(), MAX_FIND_MATCHES);
         for (what, took) in [("first", first), ("middle", middle), ("find", found)] {
             assert!(
-                took.as_millis() < 100,
+                took.as_millis() < 500,
                 "{what} draw took {} ms",
                 took.as_millis()
             );
