@@ -1,0 +1,6 @@
+---
+source: crates/proxyboy-tui/src/views/live_rules.rs
+expression: "strip(&mut model, 80)"
+---
+" LIVE RULES [ mock 1 on ] [ redirect 1 on ] [ script 1 on ] [ expose :4000 ]    "
+" [ expose :8888 ]                             HTTPS decrypted · 2 hosts skipped "
