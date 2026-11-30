@@ -43,6 +43,12 @@ cargo xtask bundle [options]
                           \"Developer ID Application: …\" name or its SHA-1 from
                           `security find-identity -v -p codesigning`. Also read from
                           REROUTE_SIGN_IDENTITY. Without it the signature is ad hoc.
+  --notarize              macOS, with --sign: send the app and then the disk image to
+                          Apple's notary service and staple the tickets, so Gatekeeper
+                          opens them without the \"damaged\" dialog. Needs APPLE_ID,
+                          APPLE_TEAM_ID and APPLE_APP_PASSWORD (an app-specific password)
+                          in the environment, or a notarytool keychain profile named by
+                          APPLE_NOTARY_PROFILE. Also switched on by REROUTE_NOTARIZE=1.
 ";
 
 fn main() {
@@ -58,6 +64,7 @@ struct Options {
     target: Option<String>,
     runtime_shaders: bool,
     sign: Option<String>,
+    notarize: bool,
 }
 
 impl Options {
@@ -68,6 +75,7 @@ impl Options {
             sign: env::var("REROUTE_SIGN_IDENTITY")
                 .ok()
                 .filter(|identity| !identity.is_empty()),
+            notarize: env::var("REROUTE_NOTARIZE").is_ok_and(|v| v == "1" || v == "true"),
         };
         while let Some(arg) = args.next() {
             let (name, inline) = match arg.split_once('=') {
@@ -86,6 +94,7 @@ impl Options {
                 }
                 "--sign" => options.sign = Some(value("a signing identity")),
                 "--no-runtime-shaders" => options.runtime_shaders = false,
+                "--notarize" => options.notarize = true,
                 "--help" | "-h" => {
                     print!("{USAGE}");
                     exit(0);
@@ -199,12 +208,35 @@ fn bundle_mac(root: &Path, version: &str, options: &Options) {
         }
     }
 
+    let notary = if options.notarize {
+        if options.sign.is_none() {
+            fail("--notarize needs --sign (or REROUTE_SIGN_IDENTITY): Apple notarizes only code signed with a Developer ID.");
+        }
+        Some(Notary::from_env())
+    } else {
+        None
+    };
+
     // ditto, not zip: it keeps the symlinks, permissions and extended attributes an app
     // bundle depends on, and its archives unpack correctly in Finder.
-    run(Command::new("ditto")
-        .args(["-c", "-k", "--sequesterRsrc", "--keepParent"])
-        .arg(&app)
-        .arg(&zip));
+    let zip_app = |zip: &Path| {
+        run(Command::new("ditto")
+            .args(["-c", "-k", "--sequesterRsrc", "--keepParent"])
+            .arg(&app)
+            .arg(zip));
+    };
+
+    // The app is notarized first, on its own, and the ticket stapled to it, so the copy
+    // inside the zip and the disk image carries it and opens offline too.
+    if let Some(notary) = &notary {
+        let upload = out.join("notarize-app.zip");
+        zip_app(&upload);
+        notary.submit(&upload);
+        fs::remove_file(&upload)
+            .unwrap_or_else(|err| fail(&format!("could not remove the upload: {err}")));
+        run(Command::new("xcrun").args(["stapler", "staple"]).arg(&app));
+    }
+    zip_app(&zip);
 
     // The disk image: the app beside a link to Applications, so it is dragged in place.
     // UDZO is the compressed read-only image Finder opens without a prompt.
@@ -237,15 +269,77 @@ fn bundle_mac(root: &Path, version: &str, options: &Options) {
             .args(["--force", "--timestamp", "--sign", identity])
             .arg(&dmg));
     }
+    if let Some(notary) = &notary {
+        notary.submit(&dmg);
+        run(Command::new("xcrun").args(["stapler", "staple"]).arg(&dmg));
+    }
 
     println!("\n{PRODUCT} {version} exported:");
     println!("  {}", relative(root, &app));
     println!("  {}  (the reroute command)", relative(root, &cli));
     println!("  {}  ({})", relative(root, &zip), megabytes(&zip));
     println!("  {}  ({})", relative(root, &dmg), megabytes(&dmg));
-    match &options.sign {
-        Some(identity) => println!("  signed as {identity} (not notarised)"),
-        None => println!("  signed ad hoc"),
+    match (&options.sign, notary.is_some()) {
+        (Some(identity), true) => println!("  signed as {identity}, notarized and stapled"),
+        (Some(identity), false) => println!("  signed as {identity} (not notarized)"),
+        (None, _) => println!("  signed ad hoc"),
+    }
+}
+
+/// How `xcrun notarytool` signs in: an app-specific password from the environment, or a
+/// keychain profile made with `xcrun notarytool store-credentials`.
+enum Notary {
+    Password {
+        apple_id: String,
+        team_id: String,
+        password: String,
+    },
+    Profile(String),
+}
+
+impl Notary {
+    fn from_env() -> Self {
+        if let Ok(profile) = env::var("APPLE_NOTARY_PROFILE") {
+            return Notary::Profile(profile);
+        }
+        let read = |name: &str| {
+            env::var(name).ok().filter(|v| !v.is_empty()).unwrap_or_else(|| {
+                fail(&format!(
+                    "--notarize needs {name} (or APPLE_NOTARY_PROFILE naming a notarytool keychain profile)."
+                ))
+            })
+        };
+        Notary::Password {
+            apple_id: read("APPLE_ID"),
+            team_id: read("APPLE_TEAM_ID"),
+            password: read("APPLE_APP_PASSWORD"),
+        }
+    }
+
+    /// Sends `file` and waits for Apple's answer; a rejected submission fails the bundle
+    /// with notarytool's output, which names the file and the reason.
+    fn submit(&self, file: &Path) {
+        println!("notarizing {} (waits for Apple)…", file.display());
+        let mut command = Command::new("xcrun");
+        command
+            .args(["notarytool", "submit"])
+            .arg(file)
+            .arg("--wait");
+        match self {
+            Notary::Password {
+                apple_id,
+                team_id,
+                password,
+            } => {
+                command
+                    .args(["--apple-id", apple_id, "--team-id", team_id])
+                    .args(["--password", password]);
+            }
+            Notary::Profile(profile) => {
+                command.args(["--keychain-profile", profile]);
+            }
+        }
+        run(&mut command);
     }
 }
 

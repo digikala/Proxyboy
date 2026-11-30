@@ -110,17 +110,60 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      # Full Xcode is on the runner, so the Metal shaders are compiled ahead of time (D2);
-      # with no `xcrun metal` the flag would fail the build. The signature is ad hoc: with
-      # REROUTE_SIGN_IDENTITY set (a Developer ID Application identity in the runner's
-      # keychain) `cargo xtask bundle` signs for distribution instead.
-      - name: Build
+      # The Developer ID certificate goes into a keychain made for this run and removed
+      # after it. Without the APPLE_CERTIFICATE_P12 secret the build is signed ad hoc.
+      - name: Import the signing certificate
+        id: certificate
+        env:
+          APPLE_CERTIFICATE_P12: ${{ secrets.APPLE_CERTIFICATE_P12 }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
         run: |
-          if xcrun --find metal > /dev/null 2>&1; then
-            cargo xtask bundle --no-runtime-shaders
-          else
-            cargo xtask bundle
+          if [ -z "$APPLE_CERTIFICATE_P12" ]; then
+            echo "::warning::No APPLE_CERTIFICATE_P12 secret: the app is signed ad hoc and not notarized."
+            exit 0
           fi
+          keychain="$RUNNER_TEMP/release.keychain-db"
+          keychain_password="$(openssl rand -hex 16)"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          echo "$APPLE_CERTIFICATE_P12" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+          security import "$RUNNER_TEMP/certificate.p12" -k "$keychain" -P "$APPLE_CERTIFICATE_PASSWORD" -T /usr/bin/codesign -T /usr/bin/security
+          rm "$RUNNER_TEMP/certificate.p12"
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$keychain_password" "$keychain" > /dev/null
+          security list-keychains -d user -s "$keychain" login.keychain-db
+          identity="$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)"
+          if [ -z "$identity" ]; then
+            echo "::error::The certificate has no Developer ID Application identity."
+            exit 1
+          fi
+          echo "identity=$identity" >> "$GITHUB_OUTPUT"
+          echo "keychain=$keychain" >> "$GITHUB_OUTPUT"
+
+      # Full Xcode is on the runner, so the Metal shaders are compiled ahead of time (D2);
+      # with no `xcrun metal` the flag would fail the build. With the certificate the app
+      # is signed for distribution, notarized and stapled (see `cargo xtask bundle --help`).
+      - name: Build
+        env:
+          REROUTE_SIGN_IDENTITY: ${{ steps.certificate.outputs.identity }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          flags=""
+          if xcrun --find metal > /dev/null 2>&1; then
+            flags="--no-runtime-shaders"
+          fi
+          if [ -n "$REROUTE_SIGN_IDENTITY" ] && [ -n "$APPLE_ID" ] && [ -n "$APPLE_APP_PASSWORD" ]; then
+            flags="$flags --notarize"
+          elif [ -n "$REROUTE_SIGN_IDENTITY" ]; then
+            echo "::warning::Signed, but not notarized: set the APPLE_ID, APPLE_TEAM_ID and APPLE_APP_PASSWORD secrets."
+          fi
+          cargo xtask bundle $flags
+
+      - name: Remove the keychain
+        if: always() && steps.certificate.outputs.keychain != ''
+        run: security delete-keychain "${{ steps.certificate.outputs.keychain }}"
 
       # The disk image is the download on the website; the zip is what the update
       # check fetches.
