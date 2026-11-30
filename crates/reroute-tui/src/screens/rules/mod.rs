@@ -197,6 +197,7 @@ pub fn hint(model: &Model) -> Option<String> {
         }
         RuleStop::Redirect(stop) => crate::screens::redirect::hint(stop),
         RuleStop::Expose(stop) => crate::screens::expose::hint(stop),
+        RuleStop::Script(_) => crate::screens::script::hint(model),
         _ => None,
     };
     hint.map(str::to_string)

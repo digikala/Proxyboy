@@ -411,3 +411,204 @@ fn the_list_says_when_it_runs_and_the_status_counts_the_scripts() {
     assert!(out.contains("cart-flags · response"), "{out}");
     assert!(out.contains("1 script on"), "{out}");
 }
+
+// ------------------------------------------------------------------------ completion
+
+fn typed(model: &mut Model, text: &str) {
+    for ch in text.chars() {
+        key(model, KeyCode::Char(ch));
+    }
+}
+
+fn code(model: &Model) -> &Editor {
+    &editor(model).script.code
+}
+
+/// Scripting with the keyboard in the editor, on the empty line at the end of the code.
+fn completing(width: u16, height: u16) -> Model {
+    let mut model = scripting(width, height, &[]);
+    model.focus = at(ScriptStop::Code);
+    send(&mut model, press_with(KeyCode::End, KeyModifiers::CONTROL));
+    assert_eq!(code(&model).cursor(), (4, 0));
+    model
+}
+
+/// `reroute.store.` typed: the store's methods are offered, and the status bar says what
+/// the list's keys do.
+fn store_methods_at(width: u16, height: u16) -> String {
+    let mut model = completing(width, height);
+    typed(&mut model, "reroute.store.");
+    assert!(code(&model).completion_open());
+    let out = shot(&mut model);
+    for method in [
+        "get",
+        "set",
+        "update",
+        "increment",
+        "delete",
+        "keys",
+        "clear",
+    ] {
+        assert!(out.contains(&format!(" {method} ")), "{method}: {out}");
+    }
+    assert!(out.contains(COMPLETION_HINT), "{out}");
+    assert!(!out.contains("Ctrl+N new"), "{out}");
+    out
+}
+
+#[test]
+fn completion_of_the_store_at_80x24() {
+    insta::assert_snapshot!(store_methods_at(80, 24));
+}
+
+#[test]
+fn completion_of_the_store_at_120x40() {
+    insta::assert_snapshot!(store_methods_at(120, 40));
+}
+
+#[test]
+fn completion_of_the_store_at_200x60() {
+    insta::assert_snapshot!(store_methods_at(200, 60));
+}
+
+#[test]
+fn tab_takes_the_item_into_the_draft_with_the_cursor_in_its_quotes() {
+    let mut model = completing(120, 40);
+    typed(&mut model, "reroute.store.");
+    assert_eq!(code(&model).completion_choice(), Some("get"));
+    key(&mut model, KeyCode::Down);
+    key(&mut model, KeyCode::Down);
+    key(&mut model, KeyCode::Down);
+    assert_eq!(code(&model).completion_choice(), Some("increment"));
+    key(&mut model, KeyCode::Tab);
+    assert!(!code(&model).completion_open());
+    assert_eq!(
+        model.focus,
+        at(ScriptStop::Code),
+        "Tab took the item, not the focus"
+    );
+    assert!(
+        draft(&model)
+            .code
+            .ends_with("}\nreroute.store.increment(\"\")"),
+        "{:?}",
+        draft(&model).code
+    );
+    assert_eq!(code(&model).cursor(), (4, 25));
+    // The key goes in between the quotes.
+    typed(&mut model, "hits");
+    assert!(draft(&model)
+        .code
+        .ends_with("reroute.store.increment(\"hits\")"));
+    // The status bar has the view's keys again.
+    let out = shot(&mut model);
+    assert!(
+        !out.contains(COMPLETION_HINT) && out.contains("Ctrl+N new"),
+        "{out}"
+    );
+}
+
+#[test]
+fn enter_takes_a_handler_with_the_cursor_on_its_empty_line() {
+    let mut model = completing(120, 40);
+    typed(&mut model, "onReq");
+    assert_eq!(code(&model).completion_choice(), Some("onRequest"));
+    key(&mut model, KeyCode::Enter);
+    assert!(draft(&model).code.ends_with(
+        "}\nasync function onRequest(context, url, request) {\n  \n  return request;\n}"
+    ));
+    assert_eq!(code(&model).cursor(), (5, 2));
+}
+
+#[test]
+fn esc_closes_the_list_and_leaves_the_text_and_the_screen() {
+    let mut model = completing(120, 40);
+    typed(&mut model, "console.");
+    let before = draft(&model).code.clone();
+    assert!(code(&model).completion_open());
+    key(&mut model, KeyCode::Esc);
+    assert!(!code(&model).completion_open());
+    assert_eq!(draft(&model).code, before);
+    assert_eq!(model.focus, at(ScriptStop::Code));
+    assert_eq!(model.ui.view, View::Rule(RuleToolView::Script));
+    assert!(model.ui.pending_leave().is_none());
+    // Enter is a newline again.
+    key(&mut model, KeyCode::Enter);
+    assert_eq!(code(&model).cursor(), (5, 0));
+}
+
+#[test]
+fn up_down_ctrl_n_and_ctrl_p_move_round_the_list() {
+    let mut model = completing(120, 40);
+    typed(&mut model, "reroute.store.");
+    let rules_before = model.app.rules.as_ref().unwrap().scripts.len();
+    key(&mut model, KeyCode::Up);
+    assert_eq!(
+        code(&model).completion_choice(),
+        Some("clear"),
+        "round the top"
+    );
+    key(&mut model, KeyCode::Down);
+    assert_eq!(
+        code(&model).completion_choice(),
+        Some("get"),
+        "round the end"
+    );
+    ctrl(&mut model, 'n');
+    assert_eq!(code(&model).completion_choice(), Some("set"));
+    ctrl(&mut model, 'p');
+    assert_eq!(code(&model).completion_choice(), Some("get"));
+    // Ctrl+N was the list's, not New.
+    assert_eq!(draft(&model).id, "mock-script-cart");
+    assert_eq!(
+        model.app.rules.as_ref().unwrap().scripts.len(),
+        rules_before
+    );
+    assert_eq!(code(&model).cursor(), (4, 14), "the cursor stayed");
+}
+
+#[test]
+fn ctrl_space_opens_the_list_on_demand() {
+    let mut model = completing(120, 40);
+    assert!(!code(&model).completion_open());
+    send(
+        &mut model,
+        press_with(KeyCode::Char(' '), KeyModifiers::CONTROL),
+    );
+    assert!(code(&model).completion_open());
+    assert_eq!(code(&model).completion_choice(), Some("reroute"));
+    assert!(draft(&model).code.ends_with("}\n"), "nothing typed");
+    // Typing narrows it.
+    typed(&mut model, "con");
+    assert_eq!(code(&model).completion_choice(), Some("context"));
+    key(&mut model, KeyCode::Down);
+    key(&mut model, KeyCode::Tab);
+    assert!(draft(&model).code.ends_with("}\nconsole"));
+}
+
+#[test]
+fn a_dot_after_an_unknown_owner_offers_nothing() {
+    let mut model = completing(120, 40);
+    typed(&mut model, "other.");
+    assert!(!code(&model).completion_open());
+    let out = shot(&mut model);
+    assert!(!out.contains(COMPLETION_HINT), "{out}");
+    // Nor inside a string, nor on demand there.
+    typed(&mut model, " \"reroute.");
+    assert!(!code(&model).completion_open());
+    send(
+        &mut model,
+        press_with(KeyCode::Char(' '), KeyModifiers::CONTROL),
+    );
+    assert!(!code(&model).completion_open());
+}
+
+#[test]
+fn leaving_the_editor_closes_the_list() {
+    let mut model = completing(120, 40);
+    typed(&mut model, "reroute.");
+    assert!(code(&model).completion_open());
+    model.focus = at(ScriptStop::Clear);
+    let _ = shot(&mut model);
+    assert!(!code(&model).completion_open());
+}

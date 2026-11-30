@@ -75,6 +75,11 @@ pub fn hints(model: &Model) -> Vec<Hint> {
         .status
         .as_ref()
         .map(|status| status.engine.capturing);
+    // The script editor's completion list takes Tab, Enter, Esc, Ctrl+N and Ctrl+P while
+    // it is open: its own hint stands in the counts' place and the view's keys give way.
+    if crate::screens::script::completion_open(model) {
+        return Vec::new();
+    }
     // The Store panel's keys while it has the focus (Scripting, 0.1.1).
     crate::screens::script::store::hints(model)
         .unwrap_or_else(|| view_hints(model.ui.view))

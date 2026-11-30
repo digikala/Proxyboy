@@ -19,6 +19,11 @@
 //! The console asks the engine on the loop's tick while the screen is shown: the editor of
 //! the scaffold, and this panel with it, exists only then, and only for a rule shown.
 //!
+//! The editor completes what a script can name (`script_completion` of reroute-logic):
+//! the list opens as the user types after an identifier character or `.`, and on
+//! Ctrl+Space; while it is open the status bar says `COMPLETION_HINT` in place of the
+//! view's counts and keys (Ctrl+N and Esc are the list's then, not the window's).
+//!
 //! What differs from the app, and why:
 //! - The ticks are the panel's first row, after the sample, rather than on the matcher's
 //!   row: the scaffold's matcher has no slot for a tool's fields. The Tab order follows
@@ -83,6 +88,8 @@ const EDITOR_ROWS: u16 = 18;
 const MARKED_LINES: usize = 200;
 
 const NO_SERVER: &str = "Answer without the server";
+/// The status bar while the completion list is open.
+pub const COMPLETION_HINT: &str = "Tab accept · Esc close";
 const NO_SERVER_NOTE: &str = "The server is not asked; onResponse starts from an empty 200.";
 
 /// What the panel keeps while the screen is shown (`Shown` of the app's screen).
@@ -185,7 +192,9 @@ fn sync(e: &mut RuleEditor<ScriptRule>, env: &mut Env) {
         return;
     };
     if p.id.as_deref() != Some(draft.id.as_str()) {
-        let mut code = Editor::new(&draft.code).comment("//");
+        let mut code = Editor::new(&draft.code)
+            .comment("//")
+            .completion(reroute_logic::script_completion::complete);
         code.wrap = false;
         *p = ScriptPanel {
             id: Some(draft.id.clone()),
@@ -619,6 +628,20 @@ fn key(
     }
 }
 
+/// Whether the script's editor has the keyboard and its completion list is open.
+pub fn completion_open(model: &crate::model::Model) -> bool {
+    model.focus == Focus::Screen(ScreenPart::Rule(stop(ScriptStop::Code)))
+        && matches!(
+            &model.rules.shown,
+            Some(crate::model::rules::Shown::Script(e)) if e.script.code.completion_open()
+        )
+}
+
+/// The status bar's hint for the panel's stop that has the focus.
+pub fn hint(model: &crate::model::Model) -> Option<&'static str> {
+    completion_open(model).then_some(COMPLETION_HINT)
+}
+
 fn mouse(e: &mut RuleEditor<ScriptRule>, env: &mut Env, m: &MouseEvent, event: &Event) -> bool {
     let position = Position::new(m.column, m.row);
     let Some(Target::Rule(RuleHit::Stop(RuleStop::Script(s)))) = env.frame.hit.at(position) else {
@@ -635,7 +658,9 @@ fn mouse(e: &mut RuleEditor<ScriptRule>, env: &mut Env, m: &MouseEvent, event: &
             if matches!(m.kind, MouseEventKind::Down(MouseButton::Left)) {
                 *env.focus = Focus::Screen(ScreenPart::Rule(stop(ScriptStop::Code)));
             }
-            let _ = e.script.code.handle(event);
+            if e.script.code.handle(event) == Some(WidgetEvent::Changed) {
+                edited(e, env);
+            }
             *env.dirty = true;
             true
         }

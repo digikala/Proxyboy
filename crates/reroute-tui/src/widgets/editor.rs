@@ -37,6 +37,18 @@
 //! protocol send Ctrl+/ as Ctrl+7, which is the window's Connect; there the toggle is not
 //! reachable.
 //!
+//! Completion: an owner that hands the editor a `Complete` (only the script's editor
+//! does, with `script_completion::complete` of reroute-logic) gets a list of what the
+//! script can name under the cursor, as CodeMirror's autocompletion offers it in the app.
+//! It opens after a typed character when the text before the cursor ends in an
+//! identifier character or `.`, and on Ctrl+Space whatever comes before. While it is
+//! open: Up and Down (and Ctrl+P and Ctrl+N) move, wrapping round; Tab or Enter put the
+//! item in place of the word typed, the cursor inside its `("")` or `()` or on the empty
+//! line of a handler; Esc closes it and leaves the text; every other key goes to the text
+//! and the list follows the edit or closes. A click on an item takes it; the wheel over
+//! the list moves through it. It sits under the cursor (over it when there is no room),
+//! at most `COMPLETION_ROWS` rows, never outside the editor's box.
+//!
 //! Colours: the editor has none of its own. An owner hands its ranges to `set_marks`
 //! (line and byte offset in the line) or `set_ranges` (byte offsets in `text()`); the
 //! find box's marks go over them.
@@ -46,13 +58,16 @@ use std::ops::Range;
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEventKind};
 use ratatui::layout::{Position, Rect};
 use ratatui::style::{Modifier, Style};
+use ratatui::text::Line;
 use ratatui::text::Span;
-use ratatui::widgets::{Block, Borders, Paragraph};
+use ratatui::widgets::{Block, Borders, Clear, Paragraph};
 use ratatui::Frame;
 use tui_textarea::{CursorMove, CursorRenderMode, Input, Key, TextArea, WrapMode};
 
+use reroute_logic::script_completion::{Completion, Item};
+
 use super::field::Field;
-use super::{key, width, Hit, WidgetEvent};
+use super::{key, truncate, width, Hit, WidgetEvent};
 use crate::theme::code::CodeTheme;
 use crate::theme::Theme;
 
@@ -62,6 +77,12 @@ const MAX_FIND_MATCHES: usize = 5000;
 
 /// The columns of the find box's field, as the inspector's.
 const FIND_FIELD: u16 = 14;
+
+/// The rows the completion list shows at once; it scrolls past them.
+const COMPLETION_ROWS: usize = 8;
+
+/// What a completing editor asks: the items at a byte offset of its text.
+pub type Complete = fn(&str, usize) -> Completion;
 
 /// A mark: from (line, byte) to (line, byte), and its style.
 type Mark = ((usize, usize), (usize, usize), Style);
@@ -89,6 +110,19 @@ impl Find {
     }
 }
 
+/// The completion list while it is open.
+#[derive(Clone, Debug, Default)]
+struct Popup {
+    /// The bytes of `text()` an item goes in place of: the word before the cursor.
+    replace: Range<usize>,
+    items: Vec<Item>,
+    selected: usize,
+    /// The first item shown.
+    offset: usize,
+    /// Where the rows were last drawn.
+    rows: Hit,
+}
+
 /// One editor's state, kept in the model.
 #[derive(Clone, Debug)]
 pub struct Editor {
@@ -100,6 +134,9 @@ pub struct Editor {
     pub wrap: bool,
     /// The line comment Ctrl+/ toggles; None leaves Ctrl+/ to the owner.
     pub comment: Option<&'static str>,
+    /// What the completion list asks; None leaves the editor without one.
+    complete: Option<Complete>,
+    popup: Option<Popup>,
     /// The owner's colours.
     marks: Vec<Mark>,
     find: Option<Find>,
@@ -134,6 +171,8 @@ impl Editor {
             read_only: false,
             wrap: true,
             comment: None,
+            complete: None,
+            popup: None,
             marks: Vec::new(),
             find: None,
             hit: Hit::default(),
@@ -156,6 +195,23 @@ impl Editor {
         self
     }
 
+    /// The completion list, from what `complete` answers (the script's editor).
+    pub fn completion(mut self, complete: Complete) -> Self {
+        self.complete = Some(complete);
+        self
+    }
+
+    /// The completion list is open.
+    pub fn completion_open(&self) -> bool {
+        self.popup.is_some()
+    }
+
+    /// The label of the item the open list is on.
+    pub fn completion_choice(&self) -> Option<&'static str> {
+        let popup = self.popup.as_ref()?;
+        popup.items.get(popup.selected).map(|item| item.label)
+    }
+
     /// The text, lines joined by `\n`: a text that ended in a newline still does.
     pub fn text(&self) -> String {
         self.area.lines().join("\n")
@@ -172,6 +228,7 @@ impl Editor {
         area.set_cursor_line_style(Style::default());
         area.set_cursor_render_mode(CursorRenderMode::Hidden);
         self.area = area;
+        self.popup = None;
         self.refind();
     }
 
@@ -238,6 +295,249 @@ impl Editor {
                 start
             })
             .collect()
+    }
+
+    // ------------------------------------------------------------ completion
+
+    /// The byte offset in `text()` of (line, character).
+    fn offset_of(&self, (row, col): (usize, usize)) -> usize {
+        let lines = self.area.lines();
+        let start: usize = lines[..row.min(lines.len())]
+            .iter()
+            .map(|line| line.len() + 1)
+            .sum();
+        let line = lines.get(row).map_or("", String::as_str);
+        start + line.char_indices().nth(col).map_or(line.len(), |(i, _)| i)
+    }
+
+    /// (line, character) of a byte offset in `text()`.
+    fn position_of(&self, offset: usize) -> (usize, usize) {
+        let (row, byte) = place(&self.line_starts(), offset);
+        let line = &self.area.lines()[row];
+        let byte = byte.min(line.len());
+        let byte = (0..=byte)
+            .rev()
+            .find(|b| line.is_char_boundary(*b))
+            .unwrap_or(0);
+        (row, line[..byte].chars().count())
+    }
+
+    /// Asks `complete` at the cursor and opens, refreshes or closes the list. Unless
+    /// `on_demand` (Ctrl+Space), only after an identifier character or `.`.
+    fn suggest(&mut self, on_demand: bool) {
+        let Some(complete) = self.complete.filter(|_| !self.read_only) else {
+            self.popup = None;
+            return;
+        };
+        let text = self.text();
+        let cursor = self.offset_of(self.area.cursor());
+        let after_word = text[..cursor]
+            .chars()
+            .next_back()
+            .is_some_and(|c| is_word(c) || c == '.');
+        if !on_demand && !after_word {
+            self.popup = None;
+            return;
+        }
+        let found = complete(&text, cursor);
+        if found.items.is_empty() || found.replace.end > text.len() {
+            self.popup = None;
+            return;
+        }
+        // The item the user was on stays chosen while it is still offered.
+        let was = self
+            .popup
+            .as_ref()
+            .and_then(|p| p.items.get(p.selected))
+            .map(|item| item.label);
+        let selected = was
+            .and_then(|label| found.items.iter().position(|item| item.label == label))
+            .unwrap_or(0);
+        self.popup = Some(Popup {
+            replace: found.replace,
+            items: found.items,
+            selected,
+            offset: 0,
+            rows: Hit::default(),
+        });
+    }
+
+    /// Moves the list's choice by `by`, round the ends.
+    fn choose(&mut self, by: isize) {
+        if let Some(popup) = self.popup.as_mut() {
+            let count = popup.items.len() as isize;
+            popup.selected = (popup.selected as isize + by).rem_euclid(count.max(1)) as usize;
+        }
+    }
+
+    /// The chosen item in place of the word; the cursor inside its quotes or parentheses,
+    /// or on a handler's empty line. True when the text changed.
+    fn accept(&mut self) -> bool {
+        let Some(popup) = self.popup.take() else {
+            return false;
+        };
+        let Some(item) = popup.items.get(popup.selected) else {
+            return false;
+        };
+        let text = self.text();
+        let range = popup.replace;
+        if self.read_only
+            || range.start > range.end
+            || range.end > text.len()
+            || !text.is_char_boundary(range.start)
+            || !text.is_char_boundary(range.end)
+        {
+            return false;
+        }
+        let (row, col) = self.position_of(range.start);
+        self.jump(row, col);
+        let word = text[range.clone()].chars().count();
+        if word > 0 {
+            self.area.delete_str(word);
+        }
+        self.area.insert_str(item.insert);
+        let (row, col) = self.position_of(range.start + caret_in(item.insert));
+        self.jump(row, col);
+        self.refind();
+        true
+    }
+
+    /// A key while the list is open: Some with the answer when the list took it.
+    fn completion_key(&mut self, key: &KeyEvent) -> Option<Option<WidgetEvent>> {
+        if !completion_wants(key) {
+            return None;
+        }
+        match key.code {
+            KeyCode::Up | KeyCode::Char('p') => self.choose(-1),
+            KeyCode::Down | KeyCode::Char('n') => self.choose(1),
+            KeyCode::Tab | KeyCode::Enter => {
+                return Some(self.accept().then_some(WidgetEvent::Changed));
+            }
+            _ => self.popup = None,
+        }
+        Some(None)
+    }
+
+    /// The list under the cursor (or over it, short of room), inside `inner`.
+    fn draw_completion(&mut self, f: &mut Frame, inner: Rect, theme: &Theme) {
+        let Some(cursor) = self.area.rendered_cursor_position() else {
+            return;
+        };
+        let (row, col) = self.area.cursor();
+        let Some(popup) = self.popup.as_mut() else {
+            return;
+        };
+        if !inner.contains(cursor) {
+            return;
+        }
+        let wanted = popup.items.len().min(COMPLETION_ROWS) as u16;
+        let below = inner.bottom().saturating_sub(cursor.y + 1);
+        let above = cursor.y - inner.y;
+        let (y, h) = if below >= wanted {
+            (cursor.y + 1, wanted)
+        } else if above >= wanted {
+            (cursor.y - wanted, wanted)
+        } else if below >= above {
+            (cursor.y + 1, below)
+        } else {
+            (inner.y, above)
+        };
+        if h == 0 || inner.width < 3 {
+            popup.rows.set(Rect::default());
+            return;
+        }
+        let shown = h as usize;
+        if popup.selected < popup.offset {
+            popup.offset = popup.selected;
+        } else if popup.selected >= popup.offset + shown {
+            popup.offset = popup.selected + 1 - shown;
+        }
+        popup.offset = popup.offset.min(popup.items.len().saturating_sub(shown));
+        let label_w = popup
+            .items
+            .iter()
+            .map(|i| width(i.label))
+            .max()
+            .unwrap_or(0);
+        let detail_w = popup
+            .items
+            .iter()
+            .map(|i| width(i.detail))
+            .max()
+            .unwrap_or(0);
+        let w = ((1 + label_w + 2 + detail_w + 1) as u16).min(inner.width);
+        // The labels under the word typed: back by the word and the list's left margin.
+        let line = &self.area.lines()[row];
+        let cursor_byte = line.char_indices().nth(col).map_or(line.len(), |(i, _)| i);
+        let word_bytes = popup.replace.len().min(cursor_byte);
+        let word_w = line
+            .get(cursor_byte - word_bytes..cursor_byte)
+            .map_or(0, width) as u16;
+        let x = cursor
+            .x
+            .saturating_sub(word_w + 1)
+            .max(inner.x)
+            .min(inner.right() - w);
+        let place = Rect::new(x, y, w, h);
+        f.render_widget(Clear, place);
+        let inside = w as usize - 2;
+        let label_room = label_w.min(inside);
+        let detail_room = inside.saturating_sub(label_room + 2);
+        let label_fg = theme.field_style().fg.unwrap_or(theme.fg);
+        for (n, item) in popup
+            .items
+            .iter()
+            .enumerate()
+            .skip(popup.offset)
+            .take(shown)
+        {
+            let base = if n == popup.selected {
+                theme.selected_row()
+            } else {
+                theme.menu_style()
+            };
+            let label = truncate(item.label, label_room);
+            let detail = if detail_room > 0 {
+                truncate(item.detail, detail_room)
+            } else {
+                String::new()
+            };
+            let gap = label_room.saturating_sub(width(&label)) + 2;
+            let mut spans = vec![Span::raw(" "), Span::styled(label, base.fg(label_fg))];
+            if !detail.is_empty() {
+                spans.push(Span::raw(" ".repeat(gap)));
+                spans.push(Span::styled(detail, base.fg(theme.muted)));
+            }
+            let used = Line::from(spans.clone()).width();
+            spans.push(Span::raw(" ".repeat((w as usize).saturating_sub(used))));
+            let at = Rect::new(x, y + (n - popup.offset) as u16, w, 1);
+            f.render_widget(Paragraph::new(Line::from(spans)).style(base), at);
+        }
+        popup.rows.set(place);
+    }
+
+    /// A click or the wheel on the open list; Some with the answer when it was there.
+    fn completion_mouse(&mut self, kind: MouseEventKind, at: Position) -> Option<WidgetEvent> {
+        let popup = self.popup.as_mut()?;
+        let rows = popup.rows.get();
+        if !rows.contains(at) {
+            return None;
+        }
+        match kind {
+            MouseEventKind::Down(MouseButton::Left) => {
+                popup.selected = popup.offset + (at.y - rows.y) as usize;
+                self.accept().then_some(WidgetEvent::Changed)
+            }
+            MouseEventKind::ScrollDown => {
+                self.choose(1);
+                Some(WidgetEvent::Pressed)
+            }
+            MouseEventKind::ScrollUp => {
+                self.choose(-1);
+                Some(WidgetEvent::Pressed)
+            }
+            _ => Some(WidgetEvent::Pressed),
+        }
     }
 
     // ------------------------------------------------------------ find
@@ -522,6 +822,10 @@ impl Editor {
             }
         }
         self.draw_find(f, area, theme);
+        if !self.focused || typing {
+            self.popup = None;
+        }
+        self.draw_completion(f, inner, theme);
     }
 
     /// The find box on the top border, at the right: the field, the count, `▲ ▾ ✗`.
@@ -593,6 +897,12 @@ impl Editor {
         if self.find.as_ref().is_some_and(|find| find.typing) {
             return find_wants(key);
         }
+        if self.popup.is_some() && completion_wants(key) {
+            return true;
+        }
+        if self.complete.is_some() && is_ctrl_space(key) {
+            return true;
+        }
         match op(key) {
             Some(Op::Comment) => self.comment.is_some(),
             other => other.is_some(),
@@ -608,6 +918,12 @@ impl Editor {
             let at = Position::new(mouse.column, mouse.row);
             if !self.hit.contains(at) {
                 return None;
+            }
+            if let Some(answer) = self.completion_mouse(mouse.kind, at) {
+                return Some(answer);
+            }
+            if !matches!(mouse.kind, MouseEventKind::Moved) {
+                self.popup = None;
             }
             if mouse.kind == MouseEventKind::Down(MouseButton::Left) {
                 if let Some(answer) = self.find_click(event, at) {
@@ -656,6 +972,7 @@ impl Editor {
             return None;
         }
         if let Event::Paste(text) = event {
+            self.popup = None;
             if let Some(find) = self.find.as_mut().filter(|find| find.typing) {
                 find.field.focused = true;
                 if find.field.handle(event) == Some(WidgetEvent::Changed) {
@@ -672,10 +989,26 @@ impl Editor {
             self.find_key(key, event);
             return None;
         }
+        // The open list takes its keys; any other closes it and goes to the text, after
+        // which the list follows the edit.
+        let was_open = self.popup.is_some();
+        if was_open {
+            if let Some(answer) = self.completion_key(key) {
+                return answer;
+            }
+            self.popup = None;
+        }
+        if self.complete.is_some() && is_ctrl_space(key) {
+            self.suggest(true);
+            return None;
+        }
         let op = op(key)?;
         let changed = self.apply(op, key.modifiers.contains(KeyModifiers::SHIFT));
         if changed {
             self.refind();
+            if self.complete.is_some() && (was_open || matches!(op, Op::Char(_))) {
+                self.suggest(false);
+            }
         }
         changed.then_some(WidgetEvent::Changed)
     }
@@ -846,6 +1179,49 @@ fn find_wants(key: &KeyEvent) -> bool {
         KeyCode::Char(_) => !ctrl && !alt,
         _ => false,
     }
+}
+
+/// The keys the open completion list takes: Up, Down, Ctrl+P, Ctrl+N, Tab, Enter, Esc.
+fn completion_wants(key: &KeyEvent) -> bool {
+    let m = key.modifiers;
+    let plain = m.is_empty();
+    let ctrl_only = m == KeyModifiers::CONTROL;
+    match key.code {
+        KeyCode::Up | KeyCode::Down | KeyCode::Tab | KeyCode::Enter | KeyCode::Esc => plain,
+        KeyCode::Char('p' | 'n') => ctrl_only,
+        _ => false,
+    }
+}
+
+/// Ctrl+Space, which legacy terminals send as NUL and crossterm reads as Ctrl+' '.
+fn is_ctrl_space(key: &KeyEvent) -> bool {
+    key.code == KeyCode::Char(' ') && key.modifiers == KeyModifiers::CONTROL
+}
+
+/// A character of a script's identifier, as `script_completion` reads one.
+fn is_word(c: char) -> bool {
+    c.is_alphanumeric() || c == '_' || c == '$'
+}
+
+/// Where the cursor goes in an accepted insert, in bytes from its start: a handler's empty
+/// line, inside the first `("`, or inside a closing `()`; otherwise after it.
+fn caret_in(insert: &str) -> usize {
+    if insert.contains('\n') {
+        let mut at = 0;
+        for line in insert.split('\n') {
+            if line.trim().is_empty() {
+                return at + line.len();
+            }
+            at += line.len() + 1;
+        }
+    }
+    if let Some(i) = insert.find("(\"") {
+        return i + 2;
+    }
+    if insert.ends_with("()") {
+        return insert.len() - 1;
+    }
+    insert.len()
 }
 
 /// Every case-insensitive occurrence of `query` in `text` as byte ranges, none
@@ -1201,6 +1577,125 @@ mod tests {
         let mut empty = Editor::new("").placeholder("Type here");
         let out = render(24, 3, |f| empty.draw(f, Rect::new(0, 0, 24, 3), &t));
         assert!(out.contains("Type here"), "{out}");
+    }
+
+    fn completing(text: &str) -> Editor {
+        let mut editor = focused(text).completion(reroute_logic::script_completion::complete);
+        editor.handle(&press_with(KeyCode::End, KeyModifiers::CONTROL));
+        editor
+    }
+
+    #[test]
+    fn the_cursor_lands_inside_quotes_parentheses_or_the_handlers_empty_line() {
+        assert_eq!(caret_in("get(\"\")"), 5);
+        assert_eq!(caret_in("set(\"\", )"), 5);
+        assert_eq!(caret_in("clear()"), 6);
+        assert_eq!(caret_in("store"), 5);
+        let handler = "async function onRequest(context, url, request) {\n  \n  return request;\n}";
+        assert_eq!(
+            &handler[..caret_in(handler)],
+            "async function onRequest(context, url, request) {\n  "
+        );
+    }
+
+    #[test]
+    fn without_a_completer_nothing_opens() {
+        let mut editor = focused("");
+        typed(&mut editor, "reroute.");
+        assert!(!editor.completion_open());
+        let space = press_with(KeyCode::Char(' '), KeyModifiers::CONTROL);
+        assert!(!editor.wants(&KeyEvent::new(KeyCode::Char(' '), KeyModifiers::CONTROL)));
+        editor.handle(&space);
+        assert!(!editor.completion_open());
+    }
+
+    #[test]
+    fn typing_opens_the_list_and_tab_takes_the_item_in_place_of_the_word() {
+        let mut editor = completing("x\n");
+        typed(&mut editor, "reroute.store.inc");
+        assert!(editor.completion_open());
+        assert_eq!(editor.completion_choice(), Some("increment"));
+        assert_eq!(
+            editor.handle(&press(KeyCode::Tab)),
+            Some(WidgetEvent::Changed)
+        );
+        assert!(!editor.completion_open());
+        assert_eq!(editor.text(), "x\nreroute.store.increment(\"\")");
+        assert_eq!(editor.cursor(), (1, 25));
+        // One undo takes the insert back, the next the word.
+        editor.handle(&press_with(KeyCode::Char('z'), KeyModifiers::CONTROL));
+        assert_eq!(editor.text(), "x\nreroute.store.");
+    }
+
+    #[test]
+    fn a_space_or_a_move_closes_the_list_and_backspace_refreshes_it() {
+        let mut editor = completing("");
+        typed(&mut editor, "re");
+        assert!(editor.completion_open());
+        typed(&mut editor, "q");
+        assert_eq!(editor.completion_choice(), Some("request"));
+        editor.handle(&press(KeyCode::Backspace));
+        assert!(editor.completion_open());
+        typed(&mut editor, " ");
+        assert!(!editor.completion_open());
+        typed(&mut editor, "co");
+        assert!(editor.completion_open());
+        editor.handle(&press(KeyCode::Left));
+        assert!(!editor.completion_open());
+        // Ctrl+Space opens it anywhere, here on everything at the top.
+        editor.handle(&press(KeyCode::End));
+        typed(&mut editor, " ");
+        editor.handle(&press_with(KeyCode::Char(' '), KeyModifiers::CONTROL));
+        assert_eq!(editor.completion_choice(), Some("reroute"));
+        // A window key closes it and stays the owner's.
+        assert_eq!(
+            editor.handle(&press_with(KeyCode::Char('k'), KeyModifiers::CONTROL)),
+            None
+        );
+        assert!(!editor.completion_open());
+    }
+
+    #[test]
+    fn the_list_stays_inside_the_editor_and_goes_over_the_cursor_at_the_bottom() {
+        let t = theme();
+        let mut editor = completing("\n\n\n\n\n\n\n\n\n");
+        typed(&mut editor, "reroute.store.");
+        assert!(editor.completion_open());
+        let out = render(30, 12, |f| editor.draw(f, Rect::new(0, 0, 30, 12), &t));
+        let rows: Vec<&str> = out.lines().collect();
+        // The cursor's line is the last; the seven methods are over it, inside the box.
+        let get = rows
+            .iter()
+            .position(|r| r.contains(" get "))
+            .expect("listed");
+        let clear = rows
+            .iter()
+            .position(|r| r.contains(" clear "))
+            .expect("listed");
+        assert!(get >= 1 && clear == get + 6, "{out}");
+        assert!(rows[clear + 1].contains("reroute.store."), "{out}");
+        for row in &rows[1..rows.len() - 1] {
+            assert!(
+                row.trim_matches('"').starts_with('│') && row.trim_matches('"').ends_with('│'),
+                "{out}"
+            );
+        }
+        assert!(out.contains('…'), "the details are clipped: {out}");
+    }
+
+    #[test]
+    fn a_click_on_an_item_takes_it() {
+        let t = theme();
+        let mut editor = completing("");
+        typed(&mut editor, "console.");
+        render(40, 10, |f| editor.draw(f, Rect::new(0, 0, 40, 10), &t));
+        let rows = editor.popup.as_ref().unwrap().rows.get();
+        assert_eq!(
+            editor.handle(&click_at(rows.x + 1, rows.y + 2)),
+            Some(WidgetEvent::Changed)
+        );
+        assert_eq!(editor.text(), "console.warn()");
+        assert_eq!(editor.cursor(), (0, 13));
     }
 
     #[test]
