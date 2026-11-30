@@ -1,8 +1,0 @@
----
-source: crates/proxyboy-tui/src/widgets/card.rs
-expression: out
----
-"╭ Live rules ──────╮ ╭─────────────────╮"
-"│inside            │ │                 │"
-"│                  │ │                 │"
-"╰──────────────────╯ ╰─────────────────╯"

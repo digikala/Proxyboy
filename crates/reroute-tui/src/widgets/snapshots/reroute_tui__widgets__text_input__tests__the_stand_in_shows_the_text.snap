@@ -1,0 +1,9 @@
+---
+source: crates/reroute-tui/src/widgets/text_input.rs
+expression: out
+---
+"┌──────────────────┐"
+"│{                 │"
+"│  "ok": true      │"
+"│}                 │"
+"└──────────────────┘"

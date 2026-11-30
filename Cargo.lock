@@ -5847,134 +5847,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "proxyboy-app"
-version = "1.1.1"
-dependencies = [
- "async-channel",
- "chrono",
- "dirs 7.0.0",
- "futures",
- "gpui-base",
- "gpui-component",
- "gpui-kit-assets",
- "gpui-pre",
- "gpui-pre-platform",
- "proxyboy-core",
- "proxyboy-host",
- "proxyboy-logic",
- "qrcode",
- "serde_json",
- "tokio",
- "tree-sitter-json",
- "tree-sitter-xml",
- "url",
-]
-
-[[package]]
-name = "proxyboy-core"
-version = "1.1.1"
-dependencies = [
- "base64 0.22.1",
- "brotli 8.0.4",
- "bytes",
- "flate2",
- "form_urlencoded",
- "futures",
- "http-body-util",
- "hudsucker",
- "hyper",
- "hyper-rustls",
- "hyper-util",
- "libc",
- "regex",
- "reqwest 0.12.28",
- "rquickjs",
- "rustls-platform-verifier",
- "schemars",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "thiserror 2.0.21",
- "time",
- "tokio",
- "tokio-rustls",
- "tracing",
- "windows-sys 0.61.2",
- "zstd 0.13.5",
-]
-
-[[package]]
-name = "proxyboy-host"
-version = "1.1.1"
-dependencies = [
- "bytes",
- "http-body-util",
- "hyper",
- "hyper-util",
- "proxyboy-core",
- "rcgen",
- "reqwest 0.13.5",
- "rmcp",
- "schemars",
- "semver",
- "serde",
- "serde_json",
- "sha2 0.10.9",
- "tempfile",
- "tokio",
- "tokio-rustls",
- "tokio-util",
- "tower-service",
- "windows-sys 0.61.2",
-]
-
-[[package]]
-name = "proxyboy-logic"
-version = "1.1.1"
-dependencies = [
- "async-channel",
- "chrono",
- "proxyboy-core",
- "proxyboy-host",
- "regex",
- "serde_json",
- "tokio",
- "url",
-]
-
-[[package]]
-name = "proxyboy-tui"
-version = "1.1.1"
-dependencies = [
- "arboard",
- "chrono",
- "crossterm",
- "dirs 7.0.0",
- "futures",
- "insta",
- "proxyboy-core",
- "proxyboy-host",
- "proxyboy-logic",
- "qrcode",
- "ratatui",
- "ratatui-explorer",
- "serde",
- "serde_json",
- "tokio",
- "tracing",
- "tracing-subscriber",
- "tree-sitter",
- "tree-sitter-html",
- "tree-sitter-javascript",
- "tree-sitter-json",
- "tree-sitter-xml",
- "tui-input",
- "tui-textarea-2",
- "unicode-width",
-]
-
-[[package]]
 name = "psm"
 version = "0.1.32"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6610,6 +6482,135 @@ dependencies = [
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
+]
+
+[[package]]
+name = "reroute-app"
+version = "1.1.1"
+dependencies = [
+ "async-channel",
+ "chrono",
+ "dirs 7.0.0",
+ "futures",
+ "gpui-base",
+ "gpui-component",
+ "gpui-kit-assets",
+ "gpui-pre",
+ "gpui-pre-platform",
+ "qrcode",
+ "reroute-core",
+ "reroute-host",
+ "reroute-logic",
+ "serde_json",
+ "tokio",
+ "tree-sitter-json",
+ "tree-sitter-xml",
+ "url",
+]
+
+[[package]]
+name = "reroute-core"
+version = "1.1.1"
+dependencies = [
+ "base64 0.22.1",
+ "brotli 8.0.4",
+ "bytes",
+ "flate2",
+ "form_urlencoded",
+ "futures",
+ "http-body-util",
+ "hudsucker",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
+ "libc",
+ "regex",
+ "reqwest 0.12.28",
+ "rquickjs",
+ "rustls-platform-verifier",
+ "schemars",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
+ "windows-sys 0.61.2",
+ "zstd 0.13.5",
+]
+
+[[package]]
+name = "reroute-host"
+version = "1.1.1"
+dependencies = [
+ "bytes",
+ "dirs 7.0.0",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "rcgen",
+ "reqwest 0.13.5",
+ "reroute-core",
+ "rmcp",
+ "schemars",
+ "semver",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "tokio-rustls",
+ "tokio-util",
+ "tower-service",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "reroute-logic"
+version = "1.1.1"
+dependencies = [
+ "async-channel",
+ "chrono",
+ "regex",
+ "reroute-core",
+ "reroute-host",
+ "serde_json",
+ "tokio",
+ "url",
+]
+
+[[package]]
+name = "reroute-tui"
+version = "1.1.1"
+dependencies = [
+ "arboard",
+ "chrono",
+ "crossterm",
+ "dirs 7.0.0",
+ "futures",
+ "insta",
+ "qrcode",
+ "ratatui",
+ "ratatui-explorer",
+ "reroute-core",
+ "reroute-host",
+ "reroute-logic",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "tree-sitter",
+ "tree-sitter-html",
+ "tree-sitter-javascript",
+ "tree-sitter-json",
+ "tree-sitter-xml",
+ "tui-input",
+ "tui-textarea-2",
+ "unicode-width",
 ]
 
 [[package]]

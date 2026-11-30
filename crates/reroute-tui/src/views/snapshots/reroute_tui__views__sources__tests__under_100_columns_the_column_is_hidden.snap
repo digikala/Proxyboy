@@ -1,0 +1,8 @@
+---
+source: crates/reroute-tui/src/views/sources.rs
+expression: "crop(&buffer, Rect::new(0, table.y, 40, 4))"
+---
+▸ #     METHOD  CODE HOST       PATH
+  41    GET     200  static.sh… /images/
+  42    GET     200  stage.exa… /v1/disc
+  43    GET     200  api.shop.… /v2/plan

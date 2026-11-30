@@ -1,0 +1,29 @@
+---
+source: crates/reroute-tui/src/screens/diff/tests.rs
+assertion_line: 80
+expression: shot(&mut model)
+---
+" reroute   >  diff  two JSON bod… Ctrl+K   [capture esc] ● 192.168.1.20:9090 +1 "
+" pasted text against pasted text        [+ 1 added] [- 1 removed] [~ 2 changed] "
+" Left                                    Right                                  "
+"  Pasted text                        ▾    Pasted text                        ▾  "
+" [ Answers │ Requests ]  [ Paste JSON… ]  [ ] Sort keys                         "
+" [ ] Show unchanged lines                                                       "
+" ╭────────────────────────────────────────────────────────────────────────────╮ "
+" │     PASTED TEXT                      <-> PASTED TEXT                       │ "
+" │     [Open file] [Format] [Clear]         [Open file] [Format] [Clear]      │ "
+" │  1  {                                    {                                 │ "
+" │  2    "id": "c1",                          "id": "c1",                     │ "
+" │  3    "items": [                           "items": [                      │ "
+" │  4      {                                    {                             │ "
+" │  5        "sku": "a",                          "sku": "a",                 │ "
+" │▸ 6        "qty": 1                    ~        "qty": 2                    │ "
+" │  7      }                                    },                            │ "
+" │  8                                    +      {                             │ "
+" │  9                                    +        "sku": "b"                  │ "
+" │ 10                                    +      }                             │ "
+" │ 11    ],                                   ],                              │ "
+" │ 12    "flags": {                           "flags": {                      │ "
+" ╰────────────────────────────────────────────────────────────────────────────╯ "
+"  1 of 4  items[0].qty  1 → 2                          [Up] [Down] [Copy path]  "
+" 4 differences · member ord…  Ctrl+K command  Down next difference  Up previous "

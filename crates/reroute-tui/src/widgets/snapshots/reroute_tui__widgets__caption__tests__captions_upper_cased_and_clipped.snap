@@ -1,0 +1,6 @@
+---
+source: crates/reroute-tui/src/widgets/caption.rs
+expression: out
+---
+"LIVE RULES              "
+"PAIRED DEVICES …        "

@@ -1,9 +1,0 @@
----
-source: crates/proxyboy-tui/src/widgets/empty_state.rs
-expression: out
----
-"                                        "
-"    No flows yet. Point an app at the   "
-"                 proxy.                 "
-"                                        "
-"                                        "

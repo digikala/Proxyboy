@@ -1,0 +1,29 @@
+---
+source: crates/reroute-tui/src/screens/trace/tests.rs
+assertion_line: 157
+expression: shot(&mut model)
+---
+" reroute   >  trace  all tags · … Ctrl+K   [capture esc] ● 192.168.1.20:9090 +1 "
+" Trace  What your app said it was doing, bet…  [ Lines and flows │ Lines only ] "
+" LEVEL [debug] [info] [warn] [error]  TAG [all] [flags] [pay] [checkout]        "
+"                                                   [ find              Ctrl+F ] "
+" ╭────────────────────────────────────────────────────────────────────────────╮ "
+" │ 102   hh:mm:ss.mmm       POST  200 api.shop.test/cart                42 ms │ "
+" │ 103   hh:mm:ss.mmm warn  cart slow                                         │ "
+" │ 104   hh:mm:ss.mmm debug [pay] {"total":42.5,"items":[{"sku":"a","qty":2}… │ "
+" │ 105   hh:mm:ss.mmm       GET   ERR api.shop.test/pay                       │ "
+" │ 106   hh:mm:ss.mmm error [pay] card declined                               │ "
+" │ 107   hh:mm:ss.mmm       GET   200 api.shop.test/offers  mock        42 ms │ "
+" │ 108   hh:mm:ss.mmm info  [checkout] checkout done                          │ "
+" ╰────────────────────────────────────────────────────────────────────────────╯ "
+" ╭────────────────────────────────────────────────────────────────────────────╮ "
+" │ #104 debug [pay]                                                       [✗] │ "
+" │ {"total":42.5,"items":[{"sku":"a","qty":2}]}                               │ "
+" │ hh:mm:ss.mmm · from 192.168.1.44 (192.168.1.44:52011)                      │ "
+" ├────────────────────────────────────────────────────────────────────────────┤ "
+" │ ▾ {2}                                                                      │ "
+" │     total: 42.5                                                            │ "
+" │   ▾ items: [1]                                                             │ "
+" │     ▸ 0: {2}                                                               │ "
+" ├────────────────────────────────────────────────────────────────────────────┤ "
+" 5 trace lines · the newest …  follow  Ctrl+K command  Ctrl+F find  esc capture "

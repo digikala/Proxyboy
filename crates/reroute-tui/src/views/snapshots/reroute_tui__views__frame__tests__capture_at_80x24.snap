@@ -1,0 +1,29 @@
+---
+source: crates/reroute-tui/src/views/frame.rs
+assertion_line: 786
+expression: shot(&mut model)
+---
+" reroute   > mock, redirect, s…   [pair] ● 192.168.1.20:9090 +1 [pause] [clear] "
+" LIVE RULES [ mock 1 on ] [ redirect 1 on ] [ script 1 on ]                     "
+" [ expose :4000 :8888 ]                      HTTPS decrypted · no hosts skipped "
+"▸ #     METHOD  CODE HOST       PATH         RULE       TYPE      SIZE     TIME "
+"  1     GET     200  static.sh… /images/ban…            webp     47 KB    67 ms "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"────────────────────────────────────────────────────────────────────────────────"
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                           Select a flow to inspect it                          "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+"                                                                                "
+" 1 flow · 0 trace lines · ke…  follow  Ctrl+K command  Ctrl+F find  space pause "

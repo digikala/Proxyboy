@@ -1,0 +1,5 @@
+---
+source: crates/reroute-tui/src/views/live_rules.rs
+expression: "strip(&mut model, 80)"
+---
+" LIVE RULES no rules on                      HTTPS decrypted · no hosts skipped "

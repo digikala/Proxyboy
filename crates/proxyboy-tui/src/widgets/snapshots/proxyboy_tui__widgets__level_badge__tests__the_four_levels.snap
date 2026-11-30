@@ -1,5 +1,0 @@
----
-source: crates/proxyboy-tui/src/widgets/level_badge.rs
-expression: out
----
-"debug info warn error   "

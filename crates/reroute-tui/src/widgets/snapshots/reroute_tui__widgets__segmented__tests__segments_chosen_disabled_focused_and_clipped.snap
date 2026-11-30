@@ -1,0 +1,7 @@
+---
+source: crates/reroute-tui/src/widgets/segmented.rs
+expression: out
+---
+"[ Right │ Bottom │ Hidden ]   "
+"[ All │ HTTP │ WebSocket ]    "
+"[ All │ HTTP │ … ]            "

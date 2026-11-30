@@ -1,9 +1,0 @@
----
-source: crates/proxyboy-tui/src/widgets/checkbox.rs
-expression: out
----
-"[✓] Follow new flows          "
-"[ ] Show requests             "
-"[ ] Only paired devices…      "
-"[✓] Disabled                  "
-"[ ] Disabled off              "

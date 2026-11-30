@@ -1,0 +1,61 @@
+---
+source: crates/reroute-tui/src/views/sources.rs
+expression: column(&mut model)
+---
+   All flows           40
+   Trace                7
+  PINNED         all sort
+   api.shop.example.c… 19
+   static.shop.example… 3
+  APPS ON THIS MAC
+ ▾ adb                 22
+    api.shop.example.… 14
+    connectivitycheck.… 3
+    static.shop.exampl… 3
+    tracker.example.net 2
+ ▸ curl                 5
+ ▸ Safari               7
+ ▸ Simulator            4
+  DEVICES
+ ▸ 192.168.1.44 · Pixe… 2
+  HOSTS
+   api.shop.example.c… 19
+   connectivitycheck.e… 3
+   feeds.example.org    2
+   stage.example.com    3
+   static.shop.example… 3
+   tracker.example.net  2
+   www.example.com      8
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+──────────────────────────
+  Filter hosts

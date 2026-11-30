@@ -1,5 +1,0 @@
----
-source: crates/proxyboy-tui/src/widgets/status_color.rs
-expression: out
----
-"- 101 200 301 404 500   "

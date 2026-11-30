@@ -1,0 +1,19 @@
+---
+source: crates/reroute-tui/src/widgets/dialog.rs
+assertion_line: 219
+expression: out
+---
+"behind the dialog                                           "
+"behind the dialog                                           "
+"behin╭────────────────────────────────────────────────╮     "
+"behin│ Software update                              x │     "
+"behin├────────────────────────────────────────────────┤     "
+"behin│ Reroute 1.1.1 is the latest version.           │     "
+"behin│                                                │     "
+"behin│                                                │     "
+"behin├────────────────────────────────────────────────┤     "
+"behin│                     [ Open another ] [ Close ] │     "
+"behin╰────────────────────────────────────────────────╯     "
+"behind the dialog                                           "
+"behind the dialog                                           "
+"behind the dialog                                           "

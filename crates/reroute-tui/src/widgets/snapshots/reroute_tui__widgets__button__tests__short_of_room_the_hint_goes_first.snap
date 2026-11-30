@@ -1,0 +1,6 @@
+---
+source: crates/reroute-tui/src/widgets/button.rs
+expression: out
+---
+"[ New  Ctrl+N ] "
+"[ New ]         "
