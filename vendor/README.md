@@ -14,7 +14,7 @@ DirectWrite gives the glyphs of a right-to-left run in reading order and draws t
 - lets the UTF-16 to UTF-8 index converter go backwards (`seek_to_utf16_ix`)
 - adds the test `right_to_left_runs_are_placed_right_to_left`, and takes the three Hebrew lines out of `tabs_preserve_native_advances_and_cursor`, which expected the reversed drawing
 
-gpui's caret and selection maths are fixed in gpui-pre itself, below.
+gpui's caret and selection maths are fixed in gpui-pre itself, below. They need nothing more from this crate; the test `carets_follow_right_to_left_text_as_it_is_shown` runs them on Persian that DirectWrite shaped: where the caret is drawn, where a press lands, and where Left and Right go.
 
 Run its tests with `cargo test -p gpui-pre-windows` (Windows only).
 

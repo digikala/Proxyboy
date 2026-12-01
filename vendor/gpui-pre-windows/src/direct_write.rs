@@ -2178,6 +2178,123 @@ mod tests {
         Ok(())
     }
 
+    /// gpui's caret maths (patched in vendor/gpui-pre, see vendor/README.md) on lines
+    /// DirectWrite shaped: the caret is where the character starts, a press lands on the
+    /// nearest boundary, and Left and Right go the way they point. The app's own tests of
+    /// this shape with CoreText and run on macOS only.
+    #[test]
+    fn carets_follow_right_to_left_text_as_it_is_shown() -> Result<()> {
+        // Segoe UI has the Persian letters; Consolas takes them from a fallback font.
+        check_carets("Segoe UI")?;
+        check_carets("Consolas")
+    }
+
+    fn check_carets(family: &'static str) -> Result<()> {
+        let platform_text_system = Arc::new(DirectWriteTextSystem::new()?);
+        let font = Font {
+            family: family.into(),
+            ..Default::default()
+        };
+        platform_text_system.font_id(&font)?;
+        let text_system = WindowTextSystem::new(Arc::new(TextSystem::new(platform_text_system)));
+        let shape = |text: &str| {
+            let run = TextRun {
+                len: text.len(),
+                font: font.clone(),
+                ..Default::default()
+            };
+            text_system.shape_line(text.to_string().into(), px(16.0), &[run], None)
+        };
+        // Every caret position from the start of the text, by one key at a time.
+        let walk = |text: &str, left: bool| {
+            let line = shape(text);
+            let mut places = vec![(0, line.x_for_index(0).as_f32())];
+            for _ in 0..text.len() {
+                let at = places.last().unwrap().0;
+                let next = line
+                    .index_beside(at, left, |index| text.is_char_boundary(index))
+                    .unwrap_or_else(|| panic!("{family}, {text:?}: a line with Persian in it"));
+                if next == at {
+                    break;
+                }
+                places.push((next, line.x_for_index(next).as_f32()));
+            }
+            places
+        };
+
+        // Four letters of two bytes each: the first is the rightmost.
+        let word = "\u{633}\u{644}\u{627}\u{645}"; // سلام
+        let line = shape(word);
+        let width = line.width.as_f32();
+        let places = walk(word, true);
+        assert_eq!(
+            places.iter().map(|place| place.0).collect::<Vec<_>>(),
+            [0, 2, 4, 6, 8],
+            "{family}: {places:?}"
+        );
+        assert!(
+            places.windows(2).all(|pair| pair[1].1 < pair[0].1),
+            "{family}: {places:?}"
+        );
+        assert!((places[0].1 - width).abs() < 0.01, "{family}: {places:?}");
+        assert!(places[4].1.abs() < 0.01, "{family}: {places:?}");
+        // Right comes back, and stays at the start of the text.
+        let is_boundary = |index: usize| word.is_char_boundary(index);
+        assert_eq!(line.index_beside(8, false, is_boundary), Some(6), "{family}");
+        assert_eq!(line.index_beside(0, false, is_boundary), Some(0), "{family}");
+        // A press on the right end is at the start of the text, one on the left at its end.
+        assert_eq!(line.closest_index_for_x(px(width - 1.0)), 0, "{family}");
+        assert_eq!(line.closest_index_for_x(px(1.0)), 8, "{family}");
+        // A press just beside a caret lands on it.
+        for &(index, x) in &places[1..4] {
+            assert_eq!(line.closest_index_for_x(px(x + 0.5)), index, "{family}");
+            assert_eq!(line.closest_index_for_x(px(x - 0.5)), index, "{family}");
+        }
+
+        // One letter, alone and between spaces: its start is still on its right.
+        let letter = shape("\u{628}"); // ب
+        assert!(letter.x_for_index(2) < letter.x_for_index(0), "{family}");
+        let is_boundary = |index: usize| index % 2 == 0;
+        assert_eq!(letter.index_beside(0, true, is_boundary), Some(2), "{family}");
+        assert_eq!(letter.index_beside(0, false, is_boundary), Some(0), "{family}");
+        // a(0) space(1) ب(2..4) space(4) c(5)
+        let spaced = shape("a \u{628} c");
+        assert!(spaced.x_for_index(2) > spaced.x_for_index(1), "{family}");
+        assert!(
+            (spaced.x_for_index(2) - spaced.x_for_index(4)).abs() < px(0.01),
+            "{family}"
+        );
+
+        // A Persian word in left-to-right text, two Persian words, and one with a
+        // ligature (لا) and a zero-width non-joiner: Right, or Left where the line starts
+        // on the right, visits every caret position once, each further on than the last.
+        // The word in left-to-right text has one position fewer: the caret after its
+        // last letter is drawn where the one before its first letter is, as on macOS.
+        for (text, left, shared) in [
+            ("ab \u{633}\u{644}\u{627}\u{645} cd", false, 1),
+            ("\u{646}\u{627}\u{645} \u{62e}\u{627}\u{646}", true, 0),
+            ("\u{633}\u{644}\u{627}\u{645}", true, 0),
+            ("\u{645}\u{6cc}\u{200c}\u{62e}\u{648}\u{627}\u{647}\u{645}", true, 0),
+        ] {
+            let places = walk(text, left);
+            assert!(
+                places.windows(2).all(|pair| if left {
+                    pair[1].1 < pair[0].1
+                } else {
+                    pair[0].1 < pair[1].1
+                }),
+                "{family}, {text:?}: {places:?}"
+            );
+            assert_eq!(
+                places.len(),
+                text.chars().count() + 1 - shared,
+                "{family}, {text:?}: {places:?}"
+            );
+            assert_eq!(places.last().unwrap().0, text.len(), "{family}, {text:?}");
+        }
+        Ok(())
+    }
+
     #[test]
     fn test_cluster_map() {
         let cluster_map = [0];
