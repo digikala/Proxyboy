@@ -414,6 +414,10 @@ pub struct CodeViewOptions {
     /// `onFindRequest` given: ⌘F goes to the owner's find box (see `FindInPane`), and
     /// the owner drives the matches with `set_find`.
     pub owns_find: bool,
+    /// Escape goes on to the window once the editor has nothing of its own to close,
+    /// as from any other field: out of the editor first, then out of the view. Without
+    /// it a code editor keeps Escape (App.tsx).
+    pub passes_escape: bool,
 }
 
 impl Default for CodeViewOptions {
@@ -423,6 +427,7 @@ impl Default for CodeViewOptions {
             editable: false,
             wrap: true,
             owns_find: false,
+            passes_escape: false,
         }
     }
 }
@@ -780,8 +785,13 @@ impl CodeView {
     }
 
     /// Escape reaches here when the editor had nothing of its own to close. A code
-    /// editor uses Escape itself (App.tsx), so it goes no further.
-    fn back(&mut self, _: &Back, _: &mut Window, _: &mut Context<Self>) {}
+    /// editor uses Escape itself (App.tsx), so it goes no further, unless its owner
+    /// asked for it (`passes_escape`).
+    fn back(&mut self, _: &Back, _: &mut Window, cx: &mut Context<Self>) {
+        if self.options.passes_escape {
+            cx.propagate();
+        }
+    }
 }
 
 /// The one edit that turns `old` into `new`: what lies between their common start and
@@ -1127,6 +1137,7 @@ mod tests {
             editable: true,
             wrap: false,
             owns_find: false,
+            passes_escape: false,
         }
     }
 
@@ -1355,5 +1366,18 @@ mod tests {
         cx.run_until_parked();
         assert!(editor_focused(&code, cx));
         assert_eq!(harness.read_with(cx, |harness, _| harness.backs), 0);
+    }
+
+    #[gpui::test]
+    fn escape_goes_on_to_the_window_when_the_owner_asks(cx: &mut TestAppContext) {
+        let options = CodeViewOptions {
+            passes_escape: true,
+            ..editable(BodyLanguage::Text)
+        };
+        let (harness, code, cx) = view(cx, options, "a");
+        focus_editor(&code, cx);
+        cx.simulate_keystrokes("escape");
+        cx.run_until_parked();
+        assert_eq!(harness.read_with(cx, |harness, _| harness.backs), 1);
     }
 }

@@ -23,11 +23,11 @@ reroute-logic = { path = "crates/reroute-logic" }
 # gpui-component 0.11 is built on gpui-pre (weekly snapshots of Zed's gpui on crates.io),
 # not on gpui 0.2; the gpui-pre crates and the gpui-component crates move together and
 # are pinned exactly. See .claude/gpui-port/ARCHITECTURE.md, "Versions".
-gpui = { package = "gpui-pre", version = "=0.3.14" }
-gpui_platform = { package = "gpui-pre-platform", version = "=0.3.14" }
-gpui-component = "=0.11.0"
-gpui-kit-assets = "=0.11.0"
-gpui-base = "=0.11.0"
+gpui = { package = "gpui-pre", version = "=0.3.15" }
+gpui_platform = { package = "gpui-pre-platform", version = "=0.3.15" }
+gpui-component = "=0.12.0"
+gpui-kit-assets = "=0.12.0"
+gpui-base = "=0.12.0"
 
 tokio = "1"
 hyper = "1"
@@ -53,12 +53,19 @@ tokio-rustls = "0.26"
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
 
-# gpui's Windows platform, with right-to-left text fixed: gpui-pre 0.3.14 places the glyphs
+# gpui's Windows platform, with right-to-left text fixed: gpui-pre 0.3.15 places the glyphs
 # of an Arabic, Persian or Hebrew run left to right, so the letters are joined but drawn in
 # reverse. vendor/gpui-pre-windows is the crate as published, with `DrawGlyphRun` in
 # src/direct_write.rs changed (see vendor/README.md). Drop this when gpui-pre has the fix.
 [patch.crates-io]
 gpui-pre-windows = { path = "vendor/gpui-pre-windows" }
+# The caret and the mouse in right-to-left text, on every platform: gpui-pre 0.3.15 places
+# a caret and reads a press as if every line ran left to right, and gpui-base 0.12.0 moves
+# the caret in the order of the text, so Persian and Arabic in an input could not be
+# selected with the mouse or walked through with Left and Right. vendor/README.md says
+# what changed in each. Drop these when the releases have the fix.
+gpui-pre = { path = "vendor/gpui-pre" }
+gpui-base = { path = "vendor/gpui-base" }
 
 [profile.release]
 opt-level = 3
