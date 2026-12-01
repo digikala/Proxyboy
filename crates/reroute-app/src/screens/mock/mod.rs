@@ -522,6 +522,9 @@ impl MockScreen {
                         CodeViewOptions {
                             language,
                             editable,
+                            // Escape leaves the body as it leaves the fields above
+                            // it; the next one goes back to Capture.
+                            passes_escape: true,
                             ..CodeViewOptions::default()
                         },
                         window,

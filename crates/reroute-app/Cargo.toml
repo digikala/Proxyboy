@@ -81,3 +81,8 @@ embed-resource = "3.0"
 [dev-dependencies]
 # WP7: TestAppContext for the toast timer, the leave guard and the key bindings.
 gpui = { workspace = true, features = ["test-support"] }
+
+# widgets/text_input.rs: CoreText as the tests' text system, so they shape real Persian;
+# the test platform's own lays every line out left to right. The version gpui-pre uses.
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+gpui_apple = { package = "gpui-pre-apple", version = "=0.3.15" }

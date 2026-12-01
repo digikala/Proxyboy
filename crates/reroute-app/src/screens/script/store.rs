@@ -248,6 +248,7 @@ impl StorePanel {
                     editable: true,
                     wrap: true,
                     owns_find: false,
+                    passes_escape: false,
                 },
                 window,
                 cx,

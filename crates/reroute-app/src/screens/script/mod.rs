@@ -169,6 +169,7 @@ impl ScriptingScreen {
                             editable: true,
                             wrap: false,
                             owns_find: false,
+                            passes_escape: false,
                         },
                         window,
                         cx,
