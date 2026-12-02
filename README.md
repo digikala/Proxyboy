@@ -436,7 +436,7 @@ The address is a URL that answers a GET with the latest release as JSON. The web
    ```
 
    The identity can also be set as `REROUTE_SIGN_IDENTITY`. The app is signed with the hardened runtime and a timestamp, and `--notarize` notarizes and staples it.
-3. Rebuild the website: `gh workflow run pages.yml` (or Actions → Pages → Run workflow). The download page, the change log and `/api/latest` then show the new version, and installed apps offer it on their next check. Without this, the site picks the release up on its daily build.
+3. The Release workflow then starts the Pages workflow, which rebuilds the website: the download page, the change log and `/api/latest` show the new version, and installed apps offer it on their next check. Editing a release's notes on GitHub rebuilds the site too; to rebuild it any other time (after uploading a signed zip by hand, say), run `gh workflow run pages.yml` (or Actions → Pages → Run workflow).
 
 ## Trace
 

@@ -1,5 +1,6 @@
 # Publishes a release when a version tag is pushed: builds the Apple silicon app and the
-# Windows x64 app, then creates the GitHub release for the tag and attaches their files.
+# Windows x64 app, creates the GitHub release for the tag and attaches their files, then
+# starts the Pages workflow so the website and /api/latest show the new version.
 #
 #   git tag v1.2.0 && git push origin v1.2.0
 #
@@ -212,6 +213,8 @@ jobs:
     permissions:
       # To create the release and attach the files.
       contents: write
+      # To start the Pages workflow once the release is out.
+      actions: write
     steps:
       - uses: actions/download-artifact@v8
         with:
@@ -232,3 +235,12 @@ jobs:
           else
             gh release create "$GITHUB_REF_NAME" files/* --verify-tag --title "$GITHUB_REF_NAME" --notes-file artifacts/notes/notes.md
           fi
+
+      # A release made with this run's token does not fire the Pages workflow's `release`
+      # trigger (GitHub starts no workflows from events that token causes), but a
+      # workflow_dispatch is allowed. Pages deploys from main, so it runs there.
+      - name: Rebuild the website
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: gh workflow run pages.yml --ref main

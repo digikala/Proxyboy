@@ -13,6 +13,8 @@ on:
       - README.md
       - docs/screenshots/**
       - .github/workflows/pages.yml
+  # Releases edited or deleted by hand. One the Release workflow publishes does not fire
+  # this (its token starts no workflows), so that workflow starts this one itself.
   release:
     types: [published, edited, deleted]
   schedule:
